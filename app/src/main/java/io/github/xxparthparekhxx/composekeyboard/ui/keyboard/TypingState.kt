@@ -40,14 +40,16 @@ interface TypingActions {
 class TypingState(
     initialMode: KeyboardMode,
     private val actions: TypingActions,
-    private val clock: () -> Long = { SystemClock.uptimeMillis() }
+    private val clock: () -> Long = { SystemClock.uptimeMillis() },
+    /** Shift state the caret wants when this session starts (seeded from the editor's caps mode). */
+    initialCursorWantsShift: Boolean = false
 ) {
     var mode by mutableStateOf(initialMode)
         private set
 
     /** Kept current by the composable; read when a key is handled. */
     var autoCapitalization: Boolean = true
-    var cursorWantsShift: Boolean = false
+    var cursorWantsShift: Boolean = initialCursorWantsShift
     var imeAction: Int = EditorInfo.IME_ACTION_UNSPECIFIED
 
     /** Ranked words from the last gesture, while the strip offers swapping them. */
@@ -279,7 +281,13 @@ class TypingState(
         lastNonSpaceChar = char[0]
         lastSpaceTapTime = 0L
         clearSwipeAlternatives()
-        if (mode == KeyboardMode.UPPERCASE) mode = KeyboardMode.LOWERCASE
+        // Re-apply the caret's caps mode after every committed key, not only
+        // when it changes, so a CAP_CHARACTERS field stays uppercase letter
+        // after letter and a sentence-caps field only shifts the first letter
+        // (A2/A3). Caps lock is left alone.
+        if (mode == KeyboardMode.UPPERCASE) {
+            mode = Capitalization.applyCursorShift(mode, cursorWantsShift)
+        }
     }
 
     private fun onSpace() {

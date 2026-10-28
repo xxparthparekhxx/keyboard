@@ -254,4 +254,38 @@ class TypingStateTest {
         state().onKey(KeyType.LanguageSwitch)
         assertEquals(listOf("switchIme"), actions.log)
     }
+
+    // A2: reopening at the start of a sentence shows shift on — cursorWantsShift
+    // seeds the initial mode, then the first letter releases it (like a normal
+    // one-shot shift). cursorWantsShift stays true only while the editor's caps
+    // mode says so; after the first letter it reports mid-word and shift goes off.
+    @Test
+    fun reopenedSession_seedsShiftFromCaret() {
+        val s = state()
+        s.cursorWantsShift = true
+        s.onCursorWantsShift(true)
+        assertEquals(KeyboardMode.UPPERCASE, s.mode)
+        // First letter capitalised; then the editor reports mid-word and
+        // cursorWantsShift flips off, so the rest of the word is lowercase
+        // (sentence start, not caps-lock).
+        s.onKey(KeyType.Character("h"))
+        assertEquals(listOf("text:H"), actions.log)
+        s.onCursorWantsShift(false)
+        s.type("ello")
+        assertEquals(listOf("text:H", "text:e", "text:l", "text:l", "text:o"), actions.log)
+    }
+
+    // A3: CAP_CHARACTERS fields capitalise every letter because the caret's caps
+    // mode stays on across the session, so cursorWantsShift stays true and each
+    // letter is re-shifted after commitment (not only when the value changes).
+    @Test
+    fun capsCharactersField_capitalisesEveryLetter() {
+        val s = state()
+        s.cursorWantsShift = true
+        s.onCursorWantsShift(true)
+        assertEquals(KeyboardMode.UPPERCASE, s.mode)
+        s.type("abc")
+        assertEquals(listOf("text:A", "text:B", "text:C"), actions.log)
+        assertEquals(KeyboardMode.UPPERCASE, s.mode)
+    }
 }

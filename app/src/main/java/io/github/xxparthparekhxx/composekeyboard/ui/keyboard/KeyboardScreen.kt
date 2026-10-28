@@ -133,6 +133,10 @@ fun KeyboardScreen(
         val typing = remember(inputSession) {
             TypingState(
                 initialMode = Capitalization.initialMode(fieldInputKind.opensAsNumpad, cursorWantsShift),
+                // Seed cursorWantsShift from the editor's caps mode so a
+                // re-opened sentence-start field starts in shift (A2), and a
+                // CAP_CHARACTERS field stays uppercase letter after letter (A3).
+                initialCursorWantsShift = cursorWantsShift,
                 actions = object : TypingActions {
                     override fun commitText(text: String) = currentOnTextInput(text)
                     override fun deleteBackward() = currentOnDelete()
