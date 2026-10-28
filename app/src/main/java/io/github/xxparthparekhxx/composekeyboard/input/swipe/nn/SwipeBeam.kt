@@ -33,6 +33,8 @@ class SwipeBeam(
     private val childLetter: ByteArray,
     private val childNode: IntArray,
     private val nodeWord: IntArray,
+    /** For each word index, the next word sharing the same terminal node (-1 = end of chain). */
+    private val nextSameNode: IntArray,
     private val nodeDepth: ByteArray,
     private val nodeLast: ByteArray
 ) {
@@ -249,27 +251,32 @@ class SwipeBeam(
     ): Int {
         var n = 0
         for (i in 0 until curSize) {
-            val wi = nodeWord[curNode[i]]
-            if (wi < 0) continue
-            val word = words[wi]
-            val len = word.length
-            val ctc = logAddExp(curBlank[i], curNon[i])
-            val score = ctc / len.toFloat().pow(gammaScore) +
-                lambdaFreq * wordScore[wi] + betaLen * len
+            // Every spelling that shares this terminal node is a candidate; rank
+            // them together so "were" can still beat "we're" when the evidence
+            // says so (B1).
+            var wi = nodeWord[curNode[i]]
+            while (wi >= 0) {
+                val word = words[wi]
+                val len = word.length
+                val ctc = logAddExp(curBlank[i], curNon[i])
+                val score = ctc / len.toFloat().pow(gammaScore) +
+                    lambdaFreq * wordScore[wi] + betaLen * len
 
-            // insertion sort into the fixed-size result window
-            if (n < out.size) {
-                var j = n++
-                while (j > 0 && outScore[j - 1] < score) {
-                    outScore[j] = outScore[j - 1]; out[j] = out[j - 1]; j--
+                // insertion sort into the fixed-size result window
+                if (n < out.size) {
+                    var j = n++
+                    while (j > 0 && outScore[j - 1] < score) {
+                        outScore[j] = outScore[j - 1]; out[j] = out[j - 1]; j--
+                    }
+                    outScore[j] = score; out[j] = word
+                } else if (score > outScore[n - 1]) {
+                    var j = n - 1
+                    while (j > 0 && outScore[j - 1] < score) {
+                        outScore[j] = outScore[j - 1]; out[j] = out[j - 1]; j--
+                    }
+                    outScore[j] = score; out[j] = word
                 }
-                outScore[j] = score; out[j] = word
-            } else if (score > outScore[n - 1]) {
-                var j = n - 1
-                while (j > 0 && outScore[j - 1] < score) {
-                    outScore[j] = outScore[j - 1]; out[j] = out[j - 1]; j--
-                }
-                outScore[j] = score; out[j] = word
+                wi = nextSameNode[wi]
             }
         }
         return n
@@ -308,6 +315,7 @@ class SwipeBeam(
             var nodeCap = 1 shl 16
             var firstChild = IntArray(nodeCap) { -1 }
             var wordAt = IntArray(nodeCap) { -1 }
+            var nextSameNode = IntArray(nodeCap) { -1 }
             var depth = ByteArray(nodeCap)
             var last = ByteArray(nodeCap) { (-1).toByte() }
             var nodeCount = 1
@@ -322,6 +330,7 @@ class SwipeBeam(
                 val n = nodeCap * 2
                 firstChild = firstChild.copyOf(n).also { java.util.Arrays.fill(it, nodeCap, n, -1) }
                 wordAt = wordAt.copyOf(n).also { java.util.Arrays.fill(it, nodeCap, n, -1) }
+                nextSameNode = nextSameNode.copyOf(n).also { java.util.Arrays.fill(it, nodeCap, n, -1) }
                 depth = depth.copyOf(n)
                 last = last.copyOf(n).also { java.util.Arrays.fill(it, nodeCap, n, (-1).toByte()) }
                 nodeCap = n
@@ -370,7 +379,10 @@ class SwipeBeam(
                     node = next
                     d++
                 }
-                if (node != 0 && (wordAt[node] < 0 || scores[wi] > scores[wordAt[node]])) {
+                if (node != 0) {
+                    // Chain every spelling at this terminal node so the beam can rank
+                    // them all instead of keeping only the highest-scored spelling.
+                    nextSameNode[wi] = wordAt[node]
                     wordAt[node] = wi
                 }
             }
@@ -408,6 +420,7 @@ class SwipeBeam(
                 cl,
                 cn,
                 wordAt.copyOf(nodeCount),
+                nextSameNode.copyOf(nodeCount),
                 depth.copyOf(nodeCount),
                 last.copyOf(nodeCount)
             )
