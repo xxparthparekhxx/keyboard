@@ -29,6 +29,12 @@ class SwipeBeam(
     /** Word for each terminal node, parallel to [nodeWord]. */
     private val words: Array<String>,
     private val wordScore: IntArray,
+    /**
+     * Word → index into [words], for [bumpScore]. Built by [build], which runs
+     * off the main thread: [bumpScore] fires there for almost every word the
+     * user types, and a 150k-entry map does not belong in that path.
+     */
+    private val wordIndex: Map<String, Int>,
     private val childStart: IntArray,
     private val childLetter: ByteArray,
     private val childNode: IntArray,
@@ -40,18 +46,6 @@ class SwipeBeam(
 ) {
 
     private val nodeCount = nodeWord.size
-
-    /**
-     * Built lazily (and only on the rare caller that reuses a word already in
-     * this beam via [bumpScore]) rather than at construction time, since a
-     * fresh trie is built on every dictionary load and most of those loads
-     * never need a reverse lookup.
-     */
-    private val wordIndex: Map<String, Int> by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        HashMap<String, Int>(words.size).apply {
-            for (i in words.indices) put(words[i], i)
-        }
-    }
 
     /** Number of words in the trie. */
     val wordCount: Int get() = words.size
@@ -416,6 +410,9 @@ class SwipeBeam(
             return SwipeBeam(
                 words.toTypedArray(),
                 scores,
+                HashMap<String, Int>(words.size).apply {
+                    for (i in words.indices) put(words[i], i)
+                },
                 start,
                 cl,
                 cn,
