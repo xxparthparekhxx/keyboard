@@ -14,15 +14,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Height
+import androidx.compose.material.icons.filled.SentimentSatisfiedAlt
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Settings
@@ -42,6 +44,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -116,6 +119,7 @@ fun QuickSettingsView(
                         triggerHaptic()
                         onClose()
                     }
+                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                     .padding(horizontal = 10.dp, vertical = 4.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -141,7 +145,6 @@ fun QuickSettingsView(
                 icon = Icons.Default.Height,
                 title = stringResource(R.string.qs_height),
                 currentValue = settings.heightMultiplier,
-                valueRange = 0.75f..1.35f,
                 presets = listOf(
                     "75%" to 0.75f,
                     "85%" to 0.85f,
@@ -158,7 +161,6 @@ fun QuickSettingsView(
                 icon = Icons.Default.TextFields,
                 title = stringResource(R.string.qs_font_size),
                 currentValue = settings.fontScale,
-                valueRange = 0.80f..1.40f,
                 presets = listOf(
                     "85%" to 0.85f,
                     "100%" to 1.00f,
@@ -172,10 +174,9 @@ fun QuickSettingsView(
 
             // Emoji Display Size adjustment
             QuickSettingScaleRow(
-                icon = Icons.Default.Check,
+                icon = Icons.Default.SentimentSatisfiedAlt,
                 title = stringResource(R.string.qs_emoji_size),
                 currentValue = settings.emojiScale,
-                valueRange = 0.80f..1.40f,
                 presets = listOf(
                     "85%" to 0.85f,
                     "100%" to 1.00f,
@@ -265,13 +266,13 @@ fun QuickSettingsView(
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.OpenInNew,
                         contentDescription = null,
-                        tint = colors.actionKeyBackground,
+                        tint = colors.indicator,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
                         text = stringResource(R.string.qs_open_full),
-                        color = colors.actionKeyBackground,
+                        color = colors.indicator,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 13.sp
                     )
@@ -286,7 +287,6 @@ private fun QuickSettingScaleRow(
     icon: ImageVector,
     title: String,
     currentValue: Float,
-    valueRange: ClosedFloatingPointRange<Float>,
     presets: List<Pair<String, Float>>,
     hapticEnabled: Boolean,
     onValueChanged: (Float) -> Unit
@@ -333,8 +333,8 @@ private fun QuickSettingScaleRow(
                 )
             }
             Text(
-                text = "$percent%",
-                color = colors.actionKeyBackground,
+                text = stringResource(R.string.percent, percent),
+                color = colors.indicator,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Bold
             )
@@ -352,9 +352,10 @@ private fun QuickSettingScaleRow(
                 Box(
                     modifier = Modifier
                         .weight(1f)
+                        .sizeIn(minHeight = 48.dp)
                         .clip(RoundedCornerShape(6.dp))
                         .background(
-                            if (isSelected) colors.actionKeyBackground else colors.accentKeyBackground
+                            if (isSelected) colors.indicator else colors.accentKeyBackground
                         )
                         .clickable {
                             triggerHaptic()
@@ -390,7 +391,12 @@ private fun QuickSettingToggleRow(
             .fillMaxWidth()
             .clip(RoundedCornerShape(8.dp))
             .background(colors.keyBackground)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .toggleable(
+                value = checked,
+                role = Role.Switch,
+                onValueChange = onCheckedChange
+            ),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -424,14 +430,13 @@ private fun QuickSettingToggleRow(
 
         Switch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
+            onCheckedChange = null,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = colors.actionKeyTextColor,
                 checkedTrackColor = colors.actionKeyBackground,
                 uncheckedThumbColor = colors.accentKeyTextColor,
                 uncheckedTrackColor = colors.accentKeyBackground
-            ),
-            modifier = Modifier.size(width = 44.dp, height = 24.dp)
+            )
         )
     }
 }
