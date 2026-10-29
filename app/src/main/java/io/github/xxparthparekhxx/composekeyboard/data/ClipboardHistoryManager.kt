@@ -51,10 +51,42 @@ class ClipboardHistoryManager(private val context: Context) {
      * In-memory clipboard identities. The plaintext of a deleted clip must
      * never outlive its deletion, so deletions are remembered by identity
      * alone and a fresh process forgets them with the history they describe.
+     * Only used on API < 26, where the system sets no clip timestamp (see
+     * [recordClipLocked]): deleted clips can resurrect after a restart on
+     * those older devices because we persist nothing that could bind a
+     * deletion to a clipboard sighting.
      */
     private var lastSeenClipIdentity: String? = null
     private val forgottenClipIdentities = LinkedHashSet<String>()
     private val identityByItemId = HashMap<String, String>()
+
+    /**
+     * The wall-clock time up to which this keyboard has already seen the
+     * clipboard, persisted so a deleted clip stays deleted across a process
+     * restart. Only one number is kept: no clip plaintext and no digest of it
+     * is ever persisted here.
+     *
+     * On API >= 26 the primary clip carries a wall-clock timestamp
+     * ([ClipDescription.getTimestamp]). A clip whose timestamp is at or below
+     * [lastClipboardSeenAt] was already seen — recorded or deliberately
+     * deleted — so it is never re-added. Only a newer timestamp is a genuine
+     * re-copy, and it advances [lastClipboardSeenAt].
+     *
+     * On API < 26 there is no clip timestamp, so this mark cannot protect
+     * against resurrection after a restart; the in-memory identities above
+     * apply within a process only.
+     */
+    private val prefs by lazy { context.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE) }
+    internal var lastClipboardSeenAt: Long
+        get() = prefs.getLong(KEY_LAST_CLIPBOARD_SEEN_AT, 0L)
+        set(value) = prefs.edit().putLong(KEY_LAST_CLIPBOARD_SEEN_AT, value).apply()
+
+    /**
+     * Test hook: invoked after every capture coroutine finishes, whether the
+     * clip was recorded or skipped. Lets tests await capture completion
+     * deterministically instead of sleeping for "nothing happened".
+     */
+    internal var onCaptureFinished: (() -> Unit)? = null
 
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
         captureCurrentClip()
@@ -77,10 +109,42 @@ class ClipboardHistoryManager(private val context: Context) {
         // Mutex is fair, so every later mutation queues behind the load.
         check(mutex.tryLock()) { "fresh mutex must be free" }
         loadHistory()
+        // Crash or power loss can leave orphaned temp files holding clipboard
+        // plaintext; sweep them on startup. Also purge an aged corrupt file so
+        // deleted clips cannot outlive deletion on disk (L-5).
+        sweepStrayFiles()
         try {
             clipboardManager?.addPrimaryClipChangedListener(clipListener)
         } catch (e: Exception) {
             Log.e(TAG, "Failed to register clipboard listener", e)
+        }
+    }
+
+    /**
+     * Deletes orphaned temp files older than a minute under filesDir/tmp/ — a
+     * crash mid atomic-write can leave them holding clipboard plaintext — and
+     * purges a quarantined corrupt history once it is older than 24 hours so
+     * deleted clips cannot outlive deletion on disk. A recent corrupt file is
+     * kept because it can help diagnose save failures.
+     */
+    private fun sweepStrayFiles() {
+        scope.launch {
+            try {
+                val tmpDir = File(context.filesDir, "tmp")
+                val tmpCutoff = System.currentTimeMillis() - 60_000L // one minute
+                tmpDir.listFiles()?.forEach { file ->
+                    if (file.isFile && file.lastModified() < tmpCutoff) {
+                        file.delete()
+                    }
+                }
+                val corrupt = File(context.filesDir, "clipboard_history.json.corrupt")
+                val corruptCutoff = System.currentTimeMillis() - 24 * 60 * 60 * 1000L
+                if (corrupt.exists() && corrupt.lastModified() < corruptCutoff) {
+                    corrupt.delete()
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to sweep stray clipboard temp files", e)
+            }
         }
     }
 
@@ -94,7 +158,13 @@ class ClipboardHistoryManager(private val context: Context) {
     fun captureCurrentClip() {
         pruneExpired()
         // Copies made while another keyboard is active are not ours to log.
-        if (!isSelectedInputMethod()) return
+        // Kept on the calling thread: reading the selected IME is main-thread
+        // sensitive under Robolectric, and it ran there before the coroutine
+        // was introduced.
+        if (!isSelectedInputMethod()) {
+            onCaptureFinished?.invoke()
+            return
+        }
         scope.launch {
             try {
                 // coerceToText is slow on large or formatted clips, so read the
@@ -105,12 +175,14 @@ class ClipboardHistoryManager(private val context: Context) {
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to capture clipboard contents", e)
+            } finally {
+                onCaptureFinished?.invoke()
             }
         }
     }
 
     /** What the primary clip currently holds: its identity plus readable text. */
-    private data class PrimaryClipRead(val identity: String, val text: String?)
+    private data class PrimaryClipRead(val identity: String, val text: String?, val clipTimestamp: Long)
 
     /**
      * The identity is the system-set clip timestamp when available (copying
@@ -126,13 +198,17 @@ class ClipboardHistoryManager(private val context: Context) {
         if (!cm.hasPrimaryClip() || !desc.hasMimeType("text/*")) return null
         val timestamp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) desc.timestamp else 0L
         val sensitive = isSensitiveClip(desc)
-        if (timestamp > 0L) {
-            val text = if (sensitive) null else readClipText(cm)
-            return PrimaryClipRead("ts:$timestamp", text)
+        if (sensitive) {
+            // Never read or store sensitive text. The timestamp (when present)
+            // still advances the seen-past mark so the clip isn't re-staged.
+            return if (timestamp > 0L) PrimaryClipRead("ts:$timestamp", null, timestamp) else null
         }
-        if (sensitive) return null
         val text = readClipText(cm) ?: return null
-        return PrimaryClipRead(clipIdentity(text), text)
+        return PrimaryClipRead(
+            identity = if (timestamp > 0L) "ts:$timestamp" else clipIdentity(text),
+            text = text,
+            clipTimestamp = timestamp
+        )
     }
 
     private fun readClipText(cm: ClipboardManager): String? {
@@ -162,24 +238,38 @@ class ClipboardHistoryManager(private val context: Context) {
 
     /** Caller must hold [mutex]. Applies one captured clip if it is new. */
     private fun recordClipLocked(read: PrimaryClipRead) {
-        // Nothing is known about the clipboard before this process's first
-        // capture, so that one cannot tell a fresh copy from a clip that was
-        // already recorded before a restart.
-        val firstSighting = lastSeenClipIdentity == null
-        val changed = read.identity != lastSeenClipIdentity
-        lastSeenClipIdentity = read.identity
-        if (!changed) return
-        // A clip the user deleted or cleared stays gone until the actual
-        // clipboard content changes, however many times focus returns.
-        if (forgottenClipIdentities.contains(read.identity)) return
+        val timestamp = read.clipTimestamp
+        var keepStoredAge = false
+        if (timestamp > 0L) {
+            // API >= 26: trust the system-set wall-clock timestamp. A clip at
+            // or before lastClipboardSeenAt was already seen — recorded or
+            // deliberately deleted — so it stays gone across restarts. Only a
+            // newer timestamp is a genuine re-copy.
+            if (timestamp <= lastClipboardSeenAt) return
+            lastClipboardSeenAt = timestamp
+        } else {
+            // API < 26 (or a runtime that reports no timestamp): fall back to
+            // digest identity. On the first sighting in a process, a clip
+            // already in the history keeps its stored age; deletions are
+            // remembered in memory only, so a deleted clip can resurrect after
+            // a restart on these older devices.
+            val firstSighting = lastSeenClipIdentity == null
+            keepStoredAge = firstSighting
+            val changed = read.identity != lastSeenClipIdentity
+            lastSeenClipIdentity = read.identity
+            if (!changed) return
+            if (forgottenClipIdentities.contains(read.identity)) return
+        }
         val text = read.text ?: return
-        addClipLocked(text, read.identity, keepStoredAge = firstSighting)
+        addClipLocked(text, read.identity, keepStoredAge = keepStoredAge)
     }
 
     /**
      * Caller must hold [mutex]. With [keepStoredAge], a clip already in the
      * history keeps its timestamp and place, so its one-hour expiry is not
-     * restarted by merely seeing it again.
+     * restarted by merely seeing it again. Item timestamps use the wall clock
+     * so they stay comparable with [dropExpired]'s `now`; on real devices the
+     * clip's copy time and the wall clock are effectively the same moment.
      */
     private fun addClipLocked(text: String, identity: String? = null, keepStoredAge: Boolean = false) {
         if (text.isBlank()) return
@@ -194,14 +284,15 @@ class ClipboardHistoryManager(private val context: Context) {
             if (identity != null) identityByItemId[current[existingIndex].id] = identity
             return
         }
+        val now = System.currentTimeMillis()
         val item =
             if (existingIndex >= 0) {
                 val existing = current.removeAt(existingIndex)
-                // Move to top and update timestamp
-                existing.copy(timestamp = System.currentTimeMillis())
+                // Move to top and refresh timestamp.
+                existing.copy(timestamp = now)
             } else {
                 // Add new item
-                ClipboardItem(text = stored, timestamp = System.currentTimeMillis())
+                ClipboardItem(text = stored, timestamp = now)
             }
         current.add(0, item)
         if (identity != null) {
@@ -270,7 +361,10 @@ class ClipboardHistoryManager(private val context: Context) {
         scope.launch {
             mutex.withLock {
                 // So a later capture of the same clipboard content cannot
-                // restore what the user just deleted.
+                // restore what the user just deleted — not even after the
+                // keyboard process restarts. lastClipboardSeenAt was already
+                // advanced to this clip's timestamp when it was captured and
+                // only ever increases, so re-seeing the same clip is skipped.
                 forgetItemIdentity(id)
                 val updated = _history.value.filter { it.id != id }
                 _history.value = updated
@@ -293,7 +387,8 @@ class ClipboardHistoryManager(private val context: Context) {
     fun clearAllUnpinned() {
         scope.launch {
             mutex.withLock {
-                _history.value.filter { !it.isPinned }.forEach { forgetItemIdentity(it.id) }
+                val toForget = _history.value.filter { !it.isPinned }
+                toForget.forEach { forgetItemIdentity(it.id) }
                 val updated = _history.value.filter { it.isPinned }
                 _history.value = updated
                 saveHistoryLocked(updated)
@@ -402,6 +497,11 @@ class ClipboardHistoryManager(private val context: Context) {
 
     companion object {
         private const val TAG = "ClipboardHistory"
+
+        /** SharedPreferences file holding [lastClipboardSeenAt]. */
+        private const val PREFS_FILE = "clipboard_history"
+        /** Key for the wall-clock time up to which the clipboard has been seen. */
+        private const val KEY_LAST_CLIPBOARD_SEEN_AT = "lastClipboardSeenAt"
 
         const val MAX_ITEMS = 50
         const val MAX_PINNED = 20
