@@ -171,7 +171,7 @@ fun SettingsScreen(
 
 @Composable
 private fun VoiceStatus.summary(): String = when {
-    !supported -> stringResource(R.string.set_voice_summary_unsupported)
+    supported != true -> stringResource(R.string.set_voice_summary_unsupported)
     model is WhisperModelState.Downloading ->
         stringResource(R.string.set_downloading, (model.fraction * 100).toInt())
     ready -> stringResource(R.string.set_voice_summary_ready)
