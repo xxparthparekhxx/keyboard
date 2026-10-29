@@ -1069,7 +1069,7 @@ class ComposeInputMethodServiceTest {
         awaitSuggestionsRevision(1)
 
         assertFalse(service.swipeDictionary.getCompletions("teh").contains("teh"))
-        assertEquals("teh", service.forgottenSuggestion)
+        assertEquals("teh", service.undoForgetWord)
         // Announced exactly once per forget event (L-7).
         assertEquals(1, service.forgottenEvent)
     }
@@ -1149,9 +1149,10 @@ class ComposeInputMethodServiceTest {
         assertEquals("teh", service.undoForgetWord)
 
         service.undoForget()
-        // The undo offer is consumed and the word is offered again: one
-        // sighting is not enough to put a learned word back in the lexicon.
+        // The undo offer is consumed and, once the restore has run, the word is
+        // offered again: one sighting would not put it back in the lexicon.
         assertNull(service.undoForgetWord)
+        awaitSuggestionsRevision(2)
         assertTrue(service.swipeDictionary.getCompletions("teh").contains("teh"))
     }
 
@@ -1167,9 +1168,39 @@ class ComposeInputMethodServiceTest {
 
         service.onFinishInputView(true)
         service.handleTextInput(",")
-        service.handleDelete()
-
         assertEquals("hi", fake.text)
+        service.handleDelete()
+        assertEquals("hi", fake.text)
+        service.commitOtpCode("123456")
+        assertEquals("hi", fake.text)
+        // A trackpad drag parked behind a decode sends no caret keys either.
+        service.moveCursor(-3)
+        assertTrue(fake.sentKeyCodes.isEmpty())
+    }
+
+    @Test
+    fun undoAfterForget_restoresTheLearnedNameWithItsCapital() {
+        // R2-M2: undo puts back what forget took, casing and boost included.
+        val fake = FakeInputConnection()
+        fake.seed("I met ")
+        val info = textFieldInfo(caret = 6)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.swipeDictionary = SwipeDictionaryTest.createTestDictionary()
+        repeat(3) {
+            "Vexlon".forEach { service.handleTextInput(it.toString()) }
+            service.handleTextInput(" ")
+        }
+        val scoreBefore = service.swipeDictionary.scoreOf("vexlon")
+
+        service.forgetSuggestion("Vexlon")
+        awaitSuggestionsRevision(1)
+        assertEquals(0, service.swipeDictionary.scoreOf("vexlon"))
+
+        service.undoForget()
+        awaitSuggestionsRevision(2)
+        assertEquals(scoreBefore, service.swipeDictionary.scoreOf("vexlon"))
+        assertEquals("Vexlon", service.swipeDictionary.getDisplayForm("vexlon"))
     }
 
     // M-5: a shipped word is only de-boosted, so there is no undo offer.
@@ -1184,16 +1215,14 @@ class ComposeInputMethodServiceTest {
         assertEquals(150 + 12, service.swipeDictionary.scoreOf("hello"))
 
         service.forgetSuggestion("hello")
-        val deadline = System.currentTimeMillis() + 250
-        while (System.currentTimeMillis() < deadline) {
-            shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(5)
-        }
+        // Forgetting a shipped word still refreshes the strip, so this waits
+        // for the forget to finish instead of sleeping.
+        awaitSuggestionsRevision(1)
 
         // The shipped word stays in the lexicon and no undo is offered.
         assertTrue(service.swipeDictionary.getCompletions("hello").contains("hello"))
         assertNull(service.undoForgetWord)
-        assertNull(service.forgottenSuggestion)
+        assertEquals(0, service.forgottenEvent)
     }
 
     @Test
@@ -1213,7 +1242,7 @@ class ComposeInputMethodServiceTest {
         }
 
         assertEquals(0, service.suggestionsRevision)
-        assertNull(service.forgottenSuggestion)
+        assertEquals(0, service.forgottenEvent)
     }
 
     // ---------------------------------------------------------------------

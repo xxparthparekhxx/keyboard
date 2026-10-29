@@ -47,10 +47,8 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import io.github.xxparthparekhxx.composekeyboard.R
 import io.github.xxparthparekhxx.composekeyboard.data.Capitalization
 import io.github.xxparthparekhxx.composekeyboard.data.ClipboardHistoryManager
 import io.github.xxparthparekhxx.composekeyboard.data.FieldInputKind
@@ -111,8 +109,6 @@ fun KeyboardScreen(
     previousWord: String? = null,
     predictNextWords: (previous: String) -> List<String> = { emptyList() },
     suggestionRevision: Int = 0,
-    forgottenSuggestion: String? = null,
-    forgottenEvent: Int = 0,
     undoForgetWord: String? = null,
     onUndoForget: () -> Unit = {},
     onSuggestionPicked: (String) -> Unit = {},
@@ -170,8 +166,12 @@ fun KeyboardScreen(
                     val top = EmojiCatalog.peek()
                         ?.let { EmojiCatalog.search(it, emojiSearchQuery, maxCount = 1) }
                         ?.firstOrNull()
-                    if (top != null && !isIncognito && !fieldInputKind.isSecret) {
-                        RecentEmojiManager.getInstance(context).recordEmoji(top)
+                    if (top != null) {
+                        // Incognito and secret fields still get the emoji, just
+                        // not a recents entry (L-3, R2-L1).
+                        if (!isIncognito && !fieldInputKind.isSecret) {
+                            RecentEmojiManager.getInstance(context).recordEmoji(top)
+                        }
                         currentOnTextInput(top)
                     }
                 }
@@ -254,19 +254,6 @@ fun KeyboardScreen(
             if (externalCaretMoves != 0) typing.onExternalCaretMove()
         }
 
-        // The service only names a word once it really took it back, so a
-        // long-press on a suggestion nothing taught stays silent (B3). Key the
-        // announcement on an event counter, not the word, so a rotation or
-        // recomposition cannot re-announce the same forget (L-7).
-        val forgottenAnnouncement = forgottenSuggestion?.let {
-            stringResource(R.string.suggestion_forgotten, it)
-        }
-        LaunchedEffect(forgottenEvent, forgottenAnnouncement) {
-            if (forgottenAnnouncement != null) {
-                view.announceForAccessibility(forgottenAnnouncement)
-            }
-        }
-
         val swipeAlternatives = typing.swipeAlternatives
         val suggestions = remember(
             currentWord, previousWord, mode, swipeAlternatives, fieldAllowsSuggestions,
@@ -333,10 +320,15 @@ fun KeyboardScreen(
                         dispatcher.onSuggestionSelected(index, suggestions)
                     },
                     onSuggestionLongPressed = { word ->
-                        if (settings.hapticFeedback) {
-                            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        // Only a word the user taught can be taken back; a slow
+                        // tap on any other suggestion still picks it (R2-M2).
+                        // The service gives the haptic once something went.
+                        if (swipeDictionary.isForgettable(word)) {
+                            onSuggestionForgotten(word)
+                        } else {
+                            val index = suggestions.indexOf(word)
+                            if (index >= 0) dispatcher.onSuggestionSelected(index, suggestions)
                         }
-                        onSuggestionForgotten(word)
                     }
                 )
             } else {

@@ -68,13 +68,26 @@ class TypingStateTest {
     @Test
     fun doubleShiftTiming_usesTapTimeNotProcessingTime() {
         val s = state()
-        // The clock is far ahead of the taps, as if both were processed long
-        // after they were made.
+        // Two Shift taps a second apart, parked behind a slow decode and then
+        // processed back to back at the same clock reading: they are two
+        // single taps, not a double tap into caps lock (S-double-shift).
         now = 100_000L
         s.onKey(KeyType.Shift, 10_000L)
         assertEquals(KeyboardMode.UPPERCASE, s.mode)
-        s.onKey(KeyType.Shift, 10_100L)
-        assertEquals(KeyboardMode.CAPS_LOCKED, s.mode)
+        s.onKey(KeyType.Shift, 11_000L)
+        assertEquals(KeyboardMode.LOWERCASE, s.mode)
+    }
+
+    @Test
+    fun doubleSpaceTiming_usesTapTimeNotProcessingTime() {
+        // Two spaces a second apart, processed back to back behind a decode,
+        // are two spaces, not a double-space period (R2-L4).
+        val s = state()
+        s.type("ok")
+        now = 100_000L
+        s.onKey(KeyType.Space, 10_000L)
+        s.onKey(KeyType.Space, 11_000L)
+        assertEquals(listOf("text: ", "text: "), actions.log.takeLast(2))
     }
 
     @Test

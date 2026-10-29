@@ -9,6 +9,7 @@ import android.media.AudioManager
 import android.text.InputType
 import android.text.TextUtils
 import android.util.Log
+import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.View
 import android.os.Build
@@ -40,6 +41,7 @@ import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import io.github.xxparthparekhxx.composekeyboard.R
 import io.github.xxparthparekhxx.composekeyboard.MainActivity
 import io.github.xxparthparekhxx.composekeyboard.data.Capitalization
 import io.github.xxparthparekhxx.composekeyboard.data.ClipboardHistoryManager
@@ -151,17 +153,12 @@ class ComposeInputMethodService : InputMethodService(),
     internal var suggestionsRevision by mutableIntStateOf(0)
         private set
 
-    /** The last word the strip actually took back, for the accessibility announcement. */
-    internal var forgottenSuggestion by mutableStateOf<String?>(null)
-        private set
-
     /**
-     * Bumped once for every forget event that really removed a word. The UI
-     * keys its accessibility announcement off this counter (rather than the
-     * word itself), so a rotation or recomposition cannot re-announce the same
-     * forget (L-7).
+     * Forget events that really removed a word, each announced once. The
+     * service announces through the view itself rather than leaving it to a
+     * composition, which a rotation recreates and replays (L-7, R2-L8).
      */
-    internal var forgottenEvent by mutableIntStateOf(0)
+    internal var forgottenEvent = 0
         private set
 
     /**
@@ -172,9 +169,11 @@ class ComposeInputMethodService : InputMethodService(),
     internal var undoForgetWord by mutableStateOf<String?>(null)
         private set
 
+    /** Exactly what the forget behind [undoForgetWord] took back, for [undoForget]. */
+    private var undoSnapshot: SwipeDictionary.Forgotten? = null
+
     /** The word that preceded [undoForgetWord], to restore its pair on undo. */
-    internal var undoForgetPrevious by mutableStateOf<String?>(null)
-        private set
+    private var undoPrevious: String? = null
 
     private var undoExpiryJob: Job? = null
 
@@ -361,8 +360,6 @@ class ComposeInputMethodService : InputMethodService(),
                     nextWordPredictor.predict(previous, maxCount = NEXT_WORD_SUGGESTIONS)
                 },
                 suggestionRevision = suggestionsRevision,
-                forgottenSuggestion = forgottenSuggestion,
-                forgottenEvent = forgottenEvent,
                 undoForgetWord = undoForgetWord,
                 onUndoForget = { undoForget() },
                 onSuggestionPicked = { word ->
@@ -415,11 +412,7 @@ class ComposeInputMethodService : InputMethodService(),
                 },
                 onOtpSelected = { code ->
                     playKeySound(AudioManager.FX_KEYPRESS_STANDARD)
-                    val ic = currentInputConnection ?: return@KeyboardScreen
-                    ic.commitText(code, 1)
-                    selection.onCommitText(code.length)
-                    otpCode = null
-                    inlineSuggestions = emptyList()
+                    commitOtpCode(code)
                 },
                 onSwitchIme = { switchIme() }
             )
@@ -433,6 +426,7 @@ class ComposeInputMethodService : InputMethodService(),
         enterInputViewLifecycle()
 
         resetInputState()
+        dismissUndo()
         selection.reset(info?.initialSelStart ?: -1, info?.initialSelEnd ?: -1)
 
         clipboardHistoryManager.captureCurrentClip()
@@ -692,6 +686,7 @@ class ComposeInputMethodService : InputMethodService(),
         // Only the visible keyboard edits; a tap parked behind a decode
         // must not land after it was hidden (S-taps-after-hide).
         if (!inputViewVisible) return
+        dismissUndo()
         val ic = currentInputConnection ?: return
         val prefix = currentWord
         lastSwipeCommit = null
@@ -743,65 +738,71 @@ class ComposeInputMethodService : InputMethodService(),
     /**
      * Takes [word] back out of what this keyboard learned from the user (B3),
      * along with the pair that predicted it from [previousWord]. Only a word
-     * the user taught can be taken back: for anything else the strip is left
-     * exactly as it was, with no haptic and no announcement.
+     * the user taught can be taken back; the strip only long-presses those
+     * (see [SwipeDictionary.isLearned]).
      *
-     * When the word actually left the lexicon (a promoted, learned word), the
-     * strip offers an undo for [UNDO_WINDOW_MS]; tapping Undo re-learns it via
-     * [learnWord] with deliberateCasing = false. For a shipped word, forget
-     * only lowers its score and the word stays offered, so there is nothing to
-     * announce or undo (M-5).
+     * When the word left the lexicon (a word [learnWord] had promoted), it is
+     * announced and the strip offers an undo for [UNDO_WINDOW_MS] that puts
+     * back exactly what was removed. A shipped word only loses its boost and
+     * stays offered, so there is nothing to announce or undo (M-5, R2-M2).
      *
      * [SwipeDictionary.forget] writes the learned-word file before it returns,
-     * so it runs on IO; the decoder's trie is rebuilt there too, and the UI is
-     * told on the main thread afterwards.
+     * so it runs on IO; [persistLearned] then rebuilds the decoder's trie.
      */
     internal fun forgetSuggestion(word: String) {
         val previous = previousWord
-        forgottenSuggestion = null
         cancelUndo()
         serviceScope.launch {
-            val removed = withContext(Dispatchers.IO) {
-                val forgot = swipeDictionary.forget(word)
-                if (!forgot) return@withContext false
-                if (previous != null) nextWordPredictor.unlearn(previous, word)
-                // Only a promoted (learned) word leaves the lexicon; a shipped
-                // word keeps its base score and is merely de-boosted.
-                swipeDictionary.scoreOf(word) == 0
-            }
-            if (!removed) return@launch
+            val forgotten = withContext(Dispatchers.IO) {
+                swipeDictionary.forget(word)?.also {
+                    if (previous != null) nextWordPredictor.unlearn(previous, it.word)
+                }
+            } ?: return@launch
             // Saves the change and rebuilds the trie, so the word stops coming
             // out of gestures too, not only out of the strip.
             persistLearned()
-            forgottenSuggestion = word
-            undoForgetWord = word
-            undoForgetPrevious = previous
-            forgottenEvent++
             suggestionsRevision++
+            if (!forgotten.leftLexicon) return@launch
+            undoForgetWord = word
+            undoSnapshot = forgotten
+            undoPrevious = previous
+            forgottenEvent++
+            keyboardView?.let { view ->
+                if (preferences.settings.value.hapticFeedback) {
+                    view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                }
+                view.announceForAccessibility(getString(R.string.suggestion_forgotten, word))
+            }
             scheduleUndoExpiry()
         }
     }
 
-    /** Re-learns the last forgotten word and clears the undo offer (M-5). */
+    /** Puts back exactly what the last forget took and clears the offer (M-5, R2-M2). */
     internal fun undoForget() {
-        val word = undoForgetWord ?: return
-        val previous = undoForgetPrevious
+        val snapshot = undoSnapshot ?: return
+        val previous = undoPrevious
         cancelUndo()
-        val normalized = SwipeDictionary.normalize(word) ?: return
-        // A learned word takes more than one sighting to enter the lexicon, so
-        // learn it until it is back there (twice today), not just once.
-        repeat(UNDO_RELEARN_LIMIT) {
-            if (swipeDictionary.scoreOf(normalized) == 0) learnWord(word, deliberateCasing = false)
+        serviceScope.launch {
+            withContext(Dispatchers.IO) {
+                swipeDictionary.restore(snapshot)
+                if (previous != null) nextWordPredictor.learn(previous, snapshot.word)
+            }
+            persistLearned()
+            suggestionsRevision++
         }
-        if (previous != null) nextWordPredictor.learn(previous, word)
-        suggestionsRevision++
     }
 
     private fun cancelUndo() {
         undoExpiryJob?.cancel()
         undoExpiryJob = null
         undoForgetWord = null
-        undoForgetPrevious = null
+        undoSnapshot = null
+        undoPrevious = null
+    }
+
+    /** Typing on, or moving to another field, ends the undo offer. */
+    private fun dismissUndo() {
+        if (undoForgetWord != null) cancelUndo()
     }
 
     private fun scheduleUndoExpiry() {
@@ -809,7 +810,8 @@ class ComposeInputMethodService : InputMethodService(),
         undoExpiryJob = serviceScope.launch {
             delay(UNDO_WINDOW_MS)
             undoForgetWord = null
-            undoForgetPrevious = null
+            undoSnapshot = null
+            undoPrevious = null
         }
     }
 
@@ -817,6 +819,7 @@ class ComposeInputMethodService : InputMethodService(),
         // Only the visible keyboard edits; a tap parked behind a decode
         // must not land after it was hidden (S-taps-after-hide).
         if (!inputViewVisible) return
+        dismissUndo()
         val ic = currentInputConnection ?: return
         val wasSwipe = lastSwipeCommit != null
         lastSwipeCommit = null
@@ -862,6 +865,7 @@ class ComposeInputMethodService : InputMethodService(),
         // Only the visible keyboard edits; a tap parked behind a decode
         // must not land after it was hidden (S-taps-after-hide).
         if (!inputViewVisible) return
+        dismissUndo()
         finishCurrentWord()
         previousWord = null
         lastSwipeCommit = null
@@ -874,6 +878,7 @@ class ComposeInputMethodService : InputMethodService(),
         // Only the visible keyboard edits; a tap parked behind a decode
         // must not land after it was hidden (S-taps-after-hide).
         if (!inputViewVisible) return
+        dismissUndo()
         val ic = currentInputConnection ?: return
         val swipe = lastSwipeCommit
         lastSwipeCommit = null
@@ -1268,6 +1273,16 @@ class ComposeInputMethodService : InputMethodService(),
         }
     }
 
+    /** Pastes the offered one-time code, behind the same hidden-view guard as typing. */
+    internal fun commitOtpCode(code: String) {
+        if (!inputViewVisible) return
+        val ic = currentInputConnection ?: return
+        ic.commitText(code, 1)
+        selection.onCommitText(code.length)
+        otpCode = null
+        inlineSuggestions = emptyList()
+    }
+
     /**
      * Space-bar trackpad: moves the caret by one character per step. The DPAD
      * key events land asynchronously and the editor reports them as a selection
@@ -1276,6 +1291,10 @@ class ComposeInputMethodService : InputMethodService(),
      */
     internal fun moveCursor(offset: Int) {
         if (offset == 0) return
+        // A trackpad drag parked behind a decode must not move the caret of a
+        // field the keyboard was hidden from (S-taps-after-hide, R2-L5).
+        if (!inputViewVisible) return
+        dismissUndo()
         val ic = currentInputConnection ?: return
         resetInputState()
         cursorStepsPending = if (offset > 0) offset else -offset
@@ -1300,6 +1319,7 @@ class ComposeInputMethodService : InputMethodService(),
         // Only the visible keyboard edits; a tap parked behind a decode
         // must not land after it was hidden (S-taps-after-hide).
         if (!inputViewVisible) return
+        dismissUndo()
         val ic = currentInputConnection ?: return
         lastSwipeCommit = null
         autoSpaceAtCaret = false
@@ -1462,8 +1482,6 @@ class ComposeInputMethodService : InputMethodService(),
         const val SAVE_DEBOUNCE_MS = SwipeConstants.SAVE_DEBOUNCE_MS
         /** How long an undo offer for a forgotten word stays on the strip. */
         private const val UNDO_WINDOW_MS = 4000L
-        /** Upper bound on the sightings an undo replays to re-promote a word. */
-        private const val UNDO_RELEARN_LIMIT = 3
         /** Long enough for family ZWJ sequences and subdivision-flag tags. */
         private const val GRAPHEME_LOOKBACK = 64
         /** Enough text before the caret to hold the current and the previous word. */

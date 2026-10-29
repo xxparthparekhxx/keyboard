@@ -1,6 +1,9 @@
 package io.github.xxparthparekhxx.composekeyboard.data
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -53,7 +56,7 @@ class SwipeDictionaryForgetTest {
         assertTrue("quizzify" in dict.allWords().first)
         val revision = dict.lexiconVersion
 
-        assertTrue(dict.forget("quizzify"))
+        assertNotNull(dict.forget("quizzify"))
 
         assertTrue("quizzify" !in dict.allWords().first)
         assertTrue("quizzify" !in dict.getCompletions("qui"))
@@ -70,7 +73,7 @@ class SwipeDictionaryForgetTest {
         repeat(2) { dict.learn("hello") }
         assertEquals(baseScore + 12, dict.scoreOf("hello"))
 
-        assertTrue(dict.forget("hello"))
+        assertNotNull(dict.forget("hello"))
 
         assertEquals(baseScore, dict.scoreOf("hello"))
         assertTrue("a shipped word stays in the lexicon", "hello" in dict.allWords().first)
@@ -80,7 +83,7 @@ class SwipeDictionaryForgetTest {
     @Test
     fun forget_nothingLearnedChangesNothing() {
         val dict = dictionary()
-        assertTrue(!dict.forget("hello"))
+        assertNull(dict.forget("hello"))
         assertEquals(150, dict.scoreOf("hello"))
     }
 
@@ -91,7 +94,7 @@ class SwipeDictionaryForgetTest {
         first.persistLearnedWords()
         assertTrue("quizzify" in dictionary().allWords().first)
 
-        assertTrue(dictionary().forget("quizzify"))
+        assertNotNull(dictionary().forget("quizzify"))
 
         assertTrue("quizzify" !in dictionary().allWords().first)
     }
@@ -102,8 +105,55 @@ class SwipeDictionaryForgetTest {
         repeat(2) { dict.learn("Helpful", deliberateCasing = true) }
         assertEquals("Helpful", dict.getDisplayForm("helpful"))
 
-        assertTrue(dict.forget("helpful"))
+        assertNotNull(dict.forget("helpful"))
 
         assertEquals("helpful", dict.getDisplayForm("helpful"))
+    }
+
+    @Test
+    fun restore_bringsBackAPromotedWordWithItsScoreAndCasing() {
+        // Undo after a long-press forget: the word, its learned boost and its
+        // learned capital all come back as they were (R2-M2).
+        val dict = dictionary()
+        repeat(4) { dict.learn("Quizzify", deliberateCasing = true) }
+        val scoreBefore = dict.scoreOf("quizzify")
+
+        val forgotten = dict.forget("Quizzify")
+        assertNotNull(forgotten)
+        assertTrue(forgotten!!.leftLexicon)
+        assertTrue("quizzify" !in dict.allWords().first)
+
+        dict.restore(forgotten)
+
+        assertEquals(scoreBefore, dict.scoreOf("quizzify"))
+        assertEquals("Quizzify", dict.getDisplayForm("quizzify"))
+        assertTrue("quizzify" in dict.getCompletions("qui").map { it.lowercase() })
+    }
+
+    @Test
+    fun forgettingAShippedWord_saysItStaysAndRestoreReturnsTheBoost() {
+        val dict = dictionary()
+        repeat(2) { dict.learn("hello") }
+        val boosted = dict.scoreOf("hello")
+
+        val forgotten = dict.forget("Hello")
+        assertNotNull(forgotten)
+        assertFalse("a shipped word never leaves the lexicon", forgotten!!.leftLexicon)
+
+        dict.restore(forgotten)
+        assertEquals(boosted, dict.scoreOf("hello"))
+    }
+
+    @Test
+    fun casingOfAWordNoLongerLearned_isNotKeptOnDisk() {
+        // R2-L3: a casing whose word is no longer learned (forgotten or evicted
+        // earlier) must not survive the next save, or "Paris" keeps its capital
+        // forever.
+        File(tmp.root, "swipe_user_casing.txt").writeText("paris\tParis\n")
+        val dict = dictionary()
+        dict.learn("hello")
+        dict.persistLearnedWords()
+
+        assertEquals("paris", dictionary().getDisplayForm("paris"))
     }
 }
