@@ -21,9 +21,9 @@ import javax.xml.parsers.SAXParserFactory
  * vals and are referenced directly; [ClipboardHistoryManager]'s history file
  * name is read off a live instance's private `historyFile` field;
  * [SwipeDictionary]'s `USER_FILE` is its private const companion field. The
- * `.tmp` variants are constructed the same way
- * [ClipboardHistoryManager.writeAtomically] and [WhisperModelStore.download]
- * construct them.
+ * `.tmp` and `.corrupt` variants follow the names the clipboard history
+ * constructs (the random per-write temp files all live under the excluded
+ * `tmp/` directory, since a wildcard cannot express their names).
  *
  * The XMLs are parsed from the source tree — the exact files aapt2 packages
  * into the APK — because in this build setup the packaged resource table is
@@ -57,6 +57,8 @@ class BackupRulesTest {
         get() = setOf(
             clipboardFileName,
             clipboardFileName + ".tmp",
+            clipboardFileName + ".corrupt",
+            "tmp/",
             userWordsFileName,
             userWordsFileName + ".tmp",
             NextWordPredictor.USER_FILE,

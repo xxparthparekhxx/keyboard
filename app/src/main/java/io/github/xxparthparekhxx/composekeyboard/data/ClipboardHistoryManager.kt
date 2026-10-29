@@ -3,9 +3,12 @@ package io.github.xxparthparekhxx.composekeyboard.data
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
+import android.content.ComponentName
 import android.content.Context
 import android.os.Build
+import android.provider.Settings
 import android.util.Log
+import io.github.xxparthparekhxx.composekeyboard.service.ComposeInputMethodService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -18,7 +21,10 @@ import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
+import java.security.MessageDigest
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 data class ClipboardItem(
     val id: String = UUID.randomUUID().toString(),
@@ -36,6 +42,19 @@ class ClipboardHistoryManager(private val context: Context) {
     val history: StateFlow<List<ClipboardItem>> = _history.asStateFlow()
 
     private val clipboardManager = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+
+    // The system's setting names the IME as a flattened component; keeping the
+    // component here lets every capture check it without wiring from callers.
+    private val imeComponent = ComponentName(context, ComposeInputMethodService::class.java)
+
+    /**
+     * In-memory clipboard identities. The plaintext of a deleted clip must
+     * never outlive its deletion, so deletions are remembered by identity
+     * alone and a fresh process forgets them with the history they describe.
+     */
+    private var lastSeenClipIdentity: String? = null
+    private val forgottenClipIdentities = LinkedHashSet<String>()
+    private val identityByItemId = HashMap<String, String>()
 
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
         captureCurrentClip()
@@ -65,14 +84,126 @@ class ClipboardHistoryManager(private val context: Context) {
         }
     }
 
+    /**
+     * Records the current primary clip, but only when it is new: an immutable
+     * identity of the clip decides whether we have seen it before. Re-focusing
+     * a field re-sees the same clip and never refreshes its timestamp or moves
+     * it, and a clip the user deleted stays deleted while the clipboard
+     * content is unchanged.
+     */
     fun captureCurrentClip() {
         pruneExpired()
-        try {
-            val text = peekPlainText() ?: return
-            if (OtpCodes.isBareOtpCode(text)) return
-            addClip(text)
+        // Copies made while another keyboard is active are not ours to log.
+        if (!isSelectedInputMethod()) return
+        scope.launch {
+            try {
+                // coerceToText is slow on large or formatted clips, so read the
+                // clipboard off the listener's (main) thread.
+                val read = readPrimaryClip() ?: return@launch
+                mutex.withLock {
+                    recordClipLocked(read)
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to capture clipboard contents", e)
+            }
+        }
+    }
+
+    /** What the primary clip currently holds: its identity plus readable text. */
+    private data class PrimaryClipRead(val identity: String, val text: String?)
+
+    /**
+     * The identity is the system-set clip timestamp when available (copying
+     * again advances it, so a genuine re-copy counts as a change), otherwise a
+     * digest of the text. Sensitive clips are tracked but their text is never
+     * read; unreadable ones produce null and nothing is stored.
+     */
+    private fun readPrimaryClip(): PrimaryClipRead? {
+        val cm = clipboardManager ?: return null
+        val desc = cm.primaryClipDescription ?: return null
+        // text/* rather than text/plain: browsers copy as text/html only,
+        // and the text is coerced before it is ever stored.
+        if (!cm.hasPrimaryClip() || !desc.hasMimeType("text/*")) return null
+        val timestamp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) desc.timestamp else 0L
+        val sensitive = isSensitiveClip(desc)
+        if (timestamp > 0L) {
+            val text = if (sensitive) null else readClipText(cm)
+            return PrimaryClipRead("ts:$timestamp", text)
+        }
+        if (sensitive) return null
+        val text = readClipText(cm) ?: return null
+        return PrimaryClipRead(clipIdentity(text), text)
+    }
+
+    private fun readClipText(cm: ClipboardManager): String? {
+        val clip = cm.primaryClip ?: return null
+        if (clip.itemCount <= 0) return null
+        return clip.getItemAt(0)?.coerceToText(context)?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+    }
+
+    /** Content identity for clips that carry no system timestamp (API < 26). */
+    private fun clipIdentity(text: String): String =
+        "digest:" + MessageDigest.getInstance("SHA-256")
+            .digest(text.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+
+    /** True while this keyboard is the system's selected input method. */
+    private fun isSelectedInputMethod(): Boolean {
+        val selected = try {
+            Settings.Secure.getString(context.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to capture clipboard contents", e)
+            Log.e(TAG, "Failed to read the selected input method", e)
+            null
+        } ?: return false
+        // The setting is stored in one of the two flattened component forms.
+        return selected == imeComponent.flattenToString() ||
+            selected == imeComponent.flattenToShortString()
+    }
+
+    /** Caller must hold [mutex]. Applies one captured clip if it is new. */
+    private fun recordClipLocked(read: PrimaryClipRead) {
+        val changed = read.identity != lastSeenClipIdentity
+        lastSeenClipIdentity = read.identity
+        if (!changed) return
+        // A clip the user deleted or cleared stays gone until the actual
+        // clipboard content changes, however many times focus returns.
+        if (forgottenClipIdentities.contains(read.identity)) return
+        val text = read.text ?: return
+        addClipLocked(text, read.identity)
+    }
+
+    /** Caller must hold [mutex]. */
+    private fun addClipLocked(text: String, identity: String? = null) {
+        if (text.isBlank()) return
+        if (OtpCodes.isBareOtpCode(text)) return
+        // Clips have no size limit otherwise; a password manager payload could
+        // be hundreds of KB rewritten on every change.
+        val stored = text.take(MAX_CLIP_CHARS)
+        val current = _history.value.toMutableList()
+        // Check if already present
+        val existingIndex = current.indexOfFirst { it.text == stored }
+        val item =
+            if (existingIndex >= 0) {
+                val existing = current.removeAt(existingIndex)
+                // Move to top and update timestamp
+                existing.copy(timestamp = System.currentTimeMillis())
+            } else {
+                // Add new item
+                ClipboardItem(text = stored, timestamp = System.currentTimeMillis())
+            }
+        current.add(0, item)
+        if (identity != null) {
+            identityByItemId[item.id] = identity
+        }
+        _history.value = trim(current)
+        saveHistoryLocked(_history.value)
+    }
+
+    fun addClip(text: String) {
+        scope.launch {
+            mutex.withLock {
+                addClipLocked(text)
+            }
         }
     }
 
@@ -85,39 +216,11 @@ class ClipboardHistoryManager(private val context: Context) {
             val cm = clipboardManager ?: return null
             val desc = cm.primaryClipDescription ?: return null
             if (isSensitiveClip(desc)) return null
-            // text/* rather than text/plain: browsers copy as text/html only,
-            // and coerceToText() below yields the plain text for those.
-            if (!cm.hasPrimaryClip() || !desc.hasMimeType("text/*")) {
-                return null
-            }
-            val clip = cm.primaryClip ?: return null
-            if (clip.itemCount <= 0) return null
-            clip.getItemAt(0)?.coerceToText(context)?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+            if (!cm.hasPrimaryClip() || !desc.hasMimeType("text/*")) return null
+            readClipText(cm)
         } catch (e: Exception) {
             Log.e(TAG, "Failed to read clipboard contents", e)
             null
-        }
-    }
-
-    fun addClip(text: String) {
-        if (text.isBlank()) return
-        if (OtpCodes.isBareOtpCode(text)) return
-        scope.launch {
-            mutex.withLock {
-                val current = _history.value.toMutableList()
-                // Check if already present
-                val existingIndex = current.indexOfFirst { it.text == text }
-                if (existingIndex >= 0) {
-                    val existing = current.removeAt(existingIndex)
-                    // Move to top and update timestamp
-                    current.add(0, existing.copy(timestamp = System.currentTimeMillis()))
-                } else {
-                    // Add new item
-                    current.add(0, ClipboardItem(text = text, timestamp = System.currentTimeMillis()))
-                }
-                _history.value = trim(current)
-                saveHistoryLocked(_history.value)
-            }
         }
     }
 
@@ -154,6 +257,9 @@ class ClipboardHistoryManager(private val context: Context) {
     fun deleteClip(id: String) {
         scope.launch {
             mutex.withLock {
+                // So a later capture of the same clipboard content cannot
+                // restore what the user just deleted.
+                forgetItemIdentity(id)
                 val updated = _history.value.filter { it.id != id }
                 _history.value = updated
                 saveHistoryLocked(updated)
@@ -161,9 +267,21 @@ class ClipboardHistoryManager(private val context: Context) {
         }
     }
 
+    /** Forgets the clip identity bound to an item, so captures skip it again. */
+    private fun forgetItemIdentity(id: String) {
+        val identity = identityByItemId.remove(id) ?: return
+        forgottenClipIdentities.add(identity)
+        // Bound the set: identities only matter while their clip is on the
+        // clipboard, so the oldest can go once the list overflows.
+        if (forgottenClipIdentities.size > MAX_FORGOTTEN_IDENTITIES) {
+            forgottenClipIdentities.remove(forgottenClipIdentities.first())
+        }
+    }
+
     fun clearAllUnpinned() {
         scope.launch {
             mutex.withLock {
+                _history.value.filter { !it.isPinned }.forEach { forgetItemIdentity(it.id) }
                 val updated = _history.value.filter { it.isPinned }
                 _history.value = updated
                 saveHistoryLocked(updated)
@@ -197,23 +315,34 @@ class ClipboardHistoryManager(private val context: Context) {
                     return@launch
                 }
                 try {
-                    val jsonStr = historyFile.readText()
-                    val jsonArr = JSONArray(jsonStr)
+                    val jsonArr = JSONArray(historyFile.readText())
                     val items = mutableListOf<ClipboardItem>()
+                    var malformed = 0
                     for (i in 0 until jsonArr.length()) {
-                        val obj = jsonArr.getJSONObject(i)
-                        items.add(
+                        // One bad entry must not wipe the whole history — the
+                        // rest still holds pinned clips the user asked to keep.
+                        val item = try {
+                            val obj = jsonArr.getJSONObject(i)
                             ClipboardItem(
-                                id = obj.optString("id", UUID.randomUUID().toString()),
+                                id = obj.optString("id", UUID.randomUUID().toString())
+                                    .ifEmpty { UUID.randomUUID().toString() },
                                 text = obj.getString("text"),
                                 timestamp = obj.optLong("timestamp", System.currentTimeMillis()),
                                 isPinned = obj.optBoolean("isPinned", false)
                             )
-                        )
+                        } catch (e: Exception) {
+                            malformed++
+                            continue
+                        }
+                        items.add(item)
+                    }
+                    if (malformed > 0) {
+                        Log.w(TAG, "Skipped $malformed malformed clipboard history entries")
                     }
                     _history.value = trim(items).sortedByDescending { it.timestamp }
                 } catch (e: Exception) {
                     Log.e(TAG, "Failed to read clipboard history; starting fresh", e)
+                    quarantineCorruptHistory()
                     _history.value = emptyList()
                 }
             } finally {
@@ -222,9 +351,27 @@ class ClipboardHistoryManager(private val context: Context) {
         }
     }
 
+    /**
+     * Moves a wholly unreadable history file aside (overwriting an older
+     * quarantined copy) before starting fresh, so the broken bytes stay
+     * available for diagnosis instead of being overwritten in place.
+     */
+    private fun quarantineCorruptHistory() {
+        try {
+            val backup = File(historyFile.parentFile, historyFile.name + ".corrupt")
+            backup.delete()
+            historyFile.renameTo(backup)
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to quarantine the corrupt clipboard history", e)
+        }
+    }
+
     /** Caller must hold [mutex]. Writes atomically via temp file + rename. */
     private fun saveHistoryLocked(items: List<ClipboardItem>) {
         try {
+            // Drop identity bindings for items trimming removed from history.
+            val ids = items.mapTo(HashSet(items.size)) { it.id }
+            identityByItemId.keys.retainAll(ids)
             val jsonArr = JSONArray()
             items.forEach { item ->
                 val obj = JSONObject().apply {
@@ -247,8 +394,18 @@ class ClipboardHistoryManager(private val context: Context) {
         const val MAX_ITEMS = 50
         const val MAX_PINNED = 20
 
+        /**
+         * Every change rewrites the whole JSON file and coerceToText
+         * materializes the full clip; clips past roughly a page of text are
+         * truncated rather than ballooning the history file.
+         */
+        const val MAX_CLIP_CHARS = 50_000
+
         /** Unpinned clips are kept for an hour, as in Gboard. Pins never expire. */
         const val UNPINNED_TTL_MS: Long = 60 * 60 * 1000L
+
+        /** Delayed deletions to remember (in memory) before dropping the oldest. */
+        private const val MAX_FORGOTTEN_IDENTITIES = 32
 
         /**
          * Drops unpinned items copied more than [UNPINNED_TTL_MS] before [now].
@@ -290,26 +447,48 @@ class ClipboardHistoryManager(private val context: Context) {
         }
 
         /**
-         * Crash-safe write: serialize to a sibling temp file first, then swap
-         * it in with an atomic rename so a power loss can never leave a
-         * truncated or half-written target behind.
+         * Crash-safe write: serialize to a unique sibling temp file first,
+         * fsync, then swap it in with an atomic rename so a power loss can
+         * never leave a truncated or half-written target behind.
+         *
+         * Two writers can start saving the same file at once when the keyboard
+         * hides (the service flushes from both onFinishInputView and
+         * onWindowHidden), so writes are serialized on a lock keyed by the
+         * canonical path, and the temp name is unique per write — a shared
+         * fixed temp name could never survive one writer's cleanup deleting
+         * another writer's temp file mid-flight.
          */
         fun writeAtomically(target: File, text: String) {
-            val tmp = File(target.parentFile, target.name + ".tmp")
-            try {
-                tmp.writeText(text)
-                if (!tmp.renameTo(target)) {
-                    // Rename across the same directory only fails on exotic filesystems;
-                    // fall back to a plain copy rather than losing the data.
-                    target.writeText(text)
-                    tmp.delete()
-                }
-            } finally {
-                if (tmp.exists()) {
+            val lock = writeLocks.computeIfAbsent(target.canonicalPath) { Any() }
+            synchronized(lock) {
+                // Own subdirectory of the target's directory: the exclusion
+                // rules cannot express "any *.tmp with a random middle name",
+                // so every temp lives under one excluded directory.
+                val tmpDir = File(target.parentFile, "tmp")
+                tmpDir.mkdirs()
+                val tmp = File.createTempFile(target.name, ".tmp", tmpDir)
+                try {
+                    FileOutputStream(tmp).use { out ->
+                        out.write(text.toByteArray(Charsets.UTF_8))
+                        out.fd.sync()
+                    }
+                    if (!tmp.renameTo(target)) {
+                        // tmp/ sits in the target's own directory, so the swap
+                        // is a same-filesystem rename; it fails only on exotic
+                        // filesystems — fall back to a plain copy rather than
+                        // losing the data.
+                        target.writeText(text)
+                        tmp.delete()
+                    }
+                } finally {
+                    // Only our own temp file; another writer's is none of our business.
                     tmp.delete()
                 }
             }
         }
+
+        /** Per-target write locks for [writeAtomically], keyed by canonical path. */
+        private val writeLocks = ConcurrentHashMap<String, Any>()
 
         fun isSensitiveClip(description: ClipDescription): Boolean {
             val extras = description.extras ?: return false

@@ -48,13 +48,6 @@ class ClipboardHistoryLoadTest {
         }
     }
 
-    private fun awaitHistorySize(manager: ClipboardHistoryManager, expected: Int): List<ClipboardItem> {
-        val deadline = System.currentTimeMillis() + 5_000
-        while (System.currentTimeMillis() < deadline) {
-            val current = manager.history.value
-            if (current.size >= expected) return current
-            Thread.sleep(5)
-        }
-        return manager.history.value
-    }
+    private fun awaitHistorySize(manager: ClipboardHistoryManager, expected: Int): List<ClipboardItem> =
+        awaitHistory(manager) { history -> history.size >= expected }
 }
