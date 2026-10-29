@@ -34,22 +34,39 @@ internal interface RecorderSession {
 }
 
 /**
- * Below this RMS (about −40 dBFS on 16-bit PCM) the clip is room noise, not
- * speech. Whisper invents a sentence over silence, so typos become real words
- * in the user's field.
+ * If the loudest 100 ms of a clip stays below this RMS (about −55 dBFS on
+ * 16-bit PCM), the clip is room noise, not speech. Whisper invents a sentence
+ * over silence, so typos become real words in the user's field.
+ *
+ * Measured on the loudest window, not the whole clip: a clip is mostly the
+ * pauses around a few words, and averaging over them pulled ordinary speech
+ * at typing distance (~70 dB SPL, ~250 RMS while talking) under the old
+ * whole-clip bar of 300. A quiet room sits near 10 RMS.
  */
-internal const val MIN_SPEECH_RMS: Double = 300.0
+internal const val MIN_SPEECH_RMS: Double = 60.0
 
-/** RMS of the first [count] samples of 16-bit PCM, in sample units. */
-internal fun voiceRms(samples: ShortArray, count: Int): Double {
-    val n = min(count, samples.size)
-    if (n <= 0) return 0.0
+/** RMS of samples [from] until [to] of 16-bit PCM, in sample units. */
+internal fun voiceRms(samples: ShortArray, from: Int, to: Int): Double {
+    val end = min(to, samples.size)
+    if (end <= from) return 0.0
     var sum = 0.0
-    for (i in 0 until n) {
+    for (i in from until end) {
         val s = samples[i].toDouble()
         sum += s * s
     }
-    return sqrt(sum / n)
+    return sqrt(sum / (end - from))
+}
+
+/** The RMS of the loudest [window]-sample stretch of the first [count] samples. */
+internal fun loudestWindowRms(samples: ShortArray, count: Int, window: Int): Double {
+    val n = min(count, samples.size)
+    var loudest = 0.0
+    var from = 0
+    while (from < n) {
+        loudest = maxOf(loudest, voiceRms(samples, from, min(from + window, n)))
+        from += window
+    }
+    return loudest
 }
 
 internal class VoiceRecorder(private val cacheDir: File) : RecorderSession {
@@ -124,10 +141,14 @@ internal class VoiceRecorder(private val cacheDir: File) : RecorderSession {
 
     override fun hasAudio(): Boolean = sampleCount > WavPcm.SAMPLE_RATE / 5
 
-    override fun hasSpeech(): Boolean = voiceRms(samples, sampleCount) >= MIN_SPEECH_RMS
+    override fun hasSpeech(): Boolean =
+        loudestWindowRms(samples, sampleCount, SPEECH_WINDOW) >= MIN_SPEECH_RMS
 
     companion object {
         private const val TAG = "VoiceRecorder"
+
+        /** 100 ms: a syllable, so one spoken word lights up at least one window. */
+        private const val SPEECH_WINDOW = WavPcm.SAMPLE_RATE / 10
         const val MAX_SECONDS: Int = 30
     }
 }
