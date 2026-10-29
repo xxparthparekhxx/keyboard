@@ -339,14 +339,18 @@ fun KeyboardKey(
                                     triggerHaptic()
                                     val type = key.type
                                     when {
-                                        type is KeyType.Character && type.popup.size > 1 -> {
+                                        // The digit on a top-row letter when the number row
+                                        // is hidden: a deliberate hold asks for it, so it is
+                                        // typed on release, as on other keyboards.
+                                        type is KeyType.Character && type.popup.size == 1 &&
+                                            type.popup.first().all { it.isDigit() } ->
+                                            heldAlternate = type.popup.first()
+                                        // Any other alternate (accents, þ, £) is picked from
+                                        // the picker; a slow press must not type one by itself.
+                                        type is KeyType.Character && type.popup.isNotEmpty() -> {
                                             pickerVisible = true
                                             longPressOpenedPicker = true
                                         }
-                                        // The digit on a top-row letter when the number row
-                                        // is hidden: a deliberate hold asks for it.
-                                        type is KeyType.Character && type.popup.size == 1 ->
-                                            heldAlternate = type.popup.first()
                                         type !is KeyType.Character -> currentOnKeyLongPress(type)
                                     }
                                 }

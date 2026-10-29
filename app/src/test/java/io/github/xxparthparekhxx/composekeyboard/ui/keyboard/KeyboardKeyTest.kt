@@ -106,6 +106,22 @@ class KeyboardKeyTest {
     }
 
     @Test
+    fun holdWithOneNonDigitAlternate_typesNothingByItself() {
+        // "t" carries "þ" when the number row is shown. A slow press must not
+        // type þ on its own; the alternate comes from the picker (M-3).
+        showKey(KeyModel(KeyType.Character("t", listOf("þ"))))
+        composeRule.mainClock.autoAdvance = false
+
+        composeRule.onNodeWithContentDescription("t").performTouchInput { down(center) }
+        composeRule.mainClock.advanceTimeBy(600)
+        composeRule.onNodeWithContentDescription("t").performTouchInput { up() }
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+
+        assertEquals(emptyList<String>(), alternates)
+    }
+
+    @Test
     fun clickSemanticsAction_pressesTheKey() {
         showKey(KeyModel(KeyType.Character("x")))
 
