@@ -407,4 +407,23 @@ class TypingStateTest {
         s.onSwipeResult(listOf("i", "a"))
         assertEquals(listOf("swipe:I"), actions.log)
     }
+
+    // A12: a tap that drifted far enough to be recognised as a swipe types the
+    // letter it began on, cased exactly as a tap on that key would be.
+    @Test
+    fun shortGesture_commitsTheLetterItStartedOnWithShiftApplied() {
+        val s = state()
+        s.onKey(KeyType.Shift)
+        s.onShortGestureLetter('h' - 'a')
+        assertEquals(listOf("text:H"), actions.log)
+        assertEquals(KeyboardMode.LOWERCASE, s.mode)
+    }
+
+    @Test
+    fun shortGesture_ignoresKeysThatAreNotLetters() {
+        val s = state()
+        s.onShortGestureLetter(-1)
+        s.onShortGestureLetter(26)
+        assertTrue(actions.log.isEmpty())
+    }
 }

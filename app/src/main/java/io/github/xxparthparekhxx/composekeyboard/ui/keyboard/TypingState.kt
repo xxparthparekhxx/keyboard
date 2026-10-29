@@ -232,6 +232,18 @@ class TypingState(
         }
     }
 
+    /**
+     * Commits the letter a gesture began on, standing in for the tap the swipe
+     * machinery swallowed when recognition took the touch over (A12).
+     * [letterIndex] is 0..25 for a..z, as
+     * [io.github.xxparthparekhxx.composekeyboard.input.swipe.SwipeKeyGeometry.letterAt]
+     * reports it; anything else was not a letter key and is ignored.
+     */
+    fun onShortGestureLetter(letterIndex: Int) {
+        if (letterIndex !in 0 until LETTER_COUNT) return
+        onKey(KeyType.Character(('a' + letterIndex).toString()))
+    }
+
     fun onPopup(alt: String) {
         if (mode == KeyboardMode.EMOJI && emojiSearching) {
             emojiSearchQuery += alt
@@ -359,6 +371,9 @@ class TypingState(
     companion object {
         /** Two taps of shift or space closer than this count as a double tap. */
         const val DOUBLE_TAP_MS = 350L
+
+        /** Letters a..z, the index space of the swipe key geometry. */
+        private const val LETTER_COUNT = 26
 
         /** Applies the live shift state to a word the keyboard is about to offer or commit. */
         fun applyShift(word: String, mode: KeyboardMode): String = when (mode) {
