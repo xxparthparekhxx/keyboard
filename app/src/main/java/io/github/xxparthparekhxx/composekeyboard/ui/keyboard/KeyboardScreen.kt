@@ -111,6 +111,7 @@ fun KeyboardScreen(
     predictNextWords: (previous: String) -> List<String> = { emptyList() },
     suggestionRevision: Int = 0,
     forgottenSuggestion: String? = null,
+    forgottenEvent: Int = 0,
     onSuggestionPicked: (String) -> Unit = {},
     onSuggestionForgotten: (String) -> Unit = {},
     onDoubleSpacePeriod: () -> Unit = {},
@@ -245,11 +246,13 @@ fun KeyboardScreen(
         }
 
         // The service only names a word once it really took it back, so a
-        // long-press on a suggestion nothing taught stays silent (B3).
+        // long-press on a suggestion nothing taught stays silent (B3). Key the
+        // announcement on an event counter, not the word, so a rotation or
+        // recomposition cannot re-announce the same forget (L-7).
         val forgottenAnnouncement = forgottenSuggestion?.let {
             stringResource(R.string.suggestion_forgotten, it)
         }
-        LaunchedEffect(forgottenAnnouncement) {
+        LaunchedEffect(forgottenEvent, forgottenAnnouncement) {
             if (forgottenAnnouncement != null) {
                 view.announceForAccessibility(forgottenAnnouncement)
             }

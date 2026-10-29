@@ -145,6 +145,15 @@ class ComposeInputMethodService : InputMethodService(),
     internal var forgottenSuggestion by mutableStateOf<String?>(null)
         private set
 
+    /**
+     * Bumped once for every forget event that really removed a word. The UI
+     * keys its accessibility announcement off this counter (rather than the
+     * word itself), so a rotation or recomposition cannot re-announce the same
+     * forget (L-7).
+     */
+    internal var forgottenEvent by mutableIntStateOf(0)
+        private set
+
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var dictionarySaveJob: Job? = null
 
@@ -328,6 +337,7 @@ class ComposeInputMethodService : InputMethodService(),
                 },
                 suggestionRevision = suggestionsRevision,
                 forgottenSuggestion = forgottenSuggestion,
+                forgottenEvent = forgottenEvent,
                 onSuggestionPicked = { word ->
                     playKeySound(AudioManager.FX_KEYPRESS_SPACEBAR)
                     commitSuggestion(word)
@@ -722,6 +732,7 @@ class ComposeInputMethodService : InputMethodService(),
             }
             if (!forgotten) return@launch
             forgottenSuggestion = word
+            forgottenEvent++
             suggestionsRevision++
         }
     }

@@ -1070,6 +1070,38 @@ class ComposeInputMethodServiceTest {
 
         assertFalse(service.swipeDictionary.getCompletions("teh").contains("teh"))
         assertEquals("teh", service.forgottenSuggestion)
+        // Announced exactly once per forget event (L-7).
+        assertEquals(1, service.forgottenEvent)
+    }
+
+    // L-7: the forgotten announcement must not repeat after rotation or
+    // recomposition, so re-forgetting a word that is already gone must not
+    // bump the event counter again.
+    @Test
+    fun reForgettingAnAlreadyForgottenWord_doesNotReAnnounce() {
+        val fake = FakeInputConnection()
+        val info = textFieldInfo(caret = 0)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.swipeDictionary = SwipeDictionaryTest.createTestDictionary()
+        // Learn "teh" so it can be forgotten.
+        repeat(2) {
+            "teh".forEach { service.handleTextInput(it.toString()) }
+            service.handleTextInput(" ")
+        }
+
+        service.forgetSuggestion("teh")
+        awaitSuggestionsRevision(1)
+        assertEquals(1, service.forgottenEvent)
+
+        // The word is gone now; forgetting it again changes nothing.
+        service.forgetSuggestion("teh")
+        val deadline = System.currentTimeMillis() + 250
+        while (System.currentTimeMillis() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(5)
+        }
+        assertEquals(1, service.forgottenEvent)
     }
 
     @Test
