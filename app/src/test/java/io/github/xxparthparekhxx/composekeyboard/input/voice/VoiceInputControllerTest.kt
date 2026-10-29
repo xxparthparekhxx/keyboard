@@ -18,7 +18,10 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import java.io.File
 import java.io.IOException
+import java.io.InputStream
 import java.io.RandomAccessFile
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -83,6 +86,29 @@ class VoiceInputControllerTest {
         controller.startRecording { }
         assertEquals(VoiceUiState.UnsupportedDevice, controller.state.value)
         assertEquals(0, recorder.startCount.get())
+    }
+
+    // --- R2-L6: cancelling a download returns to the download prompt -------
+
+    @Test
+    fun cancellingDownload_returnsToNeedModelNotIdle() {
+        // No model on disk and the device is supported: a cancelled download
+        // must fall back to NeedModel, never a bare Idle record button.
+        modelFile.delete()
+        store.refresh()
+        val blockingStore = WhisperModelStore(
+            context,
+            { BlockingConnection() },
+            { Long.MAX_VALUE }
+        )
+        val controller = controller(store = blockingStore)
+
+        controller.downloadModel()
+        awaitState(controller) { it is VoiceUiState.Downloading }
+
+        controller.cancelModelDownload()
+
+        assertEquals(VoiceUiState.NeedModel, awaitState(controller) { it == VoiceUiState.NeedModel })
     }
 
     @Test
@@ -270,6 +296,7 @@ class VoiceInputControllerTest {
         engine: VoiceEngine = FakeEngine(),
         recorder: RecorderSession = FakeRecorder(),
         focus: AudioFocus = FakeAudioFocus(),
+        store: WhisperModelStore = this.store,
         idleReleaseMs: Long = 60_000L,
         supported: Boolean = true,
         isSupported: (() -> Boolean)? = null
@@ -333,8 +360,7 @@ class VoiceInputControllerTest {
         var text: String? = null
     }
 
-    private class FakeEngine(private val text: () -> String = { "hello there" }) : VoiceEngine {
-        val releases = AtomicInteger()
+    private class FakeEngine(private val text: () -> String = { "hello there" }) : VoiceEngine {        val releases = AtomicInteger()
         val transcribes = AtomicInteger()
 
         @Volatile
@@ -407,5 +433,35 @@ class VoiceInputControllerTest {
         override fun hasAudio(): Boolean = true
 
         override fun hasSpeech(): Boolean = speech
+    }
+
+    /**
+     * A connection whose input stream blocks until the thread is interrupted
+     * or [disconnect] is called, so a download stays in Downloading long
+     * enough to be cancelled (R2-L6).
+     */
+    private class BlockingConnection : HttpURLConnection(URL("https://example.invalid/ggml-tiny.en.bin")) {
+
+        @Volatile
+        private var cancelled = false
+
+        override fun connect() {}
+
+        override fun disconnect() {
+            cancelled = true
+        }
+
+        override fun usingProxy(): Boolean = false
+
+        override fun getResponseCode(): Int = 200
+
+        override fun getInputStream(): InputStream = object : InputStream() {
+            override fun read(): Int {
+                while (!cancelled && !Thread.interrupted()) {
+                    try { Thread.sleep(50) } catch (e: InterruptedException) { return -1 }
+                }
+                return -1
+            }
+        }
     }
 }
