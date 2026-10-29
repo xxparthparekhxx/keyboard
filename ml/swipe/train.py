@@ -14,7 +14,7 @@ import torch.nn.functional as F
 from .augment import co_augment
 from .data import Split
 from .layout import Layout
-from .model import SwipeEncoder, T_OUT
+from .model import SwipeEncoder
 
 BLANK = 26
 

@@ -88,7 +88,6 @@ class Layout:
 
 
 if __name__ == "__main__":
-    import sys
     p = Path("data/hf/swipe-5/layouts/qwerty.json")
     if p.exists():
         futo = Layout.from_json(p, aspect=422 / 170.3125)
