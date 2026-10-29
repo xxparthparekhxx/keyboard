@@ -231,6 +231,29 @@ class SwipeDictionary internal constructor(
     }
 
     /**
+     * What [forget] took back, so [restore] can put exactly that back (undo).
+     * [leftLexicon] is true when the word itself left the dictionary (a word
+     * [learn] had promoted), false when only a shipped word's boost went.
+     */
+    class Forgotten internal constructor(
+        val word: String,
+        val leftLexicon: Boolean,
+        internal val boost: Int,
+        internal val displayForm: String?
+    )
+
+    /**
+     * True when the user taught this word into the lexicon, so long-pressing it
+     * in the strip can take it back out. A shipped word is not forgettable from
+     * the strip: there, forgetting would only drop its boost with nothing to
+     * show for it, so a long press picks it instead.
+     */
+    fun isForgettable(rawWord: String): Boolean {
+        val word = normalize(rawWord) ?: return false
+        return synchronized(lock) { word in promotedWords }
+    }
+
+    /**
      * Takes back a word the user learned: drops its boost, and for a word
      * [learn] promoted into the lexicon, the word itself — so the strip, the
      * decoder's buckets and the next trie rebuild all stop offering it. The
@@ -244,16 +267,17 @@ class SwipeDictionary internal constructor(
      * deliberate removal cannot be lost in a later crash. Call from a
      * background dispatcher.
      *
-     * @return true when the word had been learned, so there was something to
-     *   take back.
+     * @return what was taken back, or null when the word had not been learned.
      */
-    fun forget(rawWord: String): Boolean {
-        val word = normalize(rawWord) ?: return false
+    fun forget(rawWord: String): Forgotten? {
+        val word = normalize(rawWord) ?: return null
+        val forgotten: Forgotten
         synchronized(lock) {
-            if (!isLoaded) return false
-            val boost = userBoosts.remove(word) ?: return false
+            if (!isLoaded) return null
+            val boost = userBoosts.remove(word) ?: return null
             userVersion++
 
+            var leftLexicon = false
             val existing = byWord[word]
             if (existing != null) {
                 val first = existing.keys[0].toInt()
@@ -263,6 +287,7 @@ class SwipeDictionary internal constructor(
                     next[first] = buckets[first].filter { it !== existing }
                     buckets = next
                     lexiconRevision++
+                    leftLexicon = true
                 } else {
                     // A shipped word: the boost sat on top of its own score.
                     existing.score = (existing.score - boost).coerceAtLeast(1)
@@ -280,9 +305,48 @@ class SwipeDictionary internal constructor(
                 displayForms.remove(word)
                 casingVersion++
             }
+            forgotten = Forgotten(word, leftLexicon, boost, previous?.takeIf { it != builtIn })
         }
         persistLearnedWords()
-        return true
+        return forgotten
+    }
+
+    /**
+     * Undoes a [forget]: the boost, the word's place in the lexicon and its
+     * learned casing come back exactly as they were. Blocking, like [forget].
+     */
+    fun restore(forgotten: Forgotten) {
+        val word = forgotten.word
+        synchronized(lock) {
+            if (!isLoaded) return
+            userBoosts[word] = forgotten.boost
+            userVersion++
+            val keys = keySequenceOf(word) ?: return
+            val first = keys[0].toInt()
+            val existing = byWord[word]
+            val entry = if (existing != null) {
+                existing.score = (existing.score + forgotten.boost).coerceAtMost(MAX_SCORE)
+                existing
+            } else if (forgotten.leftLexicon) {
+                Entry(word, keys, (USER_BASE_SCORE + forgotten.boost).coerceAtMost(MAX_SCORE)).also {
+                    byWord[word] = it
+                    promotedWords.add(word)
+                    lexiconRevision++
+                }
+            } else {
+                null
+            }
+            if (entry != null) {
+                val next = buckets.copyOf()
+                next[first] = reinsertByScore(buckets[first], entry)
+                buckets = next
+            }
+            forgotten.displayForm?.let {
+                displayForms[word] = it
+                casingVersion++
+            }
+        }
+        persistLearnedWords()
     }
 
     /**
@@ -393,6 +457,9 @@ class SwipeDictionary internal constructor(
                 // from the built-in defaults (i→I, i'm→I'm, …), which are always
                 // present in code and never need to be written to disk.
                 for ((word, form) in displays) {
+                    // A casing is kept only while its word is learned, so a
+                    // forgotten or evicted word cannot leave its capital behind.
+                    if (word !in snapshot) continue
                     val builtIn = BUILT_IN_DISPLAY_FORMS[word]
                     if (builtIn == null || builtIn != form) {
                         append(word).append('\t').append(form).append('\n')
@@ -429,7 +496,11 @@ class SwipeDictionary internal constructor(
             .take(excess)
             .map { it.key }
             .toList()
-            .forEach { userBoosts.remove(it) }
+            .forEach {
+                userBoosts.remove(it)
+                // A learned casing goes with the word it was learned for.
+                if (it !in BUILT_IN_DISPLAY_FORMS && displayForms.remove(it) != null) casingVersion++
+            }
     }
 
     /** A learned word from [USER_FILE]: its accumulated boost, and the casing

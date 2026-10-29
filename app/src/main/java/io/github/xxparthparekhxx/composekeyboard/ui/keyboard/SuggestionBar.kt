@@ -102,7 +102,10 @@ fun SuggestionBar(
             return@Row
         }
 
-        undoWord?.let { word ->
+        // The OTP and autofill chips matter more than an undo offer (R2-M2).
+        val chipsShowing = !otpCode.isNullOrEmpty() ||
+            (inlineSuggestions.isNotEmpty() && Build.VERSION.SDK_INT >= 30)
+        undoWord?.takeUnless { chipsShowing }?.let { word ->
             Box(
                 modifier = Modifier
                     .fillMaxWidth()

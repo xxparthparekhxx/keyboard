@@ -338,7 +338,7 @@ class TypingState(
                 lastSpaceTapTime = 0L
                 clearSwipeAlternatives()
             }
-            is KeyType.Space -> onSpace()
+            is KeyType.Space -> onSpace(atMillis)
             is KeyType.Enter -> {
                 actions.performAction(imeAction)
                 clearSwipeAlternatives()
@@ -415,8 +415,7 @@ class TypingState(
         }
     }
 
-    private fun onSpace() {
-        val now = clock()
+    private fun onSpace(now: Long) {
         val doubleTap = now - lastSpaceTapTime < DOUBLE_TAP_MS && lastCommitted == ' ' &&
             lastNonSpaceChar !in ".!?\n\t"
         if (doubleTap && allowsDoubleSpacePeriod) {
