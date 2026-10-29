@@ -40,6 +40,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -191,6 +192,20 @@ fun ClipboardScreen(
     }
 }
 
+/**
+ * The timestamp pattern for a clip: a locale-aware date + time skeleton whose
+ * hour style follows the user's system 12/24-hour selection, instead of the
+ * hard-coded "MMM d, HH:mm" that read wrong for 12-hour locales like US
+ * English. `j` cannot be used directly because it follows the locale default
+ * rather than the user's selection.
+ */
+internal fun clipboardTimestampPattern(is24Hour: Boolean, locale: Locale = Locale.getDefault()): String {
+    return android.text.format.DateFormat.getBestDateTimePattern(
+        locale,
+        if (is24Hour) "MMMd Hm" else "MMMd hm"
+    )
+}
+
 @Composable
 private fun ClipboardHistoryRow(
     clip: ClipboardItem,
@@ -199,8 +214,15 @@ private fun ClipboardHistoryRow(
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val formattedTime = remember(clip.timestamp) {
-        SimpleDateFormat("MMM d, HH:mm", Locale.getDefault()).format(Date(clip.timestamp))
+    val context = LocalContext.current
+    val timestampPattern = remember {
+        clipboardTimestampPattern(
+            is24Hour = android.text.format.DateFormat.is24HourFormat(context),
+            locale = Locale.getDefault()
+        )
+    }
+    val formattedTime = remember(clip.timestamp, timestampPattern) {
+        SimpleDateFormat(timestampPattern, Locale.getDefault()).format(Date(clip.timestamp))
     }
 
     Row(
