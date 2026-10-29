@@ -4,13 +4,14 @@ import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -20,7 +21,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentPaste
@@ -31,22 +31,20 @@ import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -63,6 +61,11 @@ import java.util.Locale
 fun ClipboardView(
     clipboardManager: ClipboardHistoryManager,
     hapticEnabled: Boolean,
+    isSearching: Boolean,
+    searchQuery: String,
+    onStartSearch: () -> Unit,
+    onClearQuery: () -> Unit,
+    onEndSearch: () -> Unit,
     onClipSelected: (String) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
@@ -70,9 +73,6 @@ fun ClipboardView(
     val colors = LocalKeyboardColors.current
     val view = LocalView.current
     val history by clipboardManager.history.collectAsState()
-
-    var isSearching by remember { mutableStateOf(false) }
-    var searchQuery by remember { mutableStateOf("") }
 
     // Prioritize pinned clips first, then newest
     val sortedHistory = remember(history) {
@@ -112,33 +112,52 @@ fun ClipboardView(
                     modifier = Modifier.size(20.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Box(modifier = Modifier.weight(1f)) {
+                // The query is typed on the key rows below the panel: nothing
+                // in an IME window takes text input, so this bar only shows it
+                // (E1). Keep the tail in view and draw the caret ourselves.
+                val scrollState = rememberScrollState()
+                LaunchedEffect(scrollState) {
+                    snapshotFlow { scrollState.maxValue }.collect { scrollState.scrollTo(it) }
+                }
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .horizontalScroll(scrollState, enabled = false),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (searchQuery.isNotEmpty()) {
+                        Text(
+                            text = searchQuery,
+                            color = colors.keyTextColor,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .padding(horizontal = 1.dp)
+                            .width(2.dp)
+                            .height(18.dp)
+                            .background(colors.indicator)
+                    )
                     if (searchQuery.isEmpty()) {
                         Text(
                             text = stringResource(R.string.clipboard_search_hint),
                             color = colors.keyTextColor.copy(alpha = 0.45f),
-                            fontSize = 13.sp
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
-                    BasicTextField(
-                        value = searchQuery,
-                        onValueChange = { searchQuery = it },
-                        textStyle = TextStyle(
-                            color = colors.keyTextColor,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium
-                        ),
-                        cursorBrush = SolidColor(colors.indicator),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
                 }
 
                 if (searchQuery.isNotEmpty()) {
                     Box(
                         modifier = Modifier
                             .clip(CircleShape)
-                            .clickable { searchQuery = "" }
+                            .clickable { onClearQuery() }
                             .padding(4.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -159,8 +178,7 @@ fun ClipboardView(
                         .background(colors.accentKeyBackground)
                         .clickable {
                             triggerHaptic()
-                            isSearching = false
-                            searchQuery = ""
+                            onEndSearch()
                         }
                         .padding(horizontal = 8.dp, vertical = 4.dp),
                     contentAlignment = Alignment.Center
@@ -208,7 +226,7 @@ fun ClipboardView(
                                 .background(colors.accentKeyBackground)
                                 .clickable {
                                     triggerHaptic()
-                                    isSearching = true
+                                    onStartSearch()
                                 }
                                 .padding(horizontal = 8.dp, vertical = 4.dp),
                             contentAlignment = Alignment.Center

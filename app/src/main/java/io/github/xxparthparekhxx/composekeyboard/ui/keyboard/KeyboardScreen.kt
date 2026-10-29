@@ -329,7 +329,7 @@ fun KeyboardScreen(
                             )
                         )
                         if (typing.emojiSearching) {
-                            EmojiSearchKeyboard(
+                            SearchKeyboard(
                                 settings = settings,
                                 // Enter picks the top result, not the field's action.
                                 imeAction = EditorInfo.IME_ACTION_DONE,
@@ -342,15 +342,38 @@ fun KeyboardScreen(
                     }
                 }
                 KeyboardMode.CLIPBOARD -> {
-                    ClipboardView(
-                        clipboardManager = clipboardManager,
-                        hapticEnabled = settings.hapticFeedback,
-                        onClipSelected = { text ->
-                            onTextInput(text)
-                        },
-                        onClose = { typing.showLetters() },
-                        modifier = Modifier.height(panelHeight)
-                    )
+                    val searching = typing.clipboardSearching
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        ClipboardView(
+                            clipboardManager = clipboardManager,
+                            hapticEnabled = settings.hapticFeedback,
+                            isSearching = searching,
+                            searchQuery = typing.clipboardSearchQuery,
+                            onStartSearch = { typing.startClipboardSearch() },
+                            onClearQuery = { typing.clearClipboardSearchQuery() },
+                            onEndSearch = { typing.closeClipboardSearch() },
+                            onClipSelected = { text ->
+                                onTextInput(text)
+                            },
+                            onClose = { typing.showLetters() },
+                            // Two rows of clips while searching, so the key rows
+                            // that type the query still fit on screen (E1).
+                            modifier = Modifier.height(
+                                if (searching) 46.dp + rowHeight * 2 + 20.dp else panelHeight
+                            )
+                        )
+                        if (searching) {
+                            SearchKeyboard(
+                                settings = settings,
+                                // Enter ends the search; this only labels the key.
+                                imeAction = EditorInfo.IME_ACTION_SEARCH,
+                                rowHeight = rowHeight,
+                                onKeyPress = stableKeyPress,
+                                onKeyLongPress = stableKeyLongPress,
+                                onPopupSelected = stablePopup
+                            )
+                        }
+                    }
                 }
                 KeyboardMode.VOICE -> {
                     VoiceInputView(
@@ -571,7 +594,7 @@ fun KeyboardScreen(
 }
 
 @Composable
-private fun EmojiSearchKeyboard(
+private fun SearchKeyboard(
     settings: KeyboardSettings,
     imeAction: Int,
     rowHeight: Dp,

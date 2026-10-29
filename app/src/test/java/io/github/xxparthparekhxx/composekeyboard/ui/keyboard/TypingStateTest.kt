@@ -5,6 +5,7 @@ import io.github.xxparthparekhxx.composekeyboard.data.FieldInputKind
 import io.github.xxparthparekhxx.composekeyboard.data.KeyType
 import io.github.xxparthparekhxx.composekeyboard.data.KeyboardMode
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -305,6 +306,73 @@ class TypingStateTest {
         s.onKey(KeyType.AlphabetToggle)
         assertEquals(KeyboardMode.LOWERCASE, s.mode)
         assertEquals("", s.emojiSearchQuery)
+    }
+
+    @Test
+    fun clipboardSearch_capturesKeysInsteadOfPastingIntoTheField() {
+        val s = state()
+        s.togglePanel(KeyboardMode.CLIPBOARD)
+        s.startClipboardSearch()
+        s.type("note")
+        s.onKey(KeyType.Backspace)
+        assertEquals("not", s.clipboardSearchQuery)
+
+        s.onKey(KeyType.Space)
+        s.onPopup("?")
+        assertEquals("not ?", s.clipboardSearchQuery)
+        assertTrue(actions.log.isEmpty())
+    }
+
+    @Test
+    fun clipboardSearch_enterEndsTheSearchWithoutTouchingTheField() {
+        val s = state()
+        s.togglePanel(KeyboardMode.CLIPBOARD)
+        s.startClipboardSearch()
+        s.type("x")
+        s.onKey(KeyType.Enter)
+        assertFalse(s.clipboardSearching)
+        assertEquals("", s.clipboardSearchQuery)
+        assertTrue(actions.log.isEmpty())
+    }
+
+    @Test
+    fun clipboardSearch_endsWhenAnotherLayoutOpens() {
+        val s = state()
+        s.togglePanel(KeyboardMode.CLIPBOARD)
+        s.startClipboardSearch()
+        s.onKey(KeyType.AlphabetToggle)
+        assertEquals(KeyboardMode.LOWERCASE, s.mode)
+        assertFalse(s.clipboardSearching)
+
+        s.togglePanel(KeyboardMode.CLIPBOARD)
+        s.startClipboardSearch()
+        s.togglePanel(KeyboardMode.CLIPBOARD)
+        assertEquals(KeyboardMode.LOWERCASE, s.mode)
+        assertFalse(s.clipboardSearching)
+
+        s.togglePanel(KeyboardMode.CLIPBOARD)
+        s.startClipboardSearch()
+        s.onKey(KeyType.EmojiToggle)
+        assertEquals(KeyboardMode.EMOJI, s.mode)
+        assertFalse(s.clipboardSearching)
+    }
+
+    @Test
+    fun clipboardSearch_onlyOpensFromTheClipboardPanel() {
+        val s = state()
+        s.startClipboardSearch()
+        assertFalse(s.clipboardSearching)
+    }
+
+    @Test
+    fun clipboardSearch_clearingTheQueryKeepsSearching() {
+        val s = state()
+        s.togglePanel(KeyboardMode.CLIPBOARD)
+        s.startClipboardSearch()
+        s.type("abc")
+        s.clearClipboardSearchQuery()
+        assertEquals("", s.clipboardSearchQuery)
+        assertTrue(s.clipboardSearching)
     }
 
     @Test

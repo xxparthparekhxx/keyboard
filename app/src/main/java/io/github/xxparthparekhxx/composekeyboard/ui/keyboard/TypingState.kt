@@ -74,6 +74,12 @@ class TypingState(
     var emojiSearching by mutableStateOf(false)
     var emojiSearchQuery by mutableStateOf("")
 
+    /** Clipboard search: the key rows below the panel edit [clipboardSearchQuery] (E1). */
+    var clipboardSearching by mutableStateOf(false)
+        private set
+    var clipboardSearchQuery by mutableStateOf("")
+        private set
+
     /** Enter in emoji search: the composable inserts the top result. */
     var onEmojiSearchSubmit: () -> Unit = {}
 
@@ -173,20 +179,43 @@ class TypingState(
     fun togglePanel(panel: KeyboardMode) {
         if (mode == panel) {
             if (panel == KeyboardMode.EMOJI) closeEmojiSearch()
+            closeClipboardSearch()
             mode = lettersMode()
         } else {
+            if (panel != KeyboardMode.CLIPBOARD) closeClipboardSearch()
             mode = panel
         }
     }
 
     fun showLetters() {
         closeEmojiSearch()
+        closeClipboardSearch()
         mode = lettersMode()
     }
 
     fun closeEmojiSearch() {
         emojiSearching = false
         emojiSearchQuery = ""
+    }
+
+    /**
+     * The clipboard search box can be tapped, but nothing inside the IME
+     * window takes text input, so the rows beneath the panel type the query
+     * instead (E1).
+     */
+    fun startClipboardSearch() {
+        if (mode != KeyboardMode.CLIPBOARD) return
+        clipboardSearching = true
+    }
+
+    fun closeClipboardSearch() {
+        clipboardSearching = false
+        clipboardSearchQuery = ""
+    }
+
+    /** The panel's clear button; typed keys go through [onKey]. */
+    fun clearClipboardSearchQuery() {
+        clipboardSearchQuery = ""
     }
 
     fun onSwipeResult(words: List<String>) {
@@ -249,6 +278,10 @@ class TypingState(
             emojiSearchQuery += alt
             return
         }
+        if (mode == KeyboardMode.CLIPBOARD && clipboardSearching) {
+            clipboardSearchQuery += alt
+            return
+        }
         actions.commitText(alt)
         lastCommitted = alt.firstOrNull() ?: lastCommitted
         lastNonSpaceChar = lastCommitted
@@ -263,6 +296,10 @@ class TypingState(
     fun onKey(type: KeyType) {
         if (mode == KeyboardMode.EMOJI && emojiSearching) {
             onEmojiSearchKey(type)
+            return
+        }
+        if (mode == KeyboardMode.CLIPBOARD && clipboardSearching) {
+            onClipboardSearchKey(type)
             return
         }
         when (type) {
@@ -300,6 +337,21 @@ class TypingState(
             }
             is KeyType.Enter -> onEmojiSearchSubmit()
             is KeyType.EmojiToggle -> closeEmojiSearch()
+            is KeyType.AlphabetToggle -> showLetters()
+            else -> Unit
+        }
+    }
+
+    private fun onClipboardSearchKey(type: KeyType) {
+        when (type) {
+            is KeyType.Character -> clipboardSearchQuery += type.primary
+            is KeyType.Space -> clipboardSearchQuery += " "
+            is KeyType.Backspace -> {
+                val drop = GraphemeClusters.utf16LengthOfLastCluster(clipboardSearchQuery)
+                if (drop > 0) clipboardSearchQuery = clipboardSearchQuery.dropLast(drop)
+            }
+            is KeyType.Enter -> closeClipboardSearch()
+            is KeyType.EmojiToggle -> switchLayout(KeyboardMode.EMOJI)
             is KeyType.AlphabetToggle -> showLetters()
             else -> Unit
         }
@@ -363,6 +415,7 @@ class TypingState(
     }
 
     private fun switchLayout(target: KeyboardMode) {
+        if (target != KeyboardMode.CLIPBOARD) closeClipboardSearch()
         mode = target
         clearSwipeAlternatives()
         lastSpaceTapTime = 0L
