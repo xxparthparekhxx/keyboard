@@ -338,6 +338,17 @@ class SwipeDictionary internal constructor(
     }
 
     /**
+     * The shipped-lexicon score of [word], or zero when it is not in the
+     * dictionary (scores are 1..255, so zero means absent). Read-only: no
+     * learning, no mutation, safe to call from any thread. Used by dictation to
+     * tell a common lowercase word ("see", "how") from a name ("Sarah") that
+     * should keep its capital.
+     */
+    fun scoreOf(word: String): Int {
+        return synchronized(lock) { byWord[word]?.score ?: 0 }
+    }
+
+    /**
      * Every word and its score, for building the neural decoder's lexicon trie.
      * Snapshotted under the lock so a concurrent [learn] cannot tear the list.
      */

@@ -272,6 +272,20 @@ class TypingState(
     }
 
     /**
+     * Commits arbitrary text (an emoji, a clipboard clip, an OTP code) that was
+     * picked behind a gesture. Runs through [actions.commitText] and updates the
+     * last-committed tracking so a following space tap isn't mistaken for a
+     * double-space period.
+     */
+    fun onTextInput(text: String) {
+        actions.commitText(text)
+        lastCommitted = text.lastOrNull() ?: lastCommitted
+        lastNonSpaceChar = lastCommitted
+        lastSpaceTapTime = 0L
+        clearSwipeAlternatives()
+    }
+
+    /**
      * Commits the letter a gesture began on, standing in for the tap the swipe
      * machinery swallowed when recognition took the touch over (A12).
      * [letterIndex] is 0..25 for a..z, as
@@ -302,8 +316,12 @@ class TypingState(
         }
     }
 
-    /** Single entry point for every key on every row. */
-    fun onKey(type: KeyType) {
+    /**
+     * Single entry point for every key on every row. [atMillis] is when the
+     * tap was made, not when it is processed, so two taps parked behind a slow
+     * decode keep their real gap for double-tap timing (S-double-shift).
+     */
+    fun onKey(type: KeyType, atMillis: Long = clock()) {
         if (mode == KeyboardMode.EMOJI && emojiSearching) {
             onEmojiSearchKey(type)
             return
@@ -313,7 +331,7 @@ class TypingState(
             return
         }
         when (type) {
-            is KeyType.Shift -> onShift()
+            is KeyType.Shift -> onShift(atMillis)
             is KeyType.Character -> onCharacter(type)
             is KeyType.Backspace -> {
                 actions.deleteBackward()
@@ -367,15 +385,14 @@ class TypingState(
         }
     }
 
-    private fun onShift() {
-        val now = clock()
-        mode = if (now - lastShiftTapTime < DOUBLE_TAP_MS) {
+    private fun onShift(atMillis: Long) {
+        mode = if (atMillis - lastShiftTapTime < DOUBLE_TAP_MS) {
             // Double tap = Caps Lock
             if (mode == KeyboardMode.CAPS_LOCKED) KeyboardMode.LOWERCASE else KeyboardMode.CAPS_LOCKED
         } else {
             if (mode == KeyboardMode.LOWERCASE) KeyboardMode.UPPERCASE else KeyboardMode.LOWERCASE
         }
-        lastShiftTapTime = now
+        lastShiftTapTime = atMillis
     }
 
     private fun onCharacter(type: KeyType.Character) {

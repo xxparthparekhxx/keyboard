@@ -32,6 +32,8 @@
     <!-- Suggestion strip -->
     <string name="desc_suggestion">Suggestion: %1$s</string>
     <string name="suggestion_forgotten">Removed “%1$s” from suggestions</string>
+    <string name="suggestion_removed">Removed “%1$s”</string>
+    <string name="action_undo">Undo</string>
 
     <!-- Voice input -->
     <string name="voice_title">Voice typing</string>

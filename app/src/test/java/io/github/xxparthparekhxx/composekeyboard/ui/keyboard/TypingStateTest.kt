@@ -62,6 +62,21 @@ class TypingStateTest {
         assertEquals(KeyboardMode.LOWERCASE, s.mode)
     }
 
+// S-double-shift: double-tap timing uses the time of the tap, not the time it
+// is processed, so two Shift taps parked behind a slow decode are spaced by
+// their real gap.
+    @Test
+    fun doubleShiftTiming_usesTapTimeNotProcessingTime() {
+        val s = state()
+        // The clock is far ahead of the taps, as if both were processed long
+        // after they were made.
+        now = 100_000L
+        s.onKey(KeyType.Shift, 10_000L)
+        assertEquals(KeyboardMode.UPPERCASE, s.mode)
+        s.onKey(KeyType.Shift, 10_100L)
+        assertEquals(KeyboardMode.CAPS_LOCKED, s.mode)
+    }
+
     @Test
     fun slowShiftTaps_doNotLockCaps() {
         val s = state()
@@ -197,6 +212,17 @@ class TypingStateTest {
         off.onKey(KeyType.Character("!"))
         off.onKey(KeyType.Space)
         assertEquals(KeyboardMode.LOWERCASE, off.mode)
+    }
+
+    @Test
+    fun onTextInput_commitsTheTextAndResetsTheSpaceTimer() {
+        val s = state()
+        s.onTextInput("😀")
+        assertEquals(listOf("text:😀"), actions.log)
+        // A space right after a picked emoji is a plain space, not the second
+        // tap of a double-space period.
+        s.onKey(KeyType.Space)
+        assertEquals(listOf("text:😀", "text: "), actions.log)
     }
 
     @Test

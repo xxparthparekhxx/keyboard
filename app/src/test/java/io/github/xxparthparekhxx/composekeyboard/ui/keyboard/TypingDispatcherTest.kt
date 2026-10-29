@@ -36,6 +36,10 @@ class TypingDispatcherTest {
 
     private val jobs = mutableListOf<Job>()
 
+    /** Fake tap clock shared by the dispatcher under test. */
+    private var now = 10_000L
+    private val clock: () -> Long = { now }
+
     @After
     fun tearDown() {
         for (job in jobs) job.cancel()
@@ -118,7 +122,7 @@ class TypingDispatcherTest {
         val controller = newController(dictionary)
         controller.neural = decoder
         val recorder = Recorder()
-        val dispatcher = TypingDispatcher(controller, TypingState(KeyboardMode.LOWERCASE, recorder))
+        val dispatcher = TypingDispatcher(controller, TypingState(KeyboardMode.LOWERCASE, recorder), clock)
 
         val gate = CountDownLatch(1)
         val blocker = thread(start = true) {
@@ -140,12 +144,76 @@ class TypingDispatcherTest {
         }
     }
 
+// S-taps-after-hide: once the input view is hidden, any taps parked behind a
+// pending decode must be dropped, not delivered after the keyboard closed.
+    @Test
+    fun tappedBehindDecode_droppedWhenControllerReset() {
+        val dictionary = SwipeDictionaryTest.createTestDictionary()
+        val decoder = buildNeuralDecoder(loadSwipeNet(), SwipeBeam.build(listOf("there"), intArrayOf(120)))
+        val controller = newController(dictionary)
+        controller.neural = decoder
+        val recorder = Recorder()
+        val dispatcher = TypingDispatcher(controller, TypingState(KeyboardMode.LOWERCASE, recorder), clock)
+
+        val gate = CountDownLatch(1)
+        val blocker = thread(start = true) {
+            synchronized(decoder) { gate.await() }
+        }
+        try {
+            startPendingDecode(controller)
+            assertTrue(controller.hasPendingDecode)
+
+            dispatcher.onTextInput("😀")
+            assertTrue(controller.hasPendingDecode)
+
+            // The input view hides: pending actions are dropped.
+            controller.reset()
+            assertFalse(controller.hasPendingDecode)
+
+            gate.countDown()
+            assertFalse(awaitUntil(5000) { recorder.log.isNotEmpty() })
+            assertTrue(recorder.log.isEmpty())
+        } finally {
+            gate.countDown()
+            blocker.join()
+        }
+    }
+
+    @Test
+    fun pickedText_waitsForTheDecodeBeforeIt() {
+        val dictionary = SwipeDictionaryTest.createTestDictionary()
+        val decoder = buildNeuralDecoder(loadSwipeNet(), SwipeBeam.build(listOf("there"), intArrayOf(120)))
+        val controller = newController(dictionary)
+        controller.neural = decoder
+        val recorder = Recorder()
+        val dispatcher = TypingDispatcher(controller, TypingState(KeyboardMode.LOWERCASE, recorder), clock)
+
+        val gate = CountDownLatch(1)
+        val blocker = thread(start = true) {
+            synchronized(decoder) { gate.await() }
+        }
+        try {
+            startPendingDecode(controller)
+            assertTrue(controller.hasPendingDecode)
+
+            dispatcher.onTextInput("😀")
+            assertEquals("the emoji must not be committed before the word", emptyList<String>(), recorder.log)
+
+            gate.countDown()
+            assertTrue(awaitUntil(5000) { recorder.log.isNotEmpty() })
+            assertEquals(listOf("text:😀"), recorder.log)
+        } finally {
+            gate.countDown()
+            blocker.join()
+        }
+    }
+
     @Test
     fun keyTap_withNothingPending_isCommittedImmediately() {
         val dictionary = SwipeDictionaryTest.createTestDictionary()
         val controller = newController(dictionary)
         val recorder = Recorder()
-        val dispatcher = TypingDispatcher(controller, TypingState(KeyboardMode.LOWERCASE, recorder))
+        val dispatcher = TypingDispatcher(controller, TypingState(KeyboardMode.LOWERCASE, recorder), clock)
 
         assertFalse(controller.hasPendingDecode)
         dispatcher.onKeyPress(KeyType.Character("h"))
@@ -159,7 +227,7 @@ class TypingDispatcherTest {
         val controller = newController(dictionary)
         controller.neural = decoder
         val recorder = Recorder()
-        val dispatcher = TypingDispatcher(controller, TypingState(KeyboardMode.LOWERCASE, recorder))
+        val dispatcher = TypingDispatcher(controller, TypingState(KeyboardMode.LOWERCASE, recorder), clock)
 
         val gate = CountDownLatch(1)
         val blocker = thread(start = true) {

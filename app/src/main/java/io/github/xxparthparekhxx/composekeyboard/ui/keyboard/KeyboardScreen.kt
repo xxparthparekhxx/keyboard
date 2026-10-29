@@ -95,6 +95,7 @@ fun KeyboardScreen(
     neuralDecoder: SwipeNeuralDecoder? = null,
     imeAction: Int = EditorInfo.IME_ACTION_UNSPECIFIED,
     inputSession: Int = 0,
+    hiddenSession: Int = 0,
     externalCaretMoves: Int = 0,
     cursorWantsShift: Boolean = false,
     fieldInputKind: FieldInputKind = FieldInputKind.TEXT,
@@ -111,6 +112,9 @@ fun KeyboardScreen(
     predictNextWords: (previous: String) -> List<String> = { emptyList() },
     suggestionRevision: Int = 0,
     forgottenSuggestion: String? = null,
+    forgottenEvent: Int = 0,
+    undoForgetWord: String? = null,
+    onUndoForget: () -> Unit = {},
     onSuggestionPicked: (String) -> Unit = {},
     onSuggestionForgotten: (String) -> Unit = {},
     onDoubleSpacePeriod: () -> Unit = {},
@@ -166,7 +170,7 @@ fun KeyboardScreen(
                     val top = EmojiCatalog.peek()
                         ?.let { EmojiCatalog.search(it, emojiSearchQuery, maxCount = 1) }
                         ?.firstOrNull()
-                    if (top != null) {
+                    if (top != null && !isIncognito && !fieldInputKind.isSecret) {
                         RecentEmojiManager.getInstance(context).recordEmoji(top)
                         currentOnTextInput(top)
                     }
@@ -230,6 +234,12 @@ fun KeyboardScreen(
             swipeController.reset()
         }
 
+        // The input view was hidden: drop any taps parked behind a pending
+        // decode so they cannot run after the keyboard has closed (S-taps-after-hide).
+        LaunchedEffect(hiddenSession) {
+            swipeController.reset()
+        }
+
         // Symbol and emoji layouts do not report letter positions, so anything
         // recorded for them would be stale by the time we came back.
         LaunchedEffect(isAlphaMode) {
@@ -245,11 +255,13 @@ fun KeyboardScreen(
         }
 
         // The service only names a word once it really took it back, so a
-        // long-press on a suggestion nothing taught stays silent (B3).
+        // long-press on a suggestion nothing taught stays silent (B3). Key the
+        // announcement on an event counter, not the word, so a rotation or
+        // recomposition cannot re-announce the same forget (L-7).
         val forgottenAnnouncement = forgottenSuggestion?.let {
             stringResource(R.string.suggestion_forgotten, it)
         }
-        LaunchedEffect(forgottenAnnouncement) {
+        LaunchedEffect(forgottenEvent, forgottenAnnouncement) {
             if (forgottenAnnouncement != null) {
                 view.announceForAccessibility(forgottenAnnouncement)
             }
@@ -293,7 +305,8 @@ fun KeyboardScreen(
             // The suggestion strip stands in for the toolbar rather than adding a
             // row, so suggestions never shift the keys under the finger.
             if (swipeController.isSwiping || suggestions.isNotEmpty() ||
-                !otpCode.isNullOrEmpty() || inlineSuggestions.isNotEmpty()
+                !otpCode.isNullOrEmpty() || inlineSuggestions.isNotEmpty() ||
+                undoForgetWord != null
             ) {
                 SuggestionBar(
                     suggestions = suggestions,
@@ -306,9 +319,15 @@ fun KeyboardScreen(
                     fontScale = settings.fontScale,
                     otpCode = otpCode,
                     inlineSuggestions = inlineSuggestions,
+                    undoWord = undoForgetWord,
+                    onUndo = onUndoForget,
                     onOtpSelected = { code ->
-                        onOtpSelected(code)
-                        typing.clearSwipeAlternatives()
+                        // Gate the OTP paste behind any pending swipe decode so the
+                        // code can't land before a word the user swiped earlier (L-8).
+                        swipeController.runAfterPendingDecodes {
+                            onOtpSelected(code)
+                            typing.clearSwipeAlternatives()
+                        }
                     },
                     onSuggestionSelected = { index ->
                         dispatcher.onSuggestionSelected(index, suggestions)
@@ -350,7 +369,7 @@ fun KeyboardScreen(
                             // Never record recents in incognito or password fields (C3).
                             recordRecents = !isIncognito && !fieldInputKind.isSecret,
                             onEmojiSelected = { emoji ->
-                                onTextInput(emoji)
+                                dispatcher.onTextInput(emoji)
                             },
                             onDelete = onDelete,
                             onSwitchToKeyboard = { typing.showLetters() },
@@ -383,7 +402,7 @@ fun KeyboardScreen(
                             onClearQuery = { typing.clearClipboardSearchQuery() },
                             onEndSearch = { typing.closeClipboardSearch() },
                             onClipSelected = { text ->
-                                onTextInput(text)
+                                dispatcher.onTextInput(text)
                             },
                             onClose = { typing.showLetters() },
                             // Two rows of clips while searching, so the key rows
@@ -483,7 +502,11 @@ fun KeyboardScreen(
                                 if (abs(accumulatedDrag) >= dragThreshold) {
                                     val steps = (accumulatedDrag / dragThreshold).toInt()
                                     typing.clearSwipeAlternatives()
-                                    onMoveCursor(steps)
+                                    // Gate the caret move behind any pending swipe decode so a trackpad
+                                    // drag can't overtake a word that is still landing (L-8).
+                                    swipeController.runAfterPendingDecodes {
+                                        onMoveCursor(steps)
+                                    }
                                     accumulatedDrag -= steps * dragThreshold
                                 }
                             }

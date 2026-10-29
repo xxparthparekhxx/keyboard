@@ -18,6 +18,9 @@ import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputContentInfo
 import io.github.xxparthparekhxx.composekeyboard.data.InlineChipSpec
 import io.github.xxparthparekhxx.composekeyboard.data.SwipeDictionaryTest
+import java.io.File
+import org.junit.Rule
+import org.junit.rules.TemporaryFolder
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -54,6 +57,9 @@ class ComposeInputMethodServiceTest {
 
     private lateinit var controller: ServiceController<ComposeInputMethodService>
     private lateinit var service: ComposeInputMethodService
+
+    @get:Rule
+    val tmp = TemporaryFolder()
 
     @Before
     fun setUp() {
@@ -630,6 +636,26 @@ class ComposeInputMethodServiceTest {
         assertEquals("hello", service.previousWord)
     }
 
+    // L-2: picking a completion must not delete digits or hyphens after the
+    // caret unless they are part of the same word.
+    @Test
+    fun commitSuggestion_keepsDigitsAndHyphensAfterTheCaret() {
+        val fake = FakeInputConnection()
+        fake.seed("hello-2024")
+        fake.caret = 2 // "he|llo-2024"
+        val info = textFieldInfo(caret = 2)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        assertEquals("he", service.currentWord)
+
+        service.commitSuggestion("hello")
+
+        // Only the letters of the current word are replaced; "-2024" survives.
+        assertEquals("hello -2024", fake.text)
+        assertTrue(fake.text.contains("-2024"))
+        assertEquals(listOf(2 to 3), fake.deletions)
+    }
+
     @Test
     fun commitSuggestion_beforeClosingPunctuation_addsNoSpace() {
         val fake = FakeInputConnection()
@@ -668,6 +694,41 @@ class ComposeInputMethodServiceTest {
         assertEquals(listOf("hello ", "."), fake.committedTexts)
         assertEquals(2, fake.batchBegins)
         assertEquals(2, fake.batchEnds)
+    }
+
+    // L-1: an opening quote after a picked word keeps the automatic space;
+    // only genuine closing punctuation swaps it back.
+    @Test
+    fun quoteAfterSuggestion_keepsTheAutomaticSpace() {
+        val fake = FakeInputConnection()
+        fake.seed("hel")
+        val info = textFieldInfo(caret = 3)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+
+        service.commitSuggestion("hello")   // "hello "
+        val deletionsBefore = fake.deletions.size
+        service.handleTextInput("\"")       // opening quote: keep the space
+
+        assertEquals("hello \"", fake.text)
+        assertEquals(listOf("hello ", "\""), fake.committedTexts)
+        // No extra deletion for the quote: the automatic space is kept.
+        assertEquals(deletionsBefore, fake.deletions.size)
+    }
+
+    @Test
+    fun quoteDirectlyAfterWord_appendsWithoutSpace() {
+        val fake = FakeInputConnection()
+        fake.seed("he said")
+        val info = textFieldInfo(caret = 8)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        assertEquals("said", service.currentWord)
+
+        service.handleTextInput("\"")
+
+        assertEquals("he said\"", fake.text)
+        assertEquals(listOf("\""), fake.committedTexts)
     }
 
     @Test
@@ -896,6 +957,9 @@ class ComposeInputMethodServiceTest {
 
     @Test
     fun commitDictation_afterAnOpeningBracket_addsNoSpace() {
+        // "yes" is a common lexicon word (score 206), so mid-sentence dictation
+        // still lowercases it even after an opening bracket takes no space.
+        service.swipeDictionary = SwipeDictionaryTest.loadedDictionary(tmp.root, "yes\t206\n")
         val fake = FakeInputConnection()
         fake.seed("(")
         val info = textFieldInfo(caret = 1)
@@ -905,6 +969,59 @@ class ComposeInputMethodServiceTest {
         service.commitDictation("Yes. ")
 
         assertEquals("(yes. ", fake.text)
+    }
+
+    // ---------------------------------------------------------------------
+    // M-2: dictation keeps sentence-start capitals and names (D4)
+    // ---------------------------------------------------------------------
+
+    @Test
+    fun commitDictation_atSentenceStart_keepsCapitalAfterPeriod() {
+        // A field without caps flags still ends a sentence at ". ", so a
+        // dictated sentence start keeps its capital instead of being lowercased.
+        // "Done. " already ends in a space, so no extra space is inserted.
+        val fake = FakeInputConnection()
+        fake.seed("Done. ")
+        val info = textFieldInfo(caret = 7)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+
+        service.commitDictation("See you soon. ")
+
+        assertEquals("Done. See you soon. ", fake.text)
+        assertEquals(listOf("See you soon. "), fake.committedTexts)
+    }
+
+    @Test
+    fun commitDictation_namedEntity_midSentence_keepsItsCapital() {
+        // "Sarah" is a name (score 152, below the common-word cutoff), so it
+        // is not lowercased mid-sentence even though it is not a sentence start.
+        service.swipeDictionary = SwipeDictionaryTest.loadedDictionary(tmp.root, "sarah\t152\n")
+        val fake = FakeInputConnection()
+        fake.seed("I met ")
+        val info = textFieldInfo(caret = 6)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+
+        service.commitDictation("Sarah today. ")
+
+        assertEquals("I met Sarah today. ", fake.text)
+    }
+
+    @Test
+    fun commitDictation_commonWord_midSentence_isLowercased() {
+        // "How" is a common lowercase word (score 210) with no display form,
+        // so Whisper's capital is brought back down mid-sentence.
+        service.swipeDictionary = SwipeDictionaryTest.loadedDictionary(tmp.root, "how\t210\n")
+        val fake = FakeInputConnection()
+        fake.seed("hello ")
+        val info = textFieldInfo(caret = 6)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+
+        service.commitDictation("How are you. ")
+
+        assertEquals("hello how are you. ", fake.text)
     }
 
     // ---------------------------------------------------------------------
@@ -953,6 +1070,130 @@ class ComposeInputMethodServiceTest {
 
         assertFalse(service.swipeDictionary.getCompletions("teh").contains("teh"))
         assertEquals("teh", service.forgottenSuggestion)
+        // Announced exactly once per forget event (L-7).
+        assertEquals(1, service.forgottenEvent)
+    }
+
+    // L-7: the forgotten announcement must not repeat after rotation or
+    // recomposition, so re-forgetting a word that is already gone must not
+    // bump the event counter again.
+    @Test
+    fun reForgettingAnAlreadyForgottenWord_doesNotReAnnounce() {
+        val fake = FakeInputConnection()
+        val info = textFieldInfo(caret = 0)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.swipeDictionary = SwipeDictionaryTest.createTestDictionary()
+        // Learn "teh" so it can be forgotten.
+        repeat(2) {
+            "teh".forEach { service.handleTextInput(it.toString()) }
+            service.handleTextInput(" ")
+        }
+
+        service.forgetSuggestion("teh")
+        awaitSuggestionsRevision(1)
+        assertEquals(1, service.forgottenEvent)
+
+        // The word is gone now; forgetting it again changes nothing.
+        service.forgetSuggestion("teh")
+        val deadline = System.currentTimeMillis() + 250
+        while (System.currentTimeMillis() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(5)
+        }
+        assertEquals(1, service.forgottenEvent)
+    }
+
+    // M-5: forgetting a learned word offers an undo that re-learns it.
+    @Test
+    fun forgettingALearnedWord_offersUndo() {
+        val fake = FakeInputConnection()
+        val info = textFieldInfo(caret = 0)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.swipeDictionary = SwipeDictionaryTest.createTestDictionary()
+
+        repeat(2) {
+            "teh".forEach { service.handleTextInput(it.toString()) }
+            service.handleTextInput(" ")
+        }
+        assertTrue(service.swipeDictionary.getCompletions("teh").contains("teh"))
+
+        service.forgetSuggestion("teh")
+        awaitSuggestionsRevision(1)
+
+        // The word left the lexicon and an undo offer is pending.
+        assertFalse(service.swipeDictionary.getCompletions("teh").contains("teh"))
+        assertEquals("teh", service.undoForgetWord)
+
+        service.undoForget()
+        assertNull(service.undoForgetWord)
+    }
+
+    @Test
+    fun undoForget_clearsTheUndoOfferAndRelearns() {
+        val fake = FakeInputConnection()
+        val info = textFieldInfo(caret = 0)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.swipeDictionary = SwipeDictionaryTest.createTestDictionary()
+
+        repeat(2) {
+            "teh".forEach { service.handleTextInput(it.toString()) }
+            service.handleTextInput(" ")
+        }
+        assertTrue(service.swipeDictionary.getCompletions("teh").contains("teh"))
+
+        service.forgetSuggestion("teh")
+        awaitSuggestionsRevision(1)
+        assertEquals("teh", service.undoForgetWord)
+
+        service.undoForget()
+        // The undo offer is consumed and the word is offered again: one
+        // sighting is not enough to put a learned word back in the lexicon.
+        assertNull(service.undoForgetWord)
+        assertTrue(service.swipeDictionary.getCompletions("teh").contains("teh"))
+    }
+
+    @Test
+    fun textArrivingAfterTheKeyboardHid_isDropped() {
+        // A tap parked behind a swipe decode can run after the view hid; the
+        // field must not receive it (S-taps-after-hide).
+        val fake = FakeInputConnection()
+        fake.seed("hi")
+        val info = textFieldInfo(caret = 2)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+
+        service.onFinishInputView(true)
+        service.handleTextInput(",")
+        service.handleDelete()
+
+        assertEquals("hi", fake.text)
+    }
+
+    // M-5: a shipped word is only de-boosted, so there is no undo offer.
+    @Test
+    fun forgettingAShippedWord_offersNoUndo() {
+        val fake = FakeInputConnection()
+        val info = textFieldInfo(caret = 0)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.swipeDictionary = SwipeDictionaryTest.loadedDictionary(tmp.root, "hello\t150\n")
+        repeat(2) { service.swipeDictionary.learn("hello") }
+        assertEquals(150 + 12, service.swipeDictionary.scoreOf("hello"))
+
+        service.forgetSuggestion("hello")
+        val deadline = System.currentTimeMillis() + 250
+        while (System.currentTimeMillis() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(5)
+        }
+
+        // The shipped word stays in the lexicon and no undo is offered.
+        assertTrue(service.swipeDictionary.getCompletions("hello").contains("hello"))
+        assertNull(service.undoForgetWord)
+        assertNull(service.forgottenSuggestion)
     }
 
     @Test
