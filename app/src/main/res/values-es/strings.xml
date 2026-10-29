@@ -152,6 +152,47 @@
     <string name="desc_delete">Borrar</string>
     <string name="desc_recent">Recientes</string>
 
+    <!-- Emoji category headers (mapped from the Unicode group names) -->
+    <string name="emoji_group_smileys">Sonrisas y emociones</string>
+    <string name="emoji_group_people">Personas y cuerpo</string>
+    <string name="emoji_group_animals">Animales y naturaleza</string>
+    <string name="emoji_group_food">Comida y bebida</string>
+    <string name="emoji_group_travel">Viajes y lugares</string>
+    <string name="emoji_group_activities">Actividades</string>
+    <string name="emoji_group_objects">Objetos</string>
+    <string name="emoji_group_symbols">Símbolos</string>
+    <string name="emoji_group_flags">Banderas</string>
+
+    <!-- Popular emoji search chips (localised; values/ carries the English set) -->
+    <string-array name="emoji_popular_tags">
+        <item>reír</item>
+        <item>amor</item>
+        <item>sonreír</item>
+        <item>fuego</item>
+        <item>fiesta</item>
+        <item>llorar</item>
+        <item>guay</item>
+        <item>gracias</item>
+        <item>estrella</item>
+        <item>gato</item>
+        <item>perro</item>
+        <item>comida</item>
+    </string-array>
+    <string-array name="emoji_popular_emojis">
+        <item>😂</item>
+        <item>❤️</item>
+        <item>😊</item>
+        <item>🔥</item>
+        <item>🎉</item>
+        <item>😭</item>
+        <item>😎</item>
+        <item>🙏</item>
+        <item>⭐</item>
+        <item>🐱</item>
+        <item>🐶</item>
+        <item>🍕</item>
+    </string-array>
+
     <string name="home_try_it">Pruébalo</string>
     <string name="home_playground">Zona de pruebas</string>
     <string name="home_playground_hint">Toca el cuadro para abrir el teclado y luego cambia el tipo de campo o la tecla Intro para ver cómo se adapta.</string>
