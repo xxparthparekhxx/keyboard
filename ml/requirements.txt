@@ -2,9 +2,10 @@
 # Install:  pip install -r requirements.txt
 # GPU:      pip install torch --index-url https://download.pytorch.org/whl/cu121
 #           (install the CUDA wheel first, then the rest of this file)
-torch==2.15.0+cpu
-numpy==2.5.4
-orjson==3.13.0
-huggingface_hub==2.3.0
-tqdm==4.70.1
-pytest==9.2.0
+torch==2.13.0
+numpy==2.5.2
+orjson==3.12.0
+huggingface_hub==1.28.0
+tqdm==4.70.0
+pytest==9.1.1
+ruff==0.17.0

@@ -63,11 +63,11 @@ jobs:
 
       # Order matters. torch MUST come first, from the CPU index: the default
       # PyPI linux wheel is the CUDA build (~2.5 GB of bundled nvidia libs) and
-      # blows the runner's disk. The second install then sees torch==2.15.0+cpu
-      # already satisfied and skips it -- which only holds because --upgrade is NOT
-      # passed here. Do not add it.
+      # blows the runner's disk. The second install then sees torch==2.13.0 (the
+      # +cpu build satisfies it) already installed and skips it -- which only
+      # holds because --upgrade is NOT passed here. Do not add it.
       - name: Install CPU torch
-        run: pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.15.0+cpu"
+        run: pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.13.0"
 
       - name: Install remaining ML dependencies
         run: pip install -r ml/requirements.txt
