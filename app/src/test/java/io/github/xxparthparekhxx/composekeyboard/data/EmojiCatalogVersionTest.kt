@@ -20,7 +20,7 @@ class EmojiCatalogVersionTest {
     @Test
     fun maxEmojiVersionForSdk_knownLevels() {
         assertEquals("3.0", EmojiCatalog.maxEmojiVersionForSdk(24))
-        assertEquals("5.0", EmojiCatalog.maxEmojiVersionForSdk(28))
+        assertEquals("11.0", EmojiCatalog.maxEmojiVersionForSdk(28))
         assertEquals("13.0", EmojiCatalog.maxEmojiVersionForSdk(30))
         assertEquals("16.0", EmojiCatalog.maxEmojiVersionForSdk(36))
         // Unknown / future SDK falls back to the newest in the asset.
@@ -41,9 +41,19 @@ class EmojiCatalogVersionTest {
         assertEquals(listOf("😀", "🤣"), api30.entries.map { it.emoji })
         assertFalse(api30.entries.any { it.emoji == "🫠" })
 
-        // API 34 supports up to Emoji 15.1: everything in the asset survives.
+        // API 34 supports up to Emoji 15.0: everything here survives.
         val api34 = EmojiCatalog.filterByDevice(snapshot, 34)
         assertEquals(listOf("😀", "🤣", "🫠"), api34.entries.map { it.emoji })
+    }
+
+    @Test
+    fun loadedCatalog_isFilteredForTheDevice() {
+        val entries = listOf(
+            EmojiEntry("😀", "grinning face", "Smileys & Emotion", "1.0"),
+            EmojiEntry("🫠", "melting face", "Smileys & Emotion", "14.0")
+        )
+        // What load() builds on an Android 11 device: no melting face.
+        assertEquals(listOf("😀"), EmojiCatalog.buildSnapshot(entries, 30).entries.map { it.emoji })
     }
 
     @Test

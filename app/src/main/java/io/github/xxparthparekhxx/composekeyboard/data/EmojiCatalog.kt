@@ -1,7 +1,7 @@
 package io.github.xxparthparekhxx.composekeyboard.data
 
 import android.content.Context
-import android.graphics.Paint
+import android.os.Build
 import android.util.Log
 
 data class EmojiEntry(
@@ -79,33 +79,23 @@ object EmojiCatalog {
         return Snapshot(survivors, categoriesFrom(survivors))
     }
 
-    /** Glyph check best-effort, meant to run off the main thread (e.g. in a Coroutine `withContext(Dispatchers.Default)`). */
-    fun hasGlyph(emoji: String): Boolean {
-        return try {
-            Paint().hasGlyph(emoji)
-        } catch (e: Exception) {
-            // Paint may not be initialisable on some Robolectric/JVM hosts; treat as available.
-            true
-        }
-    }
-
     /**
-     * Initialises EmojiCompat from this context so newer emoji render where the
-     * font provider exists. Swallows everything: EmojiCompat is only an
-     * optimisation, and it is not a compile dependency of this module, so it is
-     * reached reflectively and skipped entirely when absent.
+     * Initialises EmojiCompat from this context so newer emoji render where a
+     * downloadable emoji font exists. emoji2 reaches us only through Compose,
+     * not as a compile dependency, so its public `EmojiCompat.init(Context)` is
+     * called reflectively and skipped when absent. Its own startup initialiser
+     * waits for an Activity to resume, which never happens in the keyboard's
+     * process, hence this explicit call. The version filter stays the
+     * authoritative gate either way.
      */
     fun maybeInitEmojiCompat(context: Context) {
         try {
-            val clazz = Class.forName("androidx.emoji2.text.EmojiCompat", false, context.classLoader)
-            val init = clazz.getMethod("init", Context::class.java)
-            val configClazz = Class.forName("androidx.emoji2.text.EmojiCompat\$InitConfig", false, context.classLoader)
-            val builder = configClazz.getDeclaredConstructor().newInstance()
-            val build = configClazz.getMethod("build")
-            init.invoke(null, context, build.invoke(builder))
-        } catch (e: Exception) {
-            // EmojiCompat not bundled or not available on this device; the version
-            // filter in filterByDevice is the authoritative gate.
+            Class.forName("androidx.emoji2.text.EmojiCompat", false, context.classLoader)
+                .getMethod("init", Context::class.java)
+                .invoke(null, context.applicationContext)
+        } catch (e: ReflectiveOperationException) {
+            Log.d(TAG, "EmojiCompat not initialised", e)
+        } catch (e: RuntimeException) {
             Log.d(TAG, "EmojiCompat not initialised", e)
         }
     }
@@ -233,7 +223,7 @@ object EmojiCatalog {
             val entries = parse(text)
             maybeInitEmojiCompat(context)
             loadSpanishKeywords(context.applicationContext)
-            if (entries.isEmpty()) fallbackSnapshot() else Snapshot(entries, categoriesFrom(entries))
+            if (entries.isEmpty()) fallbackSnapshot() else buildSnapshot(entries, Build.VERSION.SDK_INT)
         } catch (e: Exception) {
             Log.w(TAG, "Could not load $ASSET_NAME; using built-in emoji set", e)
             fallbackSnapshot()
@@ -260,6 +250,10 @@ object EmojiCatalog {
             Log.d(TAG, "Spanish emoji keywords not available", e)
         }
     }
+
+    /** The catalog this device can draw: [entries] minus emoji newer than its font (G5). */
+    internal fun buildSnapshot(entries: List<EmojiEntry>, sdkInt: Int): Snapshot =
+        filterByDevice(Snapshot(entries, categoriesFrom(entries)), sdkInt)
 
     private fun fallbackSnapshot(): Snapshot {
         val entries = EmojiData.categories.flatMap { cat ->
@@ -304,20 +298,25 @@ object EmojiCatalog {
     private val VERSION_REGEX = Regex("""E([0-9.]+)""")
     private const val LATEST_VERSION = "16.0"
 
-    /** Newest emoji version each Android API level ships in its emoji font. */
+    /**
+     * Newest emoji version each Android release's system font draws: 7.0 →
+     * Emoji 3.0, 8.x → 5.0, 9 → 11.0, 10 → 12.0, 11 → 13.0, 12/12L → 13.1,
+     * 13 → 14.0, 14 → 15.0, 15 → 15.1, 16 → 16.0. 7.1 is kept at 3.0 to stay
+     * safe: a missing emoji costs less than a blank box.
+     */
     private val EMOJI_VERSION_BY_SDK: Map<Int, String> = mapOf(
         24 to "3.0",
         25 to "3.0",
-        26 to "3.0",
-        27 to "3.0",
-        28 to "5.0",
-        29 to "11.0",
+        26 to "5.0",
+        27 to "5.0",
+        28 to "11.0",
+        29 to "12.0",
         30 to "13.0",
         31 to "13.1",
-        32 to "14.0",
+        32 to "13.1",
         33 to "14.0",
-        34 to "15.1",
-        35 to "16.0",
+        34 to "15.0",
+        35 to "15.1",
         36 to "16.0"
     )
 

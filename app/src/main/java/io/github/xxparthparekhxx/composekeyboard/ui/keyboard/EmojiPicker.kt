@@ -105,7 +105,6 @@ import androidx.compose.ui.unit.sp
 import io.github.xxparthparekhxx.composekeyboard.R
 import io.github.xxparthparekhxx.composekeyboard.data.EmojiCatalog
 import io.github.xxparthparekhxx.composekeyboard.data.EmojiCategory
-import io.github.xxparthparekhxx.composekeyboard.data.FieldInputKind
 import io.github.xxparthparekhxx.composekeyboard.data.RecentEmojiManager
 import io.github.xxparthparekhxx.composekeyboard.theme.LocalKeyboardColors
 import kotlinx.coroutines.Dispatchers
@@ -217,9 +216,7 @@ fun EmojiPicker(
     // Cell size stays in dp (never font-scaled). The glyph itself is sized in
     // "unscaled sp" so a large system font scale cannot clip it (F9).
     val cellSize = (50 * emojiScale).dp
-    val emojiFontSize = with(density) {
-        ((30 * emojiScale).dp.toPx() / fontScale).sp
-    }
+    val emojiFontSize = with(density) { (30 * emojiScale).dp.toSp() }
     val pickEmoji: (String) -> Unit = { emoji ->
         triggerHaptic()
         if (recordRecents) {
