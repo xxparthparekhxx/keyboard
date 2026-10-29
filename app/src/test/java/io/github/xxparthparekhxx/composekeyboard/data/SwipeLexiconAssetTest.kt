@@ -24,7 +24,7 @@ class SwipeLexiconAssetTest {
             File("../app/src/main/assets/swipe_words.txt")
         )
         candidates.firstOrNull { it.exists() }
-            .also { assertNotNull("swipe_words.txt not found in $candidates", it) }!!
+            ?: error("swipe_words.txt not found in $candidates")
     }
 
     /** Entries in file order, header excluded. */

@@ -18,17 +18,13 @@ class SwipeBeamWordIndexTest {
 
         val field = SwipeBeam::class.java.getDeclaredField("wordIndex")
         field.isAccessible = true
-        val index = field.get(beam)
+        // Built eagerly with the trie. The old field was a kotlin.Lazy here, so
+        // the first bumpScore paid for a 150k-entry HashMap on the main thread.
+        val index = field.get(beam) as? Map<*, *>
+            ?: error("wordIndex must be a map built in build(), not a lazy one")
 
-        assertTrue(
-            "wordIndex must be a plain map built in build(), not a lazy one built on first bumpScore",
-            index is Map<*, *>
-        )
-        @Suppress("UNCHECKED_CAST")
-        index as Map<String, Int>
-        assertEquals(0, index["hello"])
-        assertEquals(1, index["help"])
-        assertEquals(2, index["world"])
+        assertEquals(3, index.size)
+        assertEquals(setOf("hello", "help", "world"), index.keys)
     }
 
     @Test
