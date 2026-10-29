@@ -137,6 +137,9 @@ fun KeyboardScreen(
                 // re-opened sentence-start field starts in shift (A2), and a
                 // CAP_CHARACTERS field stays uppercase letter after letter (A3).
                 initialCursorWantsShift = cursorWantsShift,
+                // Preferred display casing for offered words ("i'm" -> "I'm",
+                // learned names as the user typed them) (A6).
+                displayForm = { swipeDictionary.getDisplayForm(it) },
                 actions = object : TypingActions {
                     override fun commitText(text: String) = currentOnTextInput(text)
                     override fun deleteBackward() = currentOnDelete()

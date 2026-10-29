@@ -25,8 +25,11 @@ class TypingStateTest {
     private var now = 10_000L
     private val actions = Recorder()
 
-    private fun state(mode: KeyboardMode = KeyboardMode.LOWERCASE) =
-        TypingState(mode, actions, clock = { now })
+    private fun state(
+        mode: KeyboardMode = KeyboardMode.LOWERCASE,
+        displayForm: (String) -> String = { it }
+    ) =
+        TypingState(mode, actions, clock = { now }, displayForm = displayForm)
 
     private fun TypingState.type(text: String) {
         for (c in text) onKey(if (c == ' ') KeyType.Space else KeyType.Character(c.toString()))
@@ -287,5 +290,35 @@ class TypingStateTest {
         s.type("abc")
         assertEquals(listOf("text:A", "text:B", "text:C"), actions.log)
         assertEquals(KeyboardMode.UPPERCASE, s.mode)
+    }
+
+    // A6: a mid-sentence swipe of "im" commits "I'm" — its own preferred
+    // display casing before any shift applied by the live mode. With the
+    // caret at a sentence start (cursorWantsShift), shift is also re-applied
+    // after the preferred form, so "i am" becomes "I am".
+    @Test
+    fun swipeResult_appliesPreferredDisplayForm() {
+        val s = state(displayForm = { word ->
+            when (word) {
+                "i'm" -> "I'm"
+                "i'll" -> "I'll"
+                else -> word
+            }
+        })
+        s.cursorWantsShift = true
+        s.onCursorWantsShift(true)
+        assertEquals(KeyboardMode.UPPERCASE, s.mode)
+        s.onSwipeResult(listOf("i'm", "i am"))
+        assertEquals(listOf("swipe:I'm"), actions.log)
+        assertEquals(listOf("I'm", "I am"), s.swipeAlternatives)
+    }
+
+    @Test
+    fun swipeResult_capitalisesIButNotItsContractionTwice() {
+        val s = state(displayForm = { word ->
+            if (word == "i") "I" else word
+        })
+        s.onSwipeResult(listOf("i", "a"))
+        assertEquals(listOf("swipe:I"), actions.log)
     }
 }

@@ -40,6 +40,11 @@ class SwipeDictionary private constructor(private val appContext: Context) {
 
     /** Words the user taught us, with the boost applied on top of the base score. */
     private val userBoosts = HashMap<String, Int>()
+
+    /** Lowercase word → preferred display casing ("i" → "I", "i'm" → "I'm", a
+     * learned name as the user first typed it). Guarded by [lock]. */
+    private val displayForms = HashMap<String, String>()
+
     private val lock = Any()
 
     private var userVersion = 0
@@ -164,6 +169,7 @@ class SwipeDictionary private constructor(private val appContext: Context) {
             val first = keys[0].toInt()
             val entry = Entry(word, keys, USER_BASE_SCORE)
             byWord[word] = entry
+            if (rawWord != word) displayForms[word] = rawWord
             lexiconRevision++
             // Copy-on-write: only the one bucket is rebuilt, and the new array is
             // published atomically so an in-flight decode never sees a torn list.
@@ -194,24 +200,36 @@ class SwipeDictionary private constructor(private val appContext: Context) {
         }
         val results = ArrayList<String>(maxCount)
         if (exactWord != null) {
-            results.add(formatCased(exactWord, rawPrefix))
+            results.add(displayCased(exactWord, rawPrefix))
         }
 
         for (entry in bucket) {
             if (results.size >= maxCount) break
             if (entry.word.startsWith(prefix) && entry.word != prefix) {
-                results.add(formatCased(entry.word, rawPrefix))
+                results.add(displayCased(entry.word, rawPrefix))
             }
         }
         return results
     }
 
-    private fun formatCased(word: String, rawPrefix: String): String {
+    /**
+     * The word's preferred display casing ("i'm" -> "I'm", learned names as the
+     * user typed them), honoring the shift state implied by [rawPrefix]: an
+     * all-uppercase prefix uppercases the word, a capitalised prefix
+     * capitalises its first letter.
+     */
+    private fun displayCased(word: String, rawPrefix: String): String {
+        val shown = getDisplayForm(word)
         return when {
-            rawPrefix.length > 1 && rawPrefix.all { it.isUpperCase() } -> word.uppercase()
-            rawPrefix.first().isUpperCase() -> word.replaceFirstChar { it.uppercase() }
-            else -> word
+            rawPrefix.length > 1 && rawPrefix.all { it.isUpperCase() } -> shown.uppercase()
+            rawPrefix.first().isUpperCase() -> shown.replaceFirstChar { it.uppercase() }
+            else -> shown
         }
+    }
+
+    /** Preferred display casing for a word ("i" -> "I", "i'm" -> "I'm"). */
+    fun getDisplayForm(word: String): String {
+        return synchronized(lock) { displayForms[word] ?: word }
     }
 
     /**

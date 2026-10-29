@@ -42,7 +42,9 @@ class TypingState(
     private val actions: TypingActions,
     private val clock: () -> Long = { SystemClock.uptimeMillis() },
     /** Shift state the caret wants when this session starts (seeded from the editor's caps mode). */
-    initialCursorWantsShift: Boolean = false
+    initialCursorWantsShift: Boolean = false,
+    /** Preferred display casing for offered words ("i'm" -> "I'm", learned names as typed). */
+    val displayForm: (String) -> String = { it }
 ) {
     var mode by mutableStateOf(initialMode)
         private set
@@ -163,7 +165,9 @@ class TypingState(
 
     fun onSwipeResult(words: List<String>) {
         if (words.isEmpty()) return
-        val cased = words.map { applyShift(it, mode) }
+        // Preferred display casing first ("i'm" -> "I'm"), then shift for the
+        // live mode, so a mid-sentence swipe of "im" commits "I'm" (A6).
+        val cased = words.map { displayForm(it) }.map { applyShift(it, mode) }
         swipeAlternatives = cased
         selectedSuggestion = 0
         actions.commitSwipeWord(cased.first())
