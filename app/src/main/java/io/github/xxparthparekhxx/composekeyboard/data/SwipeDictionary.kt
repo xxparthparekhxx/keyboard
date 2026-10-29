@@ -3,6 +3,7 @@ package io.github.xxparthparekhxx.composekeyboard.data
 import android.content.Context
 import android.util.Log
 import java.io.File
+import java.io.InputStream
 
 /**
  * Word list backing the swipe decoder.
@@ -14,7 +15,11 @@ import java.io.File
  * Words the user actually types are learned into a small overlay list that is
  * persisted separately from the shipped asset.
  */
-class SwipeDictionary private constructor(private val appContext: Context) {
+class SwipeDictionary internal constructor(
+    private val appContext: Context,
+    /** Opens a bundled asset; replaced in tests, which have no AssetManager. */
+    private val openAsset: (String) -> InputStream = { appContext.assets.open(it) }
+) {
 
     /** One dictionary word plus the letter keys a gesture would have to cross. */
     class Entry(
@@ -76,14 +81,19 @@ class SwipeDictionary private constructor(private val appContext: Context) {
         if (isLoaded) return
         val staging = Array(ALPHABET) { ArrayList<Entry>(2048) }
         val stagingByWord = HashMap<String, Entry>(48_000)
+        val blocked = readBlockedWords()
         var loadFailed = false
         try {
-            appContext.assets.open(ASSET_NAME).bufferedReader().useLines { lines ->
+            openAsset(ASSET_NAME).bufferedReader().useLines { lines ->
                 for (line in lines) {
                     if (line.isEmpty() || line[0] == '#') continue
                     val tab = line.indexOf('\t')
                     if (tab <= 0) continue
                     val word = line.substring(0, tab)
+                    // A blocked word is never offered on the keyboard's own
+                    // initiative (B2). If the user typed it, readUserWords
+                    // below adds it back below.
+                    if (word in blocked) continue
                     val score = line.substring(tab + 1).trim().toIntOrNull() ?: continue
                     addStaging(staging, stagingByWord, word, score)
                 }
@@ -315,6 +325,28 @@ class SwipeDictionary private constructor(private val appContext: Context) {
     }
 
     /**
+     * The words the decoder must not offer unless the user typed them (B2).
+     * A missing or unreadable list only costs the filter, so it is logged and
+     * treated as empty rather than failing the load.
+     */
+    private fun readBlockedWords(): Set<String> {
+        return try {
+            val words = HashSet<String>()
+            openAsset(BLOCKLIST_ASSET).bufferedReader().useLines { lines ->
+                for (line in lines) {
+                    val word = line.trim()
+                    if (word.isEmpty() || word[0] == '#') continue
+                    words.add(word.lowercase())
+                }
+            }
+            words
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to read $BLOCKLIST_ASSET", e)
+            emptySet()
+        }
+    }
+
+    /**
      * Puts [entry] into [current] in descending-score order without sorting the
      * whole bucket. Called from [learn] on the main thread; a full sort of a
      * several-thousand-word letter bucket would jank the IME.
@@ -350,6 +382,7 @@ class SwipeDictionary private constructor(private val appContext: Context) {
     companion object {
         private const val TAG = "SwipeDictionary"
         private const val ASSET_NAME = "swipe_words.txt"
+        private const val BLOCKLIST_ASSET = "blocked_words.txt"
         private const val USER_FILE = "swipe_user_words.txt"
 
         const val ALPHABET = 26

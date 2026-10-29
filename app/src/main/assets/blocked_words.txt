@@ -1,0 +1,99 @@
+# Words the keyboard never offers on its own: the completion strip, the
+# geometric decoder's candidates and the neural decoder's trie all skip them
+# when the shipped lexicon is read (SwipeDictionary.load).
+#
+# They stay in swipe_words.txt on purpose. A user who types one has taught it
+# deliberately, and learn() then puts it in the lexicon and offers it from
+# then on -- the filter only suppresses words the keyboard would have put in
+# front of someone who never asked for them.
+#
+# Matching is exact, one lowercase word per line: blocking "fag" does not
+# block "faggot", so inflections are listed one by one. Do not add words that
+# are also ordinary English ("cunning", "niggardly", "cock", "dick", "pussy")
+# or that are technical terms ("retardant", "retardation").
+
+# Slurs
+cun
+cunt
+cunts
+cunty
+cunting
+cunth
+fag
+fags
+fagged
+faggy
+faggot
+faggots
+faggotry
+faggoty
+fagot
+fagots
+faggot-ass
+fag-hag
+nigga
+niggas
+niggah
+niggar
+niggaz
+nigger
+niggers
+retard
+retards
+retarded
+retardo
+
+# Profanity
+asshole
+assholes
+bastard
+bastards
+bitch
+bitches
+bitched
+bitching
+bitchin
+bitchy
+bitch-ass
+bitch-slap
+cocksucker
+cocksuckers
+fuck
+fucks
+fucked
+fucked-up
+fucker
+fuckers
+fuckin
+fucking
+motherfucker
+motherfuckers
+shit
+shits
+shitty
+shitting
+shithead
+shite
+shithole
+shitload
+slut
+sluts
+sluttier
+sluttiest
+slutting
+slutty
+slut-shaming
+twat
+twats
+twatted
+twatting
+wanker
+wankers
+whore
+whores
+whored
+whorehouse
+whorehouses
+whoremaster
+whoremonger
+whoreson
