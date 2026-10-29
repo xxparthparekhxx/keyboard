@@ -49,11 +49,7 @@ data class KeyboardColors(
 fun availableThemeTypes(apiLevel: Int = Build.VERSION.SDK_INT): List<KeyboardThemeType> {
     return KeyboardThemeType.entries.filter { theme ->
         val isDynamic = theme == KeyboardThemeType.DYNAMIC_DARK || theme == KeyboardThemeType.DYNAMIC_LIGHT
-        if (isDynamic && apiLevel < Build.VERSION_CODES.S) {
-            false
-        } else {
-            true
-        }
+        !isDynamic || apiLevel >= Build.VERSION_CODES.S
     }
 }
 
@@ -172,7 +168,7 @@ fun buildKeyboardColors(
             keyTextColor = SunsetKeyText,
             accentKeyBackground = SunsetAccentKeyBg,
             accentKeyTextColor = SunsetAccentKeyText,
-            actionKeyBackground = Color(0xFFD81B60),
+            actionKeyBackground = SunsetActionKeyBg,
             actionKeyTextColor = SunsetActionKeyText,
             headerBackground = SunsetBg,
             headerIconColor = SunsetAccentKeyText,

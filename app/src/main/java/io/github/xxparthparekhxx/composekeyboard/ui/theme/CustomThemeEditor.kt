@@ -1,6 +1,7 @@
 package io.github.xxparthparekhxx.composekeyboard.ui.theme
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,6 +32,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -101,10 +103,23 @@ fun CustomThemeEditorCard(
         actionKeyTextColor = contrastingText(actionBg).toArgb().toLong()
     )
 
-    // Back with unsaved changes asks for confirmation instead of leaving straight away.
-    val unsaved = currentCustomColors != initialColors
-    BackHandler(enabled = unsaved) {
+    // Back with unsaved changes asks for confirmation instead of leaving straight
+    // away. Only the five slots the user edits count: the text colours are
+    // derived, so they can differ from the saved ones without any edit.
+    val unsaved = bgArgb != initialColors.background ||
+        keyBgArgb != initialColors.keyBackground ||
+        keyTextArgb != initialColors.keyTextColor ||
+        accentBgArgb != initialColors.accentKeyBackground ||
+        actionBgArgb != initialColors.actionKeyBackground
+    // Set once the user chose to discard: the handler steps aside and the
+    // effect below forwards the Back press to the screen that owns navigation.
+    var leaving by remember { mutableStateOf(false) }
+    val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+    BackHandler(enabled = unsaved && !leaving) {
         showDiscardConfirm = true
+    }
+    LaunchedEffect(leaving) {
+        if (leaving) backDispatcher?.onBackPressed()
     }
 
     // Inline contrast warning: key text on key background, or Enter text/icon on
@@ -391,11 +406,7 @@ fun CustomThemeEditorCard(
             confirmButton = {
                 TextButton(onClick = {
                     showDiscardConfirm = false
-                    bgArgb = initialColors.background
-                    keyBgArgb = initialColors.keyBackground
-                    keyTextArgb = initialColors.keyTextColor
-                    accentBgArgb = initialColors.accentKeyBackground
-                    actionBgArgb = initialColors.actionKeyBackground
+                    leaving = true
                 }) {
                     Text(stringResource(R.string.custom_theme_discard_discard))
                 }
