@@ -737,8 +737,9 @@ class ComposeInputMethodService : InputMethodService(),
         val isSpace = text == " "
 
         // Closing punctuation goes onto the word, not onto the space this
-        // keyboard added after it: "hello ." becomes "hello." (A5).
-        if (wasAutoSpace && text.length == 1 && closesAWord(text[0]) && textBeforeCaretIs(ic, " ")) {
+        // keyboard added after it: "hello ." becomes "hello." (A5). Quotes are
+        // ambiguous — they may open a quotation — so they keep the space (L-1).
+        if (wasAutoSpace && text.length == 1 && isClosingPunctuation(text[0]) && textBeforeCaretIs(ic, " ")) {
             ic.beginBatchEdit()
             ic.deleteSurroundingText(1, 0)
             ic.commitText(text, 1)
@@ -897,6 +898,13 @@ class ComposeInputMethodService : InputMethodService(),
      */
     private fun closesAWord(c: Char): Boolean = c in ".,!?:;)]}\"'"
 
+    /**
+     * Genuine closing punctuation that swaps back the automatic space. Quotes
+     * are excluded — a quote may be opening one, so it must keep the space
+     * that separates it from the picked word (L-1).
+     */
+    private fun isClosingPunctuation(c: Char): Boolean = c in ".,!?:;)]},"
+
     /** The editor's text after the caret, or empty when it cannot say. */
     private fun readTextAfterCaret(ic: InputConnection, maxChars: Int): CharSequence {
         return try {
@@ -910,14 +918,15 @@ class ComposeInputMethodService : InputMethodService(),
 
     /**
      * How many characters at the start of [text] belong to the word at the
-     * caret. Wider than [WordContext.isWordChar], which tracks typed letters:
-     * a completed word can hold digits and hyphens too ("b2b", "e-mail").
+     * caret, using exactly the [WordContext.isWordChar] definition. Digits and
+     * hyphens after the caret are not part of the word being replaced, so a
+     * completion must not delete them (L-2).
      */
     private fun wordCharactersIn(text: CharSequence): Int {
         var count = 0
         while (count < text.length) {
             val c = text[count]
-            if (!WordContext.isWordChar(c) && !c.isDigit() && c != '-') break
+            if (!WordContext.isWordChar(c)) break
             count++
         }
         return count

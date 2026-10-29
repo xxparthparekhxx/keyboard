@@ -636,6 +636,26 @@ class ComposeInputMethodServiceTest {
         assertEquals("hello", service.previousWord)
     }
 
+    // L-2: picking a completion must not delete digits or hyphens after the
+    // caret unless they are part of the same word.
+    @Test
+    fun commitSuggestion_keepsDigitsAndHyphensAfterTheCaret() {
+        val fake = FakeInputConnection()
+        fake.seed("hello-2024")
+        fake.caret = 2 // "he|llo-2024"
+        val info = textFieldInfo(caret = 2)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        assertEquals("he", service.currentWord)
+
+        service.commitSuggestion("hello")
+
+        // Only the letters of the current word are replaced; "-2024" survives.
+        assertEquals("hello -2024", fake.text)
+        assertTrue(fake.text.contains("-2024"))
+        assertEquals(listOf(2 to 3), fake.deletions)
+    }
+
     @Test
     fun commitSuggestion_beforeClosingPunctuation_addsNoSpace() {
         val fake = FakeInputConnection()
@@ -674,6 +694,41 @@ class ComposeInputMethodServiceTest {
         assertEquals(listOf("hello ", "."), fake.committedTexts)
         assertEquals(2, fake.batchBegins)
         assertEquals(2, fake.batchEnds)
+    }
+
+    // L-1: an opening quote after a picked word keeps the automatic space;
+    // only genuine closing punctuation swaps it back.
+    @Test
+    fun quoteAfterSuggestion_keepsTheAutomaticSpace() {
+        val fake = FakeInputConnection()
+        fake.seed("hel")
+        val info = textFieldInfo(caret = 3)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+
+        service.commitSuggestion("hello")   // "hello "
+        val deletionsBefore = fake.deletions.size
+        service.handleTextInput("\"")       // opening quote: keep the space
+
+        assertEquals("hello \"", fake.text)
+        assertEquals(listOf("hello ", "\""), fake.committedTexts)
+        // No extra deletion for the quote: the automatic space is kept.
+        assertEquals(deletionsBefore, fake.deletions.size)
+    }
+
+    @Test
+    fun quoteDirectlyAfterWord_appendsWithoutSpace() {
+        val fake = FakeInputConnection()
+        fake.seed("he said")
+        val info = textFieldInfo(caret = 8)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        assertEquals("said", service.currentWord)
+
+        service.handleTextInput("\"")
+
+        assertEquals("he said\"", fake.text)
+        assertEquals(listOf("\""), fake.committedTexts)
     }
 
     @Test
