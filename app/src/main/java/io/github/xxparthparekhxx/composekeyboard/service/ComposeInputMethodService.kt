@@ -118,7 +118,7 @@ class ComposeInputMethodService : InputMethodService(),
     private var fieldAllowsSuggestions by mutableStateOf(true)
     private var isOtpField by mutableStateOf(false)
     private var isIncognito by mutableStateOf(false)
-    private var otpCode by mutableStateOf<String?>(null)
+    internal var otpCode by mutableStateOf<String?>(null)
     private var inlineSuggestions by mutableStateOf<List<InlineSuggestion>>(emptyList())
     private var showLanguageSwitch by mutableStateOf(false)
 
@@ -129,6 +129,17 @@ class ComposeInputMethodService : InputMethodService(),
      */
     internal var externalCaretMoves by mutableIntStateOf(0)
     private var inputViewVisible = false
+
+    /**
+     * Bumped when a suggestion is taken back, so the strip recomputes its
+     * completions instead of keeping the list it built for the same prefix.
+     */
+    internal var suggestionsRevision by mutableIntStateOf(0)
+        private set
+
+    /** The last word the strip actually took back, for the accessibility announcement. */
+    internal var forgottenSuggestion by mutableStateOf<String?>(null)
+        private set
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var dictionarySaveJob: Job? = null
@@ -190,6 +201,13 @@ class ComposeInputMethodService : InputMethodService(),
      * typed in full on this keyboard are learned.
      */
     private var currentWordTypedHere = true
+
+    /**
+     * Whether the caret wanted shift when [currentWord] got its first letter.
+     * A capital the keyboard's auto-shift supplied says nothing about the word
+     * itself, so only the other capitals are treated as deliberate (A6).
+     */
+    private var currentWordOpenedUnderShift = false
 
     /**
      * The finished word before the caret, for next-word prediction. Null at
@@ -296,9 +314,14 @@ class ComposeInputMethodService : InputMethodService(),
                 predictNextWords = { previous ->
                     nextWordPredictor.predict(previous, maxCount = NEXT_WORD_SUGGESTIONS)
                 },
+                suggestionRevision = suggestionsRevision,
+                forgottenSuggestion = forgottenSuggestion,
                 onSuggestionPicked = { word ->
                     playKeySound(AudioManager.FX_KEYPRESS_SPACEBAR)
                     commitSuggestion(word)
+                },
+                onSuggestionForgotten = { word ->
+                    forgetSuggestion(word)
                 },
                 onDoubleSpacePeriod = {
                     playKeySound(AudioManager.FX_KEYPRESS_SPACEBAR)
@@ -381,11 +404,9 @@ class ComposeInputMethodService : InputMethodService(),
             fieldAllowsCaps = Capitalization.fieldAllowsAutoCaps(it)
             fieldInputKind = FieldInputKind.from(it.inputType, isOtp = isOtpField)
             fieldAllowsSuggestions = FieldInputKind.allowsWordSuggestions(it.inputType, fieldInputKind)
-            otpCode = if (isOtpField) {
-                OtpCodes.fromClipboardText(clipboardHistoryManager.peekPlainText())
-            } else {
-                null
-            }
+            // The clipboard may be held by another app, so it is read off the
+            // main thread below; until then there is no code to offer.
+            otpCode = null
         } ?: run {
             fieldAllowsCaps = false
             fieldInputKind = FieldInputKind.TEXT
@@ -405,6 +426,25 @@ class ComposeInputMethodService : InputMethodService(),
         syncWordFromEditor()
         refreshCursorCaps()
         inputSession++
+        requestOtpCodeFromClipboard(inputSession)
+    }
+
+    /**
+     * Reads the clipboard for a code to offer above an OTP field. The read can
+     * block behind another app's clipboard service, so it runs on IO; the
+     * result is dropped unless the same field is still open, since the user
+     * may have moved on while it was in flight.
+     */
+    private fun requestOtpCodeFromClipboard(session: Int) {
+        if (!isOtpField) return
+        serviceScope.launch {
+            val code = withContext(Dispatchers.IO) {
+                OtpCodes.fromClipboardText(clipboardHistoryManager.peekPlainText())
+            }
+            if (session == inputSession && isOtpField && inputViewVisible) {
+                otpCode = code
+            }
+        }
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
@@ -542,6 +582,7 @@ class ComposeInputMethodService : InputMethodService(),
         // Letters tapped before the gesture are abandoned, not learned.
         currentWord = ""
         currentWordTypedHere = true
+        currentWordOpenedUnderShift = false
         autoSpaceAtCaret = false
         cursorStepsPending = 0
 
@@ -637,7 +678,36 @@ class ComposeInputMethodService : InputMethodService(),
         learnPair(previousWord, word)
         currentWord = ""
         currentWordTypedHere = true
+        currentWordOpenedUnderShift = false
         previousWord = word
+    }
+
+    /**
+     * Takes [word] back out of what this keyboard learned from the user (B3),
+     * along with the pair that predicted it from [previousWord]. Only a word
+     * the user taught can be taken back: for anything else the strip is left
+     * exactly as it was, with no haptic and no announcement.
+     *
+     * [SwipeDictionary.forget] writes the learned-word file before it returns,
+     * so it runs on IO; the decoder's trie is rebuilt there too, and the UI is
+     * told on the main thread afterwards.
+     */
+    internal fun forgetSuggestion(word: String) {
+        val previous = previousWord
+        forgottenSuggestion = null
+        serviceScope.launch {
+            val forgotten = withContext(Dispatchers.IO) {
+                val removed = swipeDictionary.forget(word)
+                if (!removed) return@withContext false
+                if (previous != null) nextWordPredictor.unlearn(previous, word)
+                neuralDecoder.value?.updateBeam(swipeDictionary)
+                nextWordPredictor.persist()
+                true
+            }
+            if (!forgotten) return@launch
+            forgottenSuggestion = word
+            suggestionsRevision++
+        }
     }
 
     internal fun handleTextInput(text: String) {
@@ -711,6 +781,7 @@ class ComposeInputMethodService : InputMethodService(),
                 unlearnPair(swipe.previous, swipe.word)
                 currentWord = ""
                 currentWordTypedHere = true
+                currentWordOpenedUnderShift = false
                 previousWord = swipe.previous
                 return
             }
@@ -732,6 +803,7 @@ class ComposeInputMethodService : InputMethodService(),
         }
         if (currentWord.isNotEmpty()) {
             currentWord = currentWord.dropLast(1)
+            if (currentWord.isEmpty()) currentWordOpenedUnderShift = false
         } else {
             // Deleted back across a word boundary: the caret is now at the
             // end of an older word, which our own edits no longer describe.
@@ -859,6 +931,9 @@ class ComposeInputMethodService : InputMethodService(),
      */
     private fun trackInput(text: String) {
         if (text.length == 1 && WordContext.isWordChar(text[0])) {
+            // The caret's caps mode at the first letter is the only record of
+            // whether a leading capital was the user's or auto-shift's (A6).
+            if (currentWord.isEmpty()) currentWordOpenedUnderShift = cursorWantsShift
             currentWord += text
             return
         }
@@ -876,17 +951,28 @@ class ComposeInputMethodService : InputMethodService(),
     private fun finishCurrentWord(): String? {
         val word = currentWord
         val typedHere = currentWordTypedHere
+        val openedUnderShift = currentWordOpenedUnderShift
         currentWord = ""
         currentWordTypedHere = true
+        currentWordOpenedUnderShift = false
         if (word.isEmpty()) return null
         if (typedHere) {
             if (shouldLearnFromField(currentInputEditorInfo) && SwipeDictionary.normalize(word) != null) {
-                learnWord(word)
+                learnWord(word, deliberateCasing = isDeliberateCasing(word, openedUnderShift))
             }
             learnPair(previousWord, word)
         }
         return word
     }
+
+    /**
+     * True when the word's capitals are the user's own rather than the
+     * keyboard's auto-shift: a capital after the first letter always is
+     * ("iPhone", "McDonald"), and so is a leading one when shift was off as the
+     * word began ("London" typed mid-sentence) (A6).
+     */
+    private fun isDeliberateCasing(word: String, openedUnderShift: Boolean): Boolean =
+        !openedUnderShift || word.drop(1).any { it.isUpperCase() }
 
     /** Records [previous] → [word] for next-word prediction, if the field allows learning. */
     private fun learnPair(previous: String?, word: String) {
@@ -905,6 +991,11 @@ class ComposeInputMethodService : InputMethodService(),
      * Offers a word to the dictionary and pushes an in-lexicon score bump
      * straight into the live beam.
      *
+     * [deliberateCasing] is forwarded to [SwipeDictionary.learn]: a capital the
+     * user asked for becomes the word's display form, a capital the auto-shift
+     * supplied does not. Words picked or replaced from the strip are never
+     * deliberate — the user chose a word, not a casing (A6).
+     *
      * [SwipeDictionary.learn] returns the word's new score when it was already
      * part of the lexicon; forwarding that to
      * [SwipeNeuralDecoder.bumpScore] is an O(1) map write on the calling
@@ -913,8 +1004,8 @@ class ComposeInputMethodService : InputMethodService(),
      * rebuild. A null return means the word is new (or not yet promoted) and
      * only the debounced [updateBeam] path can reflect it.
      */
-    private fun learnWord(rawWord: String) {
-        val newScore = swipeDictionary.learn(rawWord)
+    private fun learnWord(rawWord: String, deliberateCasing: Boolean = false) {
+        val newScore = swipeDictionary.learn(rawWord, deliberateCasing)
         if (newScore != null) {
             val normalized = SwipeDictionary.normalize(rawWord)
             if (normalized != null) {
@@ -952,6 +1043,7 @@ class ComposeInputMethodService : InputMethodService(),
         cursorStepsPending = 0
         currentWord = ""
         currentWordTypedHere = true
+        currentWordOpenedUnderShift = false
         previousWord = null
     }
 
@@ -963,6 +1055,7 @@ class ComposeInputMethodService : InputMethodService(),
     private fun syncWordFromEditor() {
         currentWord = ""
         currentWordTypedHere = true
+        currentWordOpenedUnderShift = false
         previousWord = null
         // Nothing reads them in fields without suggestions, which include
         // passwords and terminals; don't read those fields' text at all.

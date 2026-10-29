@@ -31,6 +31,7 @@
 
     <!-- Suggestion strip -->
     <string name="desc_suggestion">Suggestion: %1$s</string>
+    <string name="suggestion_forgotten">Removed “%1$s” from suggestions</string>
 
     <!-- Voice input -->
     <string name="voice_title">Voice typing</string>
@@ -170,7 +171,15 @@
     <string name="key_abc">ABC</string>
     <string name="desc_shift">Shift</string>
     <string name="desc_backspace">Backspace</string>
-    <string name="desc_enter_key">Action</string>
+    <string name="desc_enter_newline">New line</string>
+    <string name="desc_enter_search">Search</string>
+    <string name="desc_enter_send">Send</string>
+    <string name="desc_enter_go">Go</string>
+    <string name="desc_enter_next">Next</string>
+    <string name="desc_enter_done">Done</string>
+    <string name="desc_enter_previous">Previous</string>
+    <string name="state_shift_off">off</string>
+    <string name="state_shift_on">on</string>
     <string name="desc_delete">Delete</string>
     <string name="desc_recent">Recent</string>
 

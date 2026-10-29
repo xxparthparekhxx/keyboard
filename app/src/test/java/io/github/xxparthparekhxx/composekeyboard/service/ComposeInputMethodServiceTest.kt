@@ -1,8 +1,13 @@
 package io.github.xxparthparekhxx.composekeyboard.service
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.os.Bundle
 import android.os.Handler
+import android.os.Looper
 import android.text.InputType
+import android.text.TextUtils
 import android.view.KeyEvent
 import android.view.inputmethod.CompletionInfo
 import android.view.inputmethod.CorrectionInfo
@@ -12,15 +17,19 @@ import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputContentInfo
 import io.github.xxparthparekhxx.composekeyboard.data.InlineChipSpec
+import io.github.xxparthparekhxx.composekeyboard.data.SwipeDictionaryTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
 import org.robolectric.util.ReflectionHelpers
@@ -737,7 +746,78 @@ class ComposeInputMethodServiceTest {
     }
 
     // ---------------------------------------------------------------------
-    // 12. Dictation (D4)
+    // 12. Deliberate casing becomes a word's display form (A6)
+    // ---------------------------------------------------------------------
+
+    @Test
+    fun typedName_midSentence_keepsItsDeliberateCasing() {
+        val fake = FakeInputConnection()
+        val info = textFieldInfo(caret = 0)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.swipeDictionary = SwipeDictionaryTest.createTestDictionary()
+
+        // Shift is off mid-sentence, so every capital here is the user's own.
+        "Vexlon".forEach { service.handleTextInput(it.toString()) }
+        service.handleTextInput(" ")
+
+        assertEquals("Vexlon", service.swipeDictionary.getDisplayForm("vexlon"))
+    }
+
+    @Test
+    fun typedWord_withInnerCapitals_isDeliberateEvenAtASentenceStart() {
+        val fake = FakeInputConnection()
+        fake.capsMode = TextUtils.CAP_MODE_SENTENCES
+        val info = textFieldInfo(caret = 0).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        }
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.swipeDictionary = SwipeDictionaryTest.createTestDictionary()
+
+        // The leading capital is auto-shift's, but the one inside the word can
+        // only be the user's.
+        "QuorBex".forEach { service.handleTextInput(it.toString()) }
+        service.handleTextInput(" ")
+
+        assertEquals("QuorBex", service.swipeDictionary.getDisplayForm("quorbex"))
+    }
+
+    @Test
+    fun typedWord_atSentenceStartUnderAutoShift_staysLowercase() {
+        val fake = FakeInputConnection()
+        fake.capsMode = TextUtils.CAP_MODE_SENTENCES
+        val info = textFieldInfo(caret = 0).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        }
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.swipeDictionary = SwipeDictionaryTest.createTestDictionary()
+
+        // The keyboard capitalised this itself, so it says nothing about the word.
+        "Thorbly".forEach { service.handleTextInput(it.toString()) }
+        service.handleTextInput(" ")
+
+        assertEquals("thorbly", service.swipeDictionary.getDisplayForm("thorbly"))
+    }
+
+    @Test
+    fun pickedSuggestion_doesNotChangeTheDisplayCasing() {
+        val fake = FakeInputConnection()
+        fake.seed("vex")
+        val info = textFieldInfo(caret = 3)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.swipeDictionary = SwipeDictionaryTest.createTestDictionary()
+
+        // The user chose a word, not a casing (A6).
+        service.commitSuggestion("Vexlon")
+
+        assertEquals("vexlon", service.swipeDictionary.getDisplayForm("vexlon"))
+    }
+
+    // ---------------------------------------------------------------------
+    // 13. Dictation (D4)
     // ---------------------------------------------------------------------
 
     @Test
@@ -794,7 +874,7 @@ class ComposeInputMethodServiceTest {
     }
 
     // ---------------------------------------------------------------------
-    // 13. Trim-memory hook (D3)
+    // 14. Trim-memory hook (D3)
     // ---------------------------------------------------------------------
 
     @Test
@@ -815,6 +895,102 @@ class ComposeInputMethodServiceTest {
     }
 
     // ---------------------------------------------------------------------
+    // 15. Forgetting a learned suggestion (B3)
+    // ---------------------------------------------------------------------
+
+    @Test
+    fun forgettingALearnedSuggestion_dropsItFromTheStripAndIsAnnounced() {
+        val fake = FakeInputConnection()
+        val info = textFieldInfo(caret = 0)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.swipeDictionary = SwipeDictionaryTest.createTestDictionary()
+
+        // A word the list has never heard of has to be seen twice before it can
+        // be offered (B3), so type and finish it twice, letter by letter.
+        repeat(2) {
+            "teh".forEach { service.handleTextInput(it.toString()) }
+            service.handleTextInput(" ")
+        }
+        assertTrue(service.swipeDictionary.getCompletions("teh").contains("teh"))
+
+        service.forgetSuggestion("teh")
+        awaitSuggestionsRevision(1)
+
+        assertFalse(service.swipeDictionary.getCompletions("teh").contains("teh"))
+        assertEquals("teh", service.forgottenSuggestion)
+    }
+
+    @Test
+    fun forgettingAWordThatWasNeverLearned_leavesEverythingAlone() {
+        val fake = FakeInputConnection()
+        val info = textFieldInfo(caret = 0)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.swipeDictionary = SwipeDictionaryTest.createTestDictionary()
+
+        service.forgetSuggestion("teh")
+        // Give the IO hop time to finish before asserting that it changed nothing.
+        val deadline = System.currentTimeMillis() + 250
+        while (System.currentTimeMillis() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(5)
+        }
+
+        assertEquals(0, service.suggestionsRevision)
+        assertNull(service.forgottenSuggestion)
+    }
+
+    // ---------------------------------------------------------------------
+    // 16. OTP clipboard read off the main thread
+    // ---------------------------------------------------------------------
+
+    @Test
+    fun otpField_offersTheCopiedCodeOnlyAfterTheBackgroundRead() {
+        setClipboard("123456")
+        val fake = FakeInputConnection()
+        val info = otpFieldInfo()
+        attachInput(fake, info)
+
+        service.onStartInputView(info, false)
+
+        // The field is usable before the clipboard answers: reading it can wait
+        // on another app's clipboard service.
+        assertNull(service.otpCode)
+        awaitOtpCode("123456")
+    }
+
+    @Test
+    fun leavingTheOtpFieldBeforeTheReadFinishes_dropsTheCode() {
+        setClipboard("123456")
+        val fake = FakeInputConnection()
+        val otp = otpFieldInfo()
+        attachInput(fake, otp)
+        service.onStartInputView(otp, false)
+
+        // The user moved on before the clipboard answered.
+        val text = textFieldInfo(caret = 0)
+        attachInput(fake, text)
+        service.onStartInputView(text, false)
+        pumpMainFor(250)
+
+        assertNull(service.otpCode)
+    }
+
+    @Test
+    fun textField_neverOffersACopiedCode() {
+        setClipboard("123456")
+        val fake = FakeInputConnection()
+        val info = textFieldInfo(caret = 0)
+        attachInput(fake, info)
+
+        service.onStartInputView(info, false)
+        pumpMainFor(250)
+
+        assertNull(service.otpCode)
+    }
+
+    // ---------------------------------------------------------------------
     // Helpers
     // ---------------------------------------------------------------------
 
@@ -822,6 +998,49 @@ class ComposeInputMethodServiceTest {
      * Mirrors what `InputMethodService.doStartInput` does internally, which is
      * package-private and unreachable from a test package.
      */
+    private fun setClipboard(text: String) {
+        val manager = service.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        manager.setPrimaryClip(ClipData.newPlainText("code", text))
+    }
+
+    private fun otpFieldInfo(): EditorInfo = EditorInfo().apply {
+        inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        privateImeOptions = "otp"
+        initialSelStart = 0
+        initialSelEnd = 0
+    }
+
+    /** The code read runs on IO and comes back on the main thread; pump until it lands. */
+    private fun awaitOtpCode(expected: String) {
+        val deadline = System.currentTimeMillis() + 2_000
+        while (service.otpCode == null && System.currentTimeMillis() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(5)
+        }
+        assertEquals(expected, service.otpCode)
+    }
+
+    private fun pumpMainFor(millis: Long) {
+        val deadline = System.currentTimeMillis() + millis
+        while (System.currentTimeMillis() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(5)
+        }
+    }
+
+    /**
+     * Forgetting writes on IO and comes back on the main thread, and
+     * Robolectric's main looper is paused, so pump it until the result lands.
+     */
+    private fun awaitSuggestionsRevision(expected: Int) {
+        val deadline = System.currentTimeMillis() + 2_000
+        while (service.suggestionsRevision < expected && System.currentTimeMillis() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(5)
+        }
+        assertEquals(expected, service.suggestionsRevision)
+    }
+
     private fun attachInput(fake: FakeInputConnection, editorInfo: EditorInfo?) {
         ReflectionHelpers.setField(service, "mStartedInputConnection", fake)
         ReflectionHelpers.setField(service, "mInputEditorInfo", editorInfo)
@@ -847,6 +1066,9 @@ class ComposeInputMethodServiceTest {
 
         val buffer = StringBuilder()
         var caret = 0
+
+        /** Caps mode the editor reports for the caret, as a real one would. */
+        var capsMode = 0
 
         val committedTexts = mutableListOf<String>()
         val deletions = mutableListOf<Pair<Int, Int>>()
@@ -894,7 +1116,7 @@ class ComposeInputMethodServiceTest {
 
         override fun setComposingRegion(start: Int, end: Int): Boolean = true
 
-        override fun getCursorCapsMode(reqModes: Int): Int = 0
+        override fun getCursorCapsMode(reqModes: Int): Int = capsMode
 
         override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence? {
             if (caret <= 0) return ""

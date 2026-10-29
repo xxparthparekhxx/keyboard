@@ -5,6 +5,7 @@ import android.view.HapticFeedbackConstants
 import android.view.ViewGroup
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -60,6 +61,7 @@ fun SuggestionBar(
     hapticEnabled: Boolean,
     onSuggestionSelected: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    onSuggestionLongPressed: (String) -> Unit = {},
     fontScale: Float = 1.0f,
     otpCode: String? = null,
     inlineSuggestions: List<InlineSuggestion> = emptyList(),
@@ -155,6 +157,7 @@ fun SuggestionBar(
                 hapticEnabled = hapticEnabled,
                 fontScale = fontScale,
                 onClick = { onSuggestionSelected(index) },
+                onLongClick = { onSuggestionLongPressed(word) },
                 modifier = Modifier.weight(1f)
             )
         }
@@ -168,6 +171,7 @@ private fun SuggestionCell(
     hapticEnabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onLongClick: () -> Unit = {},
     fontScale: Float = 1.0f
 ) {
     val colors = LocalKeyboardColors.current
@@ -183,12 +187,17 @@ private fun SuggestionCell(
             }
             .padding(vertical = 4.dp)
             .clip(RoundedCornerShape(6.dp))
-            .clickable {
-                if (hapticEnabled) {
-                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                }
-                onClick()
-            }
+            // Holding a word teaches the keyboard to stop offering it (B3);
+            // the haptic for that comes from the screen, which owns the setting.
+            .combinedClickable(
+                onClick = {
+                    if (hapticEnabled) {
+                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    }
+                    onClick()
+                },
+                onLongClick = onLongClick
+            )
             .padding(horizontal = 4.dp),
         contentAlignment = Alignment.Center
     ) {

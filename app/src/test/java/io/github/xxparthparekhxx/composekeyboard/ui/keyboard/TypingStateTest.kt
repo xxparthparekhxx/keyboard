@@ -5,6 +5,7 @@ import io.github.xxparthparekhxx.composekeyboard.data.FieldInputKind
 import io.github.xxparthparekhxx.composekeyboard.data.KeyType
 import io.github.xxparthparekhxx.composekeyboard.data.KeyboardMode
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -308,6 +309,73 @@ class TypingStateTest {
     }
 
     @Test
+    fun clipboardSearch_capturesKeysInsteadOfPastingIntoTheField() {
+        val s = state()
+        s.togglePanel(KeyboardMode.CLIPBOARD)
+        s.startClipboardSearch()
+        s.type("note")
+        s.onKey(KeyType.Backspace)
+        assertEquals("not", s.clipboardSearchQuery)
+
+        s.onKey(KeyType.Space)
+        s.onPopup("?")
+        assertEquals("not ?", s.clipboardSearchQuery)
+        assertTrue(actions.log.isEmpty())
+    }
+
+    @Test
+    fun clipboardSearch_enterEndsTheSearchWithoutTouchingTheField() {
+        val s = state()
+        s.togglePanel(KeyboardMode.CLIPBOARD)
+        s.startClipboardSearch()
+        s.type("x")
+        s.onKey(KeyType.Enter)
+        assertFalse(s.clipboardSearching)
+        assertEquals("", s.clipboardSearchQuery)
+        assertTrue(actions.log.isEmpty())
+    }
+
+    @Test
+    fun clipboardSearch_endsWhenAnotherLayoutOpens() {
+        val s = state()
+        s.togglePanel(KeyboardMode.CLIPBOARD)
+        s.startClipboardSearch()
+        s.onKey(KeyType.AlphabetToggle)
+        assertEquals(KeyboardMode.LOWERCASE, s.mode)
+        assertFalse(s.clipboardSearching)
+
+        s.togglePanel(KeyboardMode.CLIPBOARD)
+        s.startClipboardSearch()
+        s.togglePanel(KeyboardMode.CLIPBOARD)
+        assertEquals(KeyboardMode.LOWERCASE, s.mode)
+        assertFalse(s.clipboardSearching)
+
+        s.togglePanel(KeyboardMode.CLIPBOARD)
+        s.startClipboardSearch()
+        s.onKey(KeyType.EmojiToggle)
+        assertEquals(KeyboardMode.EMOJI, s.mode)
+        assertFalse(s.clipboardSearching)
+    }
+
+    @Test
+    fun clipboardSearch_onlyOpensFromTheClipboardPanel() {
+        val s = state()
+        s.startClipboardSearch()
+        assertFalse(s.clipboardSearching)
+    }
+
+    @Test
+    fun clipboardSearch_clearingTheQueryKeepsSearching() {
+        val s = state()
+        s.togglePanel(KeyboardMode.CLIPBOARD)
+        s.startClipboardSearch()
+        s.type("abc")
+        s.clearClipboardSearchQuery()
+        assertEquals("", s.clipboardSearchQuery)
+        assertTrue(s.clipboardSearching)
+    }
+
+    @Test
     fun togglePanel_opensAndClosesBackToLetters() {
         val s = state()
         s.togglePanel(KeyboardMode.CLIPBOARD)
@@ -406,5 +474,24 @@ class TypingStateTest {
         })
         s.onSwipeResult(listOf("i", "a"))
         assertEquals(listOf("swipe:I"), actions.log)
+    }
+
+    // A12: a tap that drifted far enough to be recognised as a swipe types the
+    // letter it began on, cased exactly as a tap on that key would be.
+    @Test
+    fun shortGesture_commitsTheLetterItStartedOnWithShiftApplied() {
+        val s = state()
+        s.onKey(KeyType.Shift)
+        s.onShortGestureLetter('h' - 'a')
+        assertEquals(listOf("text:H"), actions.log)
+        assertEquals(KeyboardMode.LOWERCASE, s.mode)
+    }
+
+    @Test
+    fun shortGesture_ignoresKeysThatAreNotLetters() {
+        val s = state()
+        s.onShortGestureLetter(-1)
+        s.onShortGestureLetter(26)
+        assertTrue(actions.log.isEmpty())
     }
 }

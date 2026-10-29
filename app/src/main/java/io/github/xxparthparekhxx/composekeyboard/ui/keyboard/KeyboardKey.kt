@@ -54,8 +54,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -144,12 +146,22 @@ fun KeyboardKey(
             KeyboardMode.UPPERCASE, KeyboardMode.CAPS_LOCKED -> type.primary.uppercase()
             else -> type.primary
         }
-        is KeyType.Shift ->
-            if (mode == KeyboardMode.CAPS_LOCKED) stringResource(R.string.desc_caps_lock)
-            else stringResource(R.string.desc_shift)
+        is KeyType.Shift -> stringResource(R.string.desc_shift)
         is KeyType.Backspace -> stringResource(R.string.desc_backspace)
         is KeyType.Space -> stringResource(R.string.key_space)
-        is KeyType.Enter -> stringResource(R.string.desc_enter_key)
+        // The key's meaning comes from the field: "Search" in a search box,
+        // "New line" where Enter inserts one (F6).
+        is KeyType.Enter -> stringResource(
+            when (imeAction) {
+                EditorInfo.IME_ACTION_SEARCH -> R.string.desc_enter_search
+                EditorInfo.IME_ACTION_SEND -> R.string.desc_enter_send
+                EditorInfo.IME_ACTION_GO -> R.string.desc_enter_go
+                EditorInfo.IME_ACTION_NEXT -> R.string.desc_enter_next
+                EditorInfo.IME_ACTION_DONE -> R.string.desc_enter_done
+                EditorInfo.IME_ACTION_PREVIOUS -> R.string.desc_enter_previous
+                else -> R.string.desc_enter_newline
+            }
+        )
         is KeyType.SymbolToggle -> stringResource(R.string.desc_symbols)
         is KeyType.SymbolMoreToggle -> stringResource(R.string.desc_more_symbols)
         is KeyType.AlphabetToggle -> stringResource(R.string.desc_letters)
@@ -157,6 +169,15 @@ fun KeyboardKey(
         is KeyType.EmojiToggle -> stringResource(R.string.desc_emoji)
         is KeyType.LanguageSwitch -> stringResource(R.string.desc_language_switch)
     }
+
+    // Shift says what it is and what state it is in: off, on, or caps lock.
+    val shiftState = if (key.type is KeyType.Shift) {
+        when (mode) {
+            KeyboardMode.CAPS_LOCKED -> stringResource(R.string.desc_caps_lock)
+            KeyboardMode.UPPERCASE -> stringResource(R.string.state_shift_on)
+            else -> stringResource(R.string.state_shift_off)
+        }
+    } else null
 
     val iconSize = (24 * fontScale.coerceIn(0.85f, 1.25f)).dp
 
@@ -167,6 +188,14 @@ fun KeyboardKey(
             .semantics {
                 contentDescription = keyDescription
                 role = Role.Button
+                if (shiftState != null) stateDescription = shiftState
+                // Taps arrive through pointerInput, which is invisible to
+                // accessibility services, so expose the press as its own
+                // action (F6).
+                onClick {
+                    currentOnKeyPress(key.type)
+                    true
+                }
             }
             .padding(
                 horizontal = if (mode == KeyboardMode.NUMPAD) 6.dp else 2.dp,
@@ -394,7 +423,7 @@ fun KeyboardKey(
                 }
                 Icon(
                     imageVector = icon,
-                    contentDescription = stringResource(R.string.desc_shift),
+                    contentDescription = null,
                     tint = fg,
                     modifier = Modifier.size(iconSize)
                 )
@@ -402,7 +431,7 @@ fun KeyboardKey(
             is KeyType.Backspace -> {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.Backspace,
-                    contentDescription = stringResource(R.string.desc_backspace),
+                    contentDescription = null,
                     tint = fg,
                     modifier = Modifier.size(iconSize)
                 )
@@ -419,7 +448,7 @@ fun KeyboardKey(
                 }
                 Icon(
                     imageVector = icon,
-                    contentDescription = stringResource(R.string.desc_enter_key),
+                    contentDescription = null,
                     tint = fg,
                     modifier = Modifier.size(iconSize)
                 )
@@ -467,7 +496,7 @@ fun KeyboardKey(
             is KeyType.EmojiToggle -> {
                 Icon(
                     imageVector = Icons.Default.SentimentSatisfiedAlt,
-                    contentDescription = stringResource(R.string.desc_emoji),
+                    contentDescription = null,
                     tint = fg,
                     modifier = Modifier.size(iconSize)
                 )
@@ -475,7 +504,7 @@ fun KeyboardKey(
             is KeyType.LanguageSwitch -> {
                 Icon(
                     imageVector = Icons.Default.Language,
-                    contentDescription = stringResource(R.string.desc_language_switch),
+                    contentDescription = null,
                     tint = fg,
                     modifier = Modifier.size(iconSize)
                 )

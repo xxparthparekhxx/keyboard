@@ -1,0 +1,153 @@
+package io.github.xxparthparekhxx.composekeyboard.ui.keyboard
+
+import android.view.inputmethod.EditorInfo
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.down
+import androidx.compose.ui.test.up
+import io.github.xxparthparekhxx.composekeyboard.data.KeyModel
+import io.github.xxparthparekhxx.composekeyboard.data.KeyType
+import io.github.xxparthparekhxx.composekeyboard.data.KeyboardMode
+import io.github.xxparthparekhxx.composekeyboard.theme.ComposeKeyboardTheme
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+/**
+ * Press handling of [KeyboardKey], which runs through `pointerInput` rather
+ * than a click modifier: a short tap types the key, a hold on a key with one
+ * alternate commits the alternate, and a hold on a plain key still types that
+ * key once (A1). Also the semantics a screen reader reads (F6): the click
+ * action, shift's state and the enter key's field-specific name.
+ *
+ * The long-press timeout is a coroutine delay on the composition's scope, so
+ * the tests advance the Compose clock rather than sleeping.
+ */
+@RunWith(RobolectricTestRunner::class)
+class KeyboardKeyTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val presses = mutableListOf<KeyType>()
+    private val alternates = mutableListOf<String>()
+
+    // Read by the composition, so a test can change them without setting the
+    // content a second time (the rule only allows one setContent per test).
+    private val mode = mutableStateOf(KeyboardMode.LOWERCASE)
+    private val imeAction = mutableStateOf(EditorInfo.IME_ACTION_UNSPECIFIED)
+
+    private fun showKey(key: KeyModel) {
+        composeRule.setContent {
+            ComposeKeyboardTheme {
+                KeyboardKey(
+                    key = key,
+                    mode = mode.value,
+                    imeAction = imeAction.value,
+                    hapticEnabled = false,
+                    onKeyPress = { presses += it },
+                    onPopupSelected = { alternates += it }
+                )
+            }
+        }
+    }
+
+    @Test
+    fun shortTap_typesTheKeyOnce() {
+        showKey(KeyModel(KeyType.Character("x")))
+
+        composeRule.onNodeWithContentDescription("x").performTouchInput {
+            down(center)
+            up()
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(listOf<KeyType>(KeyType.Character("x")), presses)
+        assertEquals(emptyList<String>(), alternates)
+    }
+
+    @Test
+    fun holdWithoutAlternates_stillTypesTheKeyOnce() {
+        showKey(KeyModel(KeyType.Character("x")))
+        composeRule.mainClock.autoAdvance = false
+
+        composeRule.onNodeWithContentDescription("x").performTouchInput { down(center) }
+        composeRule.mainClock.advanceTimeBy(600)
+        composeRule.onNodeWithContentDescription("x").performTouchInput { up() }
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+
+        assertEquals(listOf<KeyType>(KeyType.Character("x")), presses)
+        assertEquals(emptyList<String>(), alternates)
+    }
+
+    @Test
+    fun holdWithOneAlternate_commitsTheAlternateInsteadOfTheKey() {
+        showKey(KeyModel(KeyType.Character("r", listOf("4"))))
+        composeRule.mainClock.autoAdvance = false
+
+        composeRule.onNodeWithContentDescription("r").performTouchInput { down(center) }
+        composeRule.mainClock.advanceTimeBy(600)
+        composeRule.onNodeWithContentDescription("r").performTouchInput { up() }
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+
+        assertEquals(emptyList<KeyType>(), presses)
+        assertEquals(listOf("4"), alternates)
+    }
+
+    @Test
+    fun clickSemanticsAction_pressesTheKey() {
+        showKey(KeyModel(KeyType.Character("x")))
+
+        // Taps reach the key through pointerInput, so TalkBack needs an action.
+        composeRule.onNodeWithContentDescription("x")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        assertEquals(listOf<KeyType>(KeyType.Character("x")), presses)
+    }
+
+    @Test
+    fun shiftKey_saysWhetherItIsOffOnOrLocked() {
+        showKey(KeyModel(KeyType.Shift))
+        assertShiftState("off")
+
+        mode.value = KeyboardMode.UPPERCASE
+        composeRule.waitForIdle()
+        assertShiftState("on")
+
+        mode.value = KeyboardMode.CAPS_LOCKED
+        composeRule.waitForIdle()
+        assertShiftState("Caps lock on")
+    }
+
+    private fun assertShiftState(expected: String) {
+        composeRule.onNodeWithContentDescription("Shift")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, expected))
+    }
+
+    @Test
+    fun enterKey_isNamedAfterTheFieldsAction() {
+        imeAction.value = EditorInfo.IME_ACTION_SEARCH
+        showKey(KeyModel(KeyType.Enter))
+        composeRule.onNodeWithContentDescription("Search").assertExists()
+
+        imeAction.value = EditorInfo.IME_ACTION_DONE
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("Done").assertExists()
+
+        imeAction.value = EditorInfo.IME_ACTION_UNSPECIFIED
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription("New line").assertExists()
+    }
+}
