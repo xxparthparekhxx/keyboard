@@ -123,7 +123,15 @@ fun CompanionApp(
         pageName = target.name
     }
 
-    BackHandler(enabled = page != null) { pageName = null }
+    BackHandler(
+        enabled = page != null || current != CompanionDestination.HOME
+    ) {
+        if (page != null) {
+            pageName = null
+        } else {
+            destination = CompanionDestination.HOME.name
+        }
+    }
 
     LaunchedEffect(openVoiceSetup) {
         if (openVoiceSetup) {
