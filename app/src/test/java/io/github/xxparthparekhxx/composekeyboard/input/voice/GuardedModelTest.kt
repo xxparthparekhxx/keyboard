@@ -11,6 +11,7 @@ import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -86,5 +87,39 @@ class GuardedModelTest {
         val guarded = GuardedModel(load = { FakeModel(1) }, free = { frees++ })
         guarded.release()
         assertEquals(0, frees)
+    }
+
+    @Test
+    fun `a missing native library is wrapped, not rethrown as an Error`() = runBlocking {
+        val guarded = GuardedModel<FakeModel>(
+            load = { throw UnsatisfiedLinkError("no whisper in lib path") },
+            free = { }
+        )
+        try {
+            guarded.use { it.id }
+            fail("expected NativeLibraryException")
+        } catch (e: NativeLibraryException) {
+            assertTrue(e.cause is UnsatisfiedLinkError)
+        }
+    }
+
+    @Test
+    fun `a failed load is retried by the next use`() = runBlocking {
+        val loads = AtomicInteger()
+        val guarded = GuardedModel(
+            load = {
+                if (loads.incrementAndGet() == 1) throw UnsatisfiedLinkError("first attempt")
+                FakeModel(7)
+            },
+            free = { }
+        )
+        var firstAttemptFailed = false
+        try {
+            guarded.use { it.id }
+        } catch (_: NativeLibraryException) {
+            firstAttemptFailed = true
+        }
+        assertTrue(firstAttemptFailed)
+        assertEquals(7, guarded.use { it.id })
     }
 }

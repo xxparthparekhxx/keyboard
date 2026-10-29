@@ -1,8 +1,10 @@
 package io.github.xxparthparekhxx.composekeyboard.input.voice
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.net.ConnectivityManager
 import android.util.Log
+import androidx.annotation.StringRes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
@@ -14,6 +16,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import io.github.xxparthparekhxx.composekeyboard.R
 import java.io.File
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
@@ -23,20 +26,44 @@ sealed class WhisperModelState {
     data object Missing : WhisperModelState()
     data class Downloading(val fraction: Float) : WhisperModelState()
     data object Ready : WhisperModelState()
-    data class Failed(val message: String) : WhisperModelState()
+
+    /** [messageRes] is translated by the UI; never `Throwable.message`. */
+    data class Failed(@StringRes val messageRes: Int) : WhisperModelState()
 }
+
+/**
+ * A download failure that already knows which translated message to show.
+ * Anything else is reported with [R.string.model_download_failed_generic]:
+ * `Throwable.message` is untranslated and can carry cache paths, so it only
+ * ever goes to logcat.
+ */
+internal class ModelStoreException(
+    @StringRes val messageRes: Int,
+    cause: Throwable? = null
+) : Exception(cause)
 
 /**
  * First-run downloader for ggml-tiny.en. The ~77 MB weights stay out of the
  * APK; once on disk they never leave the device.
  *
  * Integrity: the URL is pinned to an immutable Hugging Face commit (not the
- * mutable `main` branch), every download is checked against the bundled
- * SHA-256 before it replaces any existing file, and a `.sha256` sidecar marks
- * verified files so the 77 MB hash is not recomputed on every keyboard open —
- * [isValid] stays a cheap size check on the hot path.
+ * mutable `main` branch), and every download is checked against the bundled
+ * SHA-256 before it replaces any existing file. [isValid] stays a cheap size
+ * check on the hot path, so the 77 MB hash is not recomputed on every
+ * keyboard open.
  */
-class WhisperModelStore(private val context: Context) {
+class WhisperModelStore internal constructor(
+    context: Context,
+    private val openConnection: (String) -> HttpURLConnection,
+    private val usableSpace: (File) -> Long
+) {
+    constructor(context: Context) : this(
+        context,
+        { url -> URL(url).openConnection() as HttpURLConnection },
+        { dir -> freeSpace(dir) }
+    )
+
+    private val context = context.applicationContext
 
     private val mutex = Mutex()
     private val _state = MutableStateFlow(readState())
@@ -71,20 +98,21 @@ class WhisperModelStore(private val context: Context) {
 
     suspend fun download() {
         mutex.withLock {
-            if (isValid(modelFile())) {
+            val target = modelFile()
+            if (isValid(target)) {
                 _state.value = WhisperModelState.Ready
                 return
             }
+            val tmp = File(target.parentFile, "$FILE_NAME.tmp")
             _state.value = WhisperModelState.Downloading(0f)
             downloadJob = coroutineContext[Job]
             try {
                 withContext(Dispatchers.IO) {
-                    val target = modelFile()
-                    val tmp = File(target.parentFile, "$FILE_NAME.tmp")
                     target.parentFile?.mkdirs()
                     if (tmp.exists()) tmp.delete()
+                    requireFreeSpace(target)
 
-                    val connection = (URL(DOWNLOAD_URL).openConnection() as HttpURLConnection).apply {
+                    val connection = openConnection(DOWNLOAD_URL).apply {
                         instanceFollowRedirects = true
                         connectTimeout = 20_000
                         readTimeout = 60_000
@@ -95,7 +123,10 @@ class WhisperModelStore(private val context: Context) {
                         connection.connect()
                         val code = connection.responseCode
                         if (code !in 200..299) {
-                            throw IllegalStateException(context.getString(R.string.model_download_http, code))
+                            throw ModelStoreException(
+                                R.string.model_download_http,
+                                IOException("HTTP $code from $DOWNLOAD_URL")
+                            )
                         }
                         val total = connection.contentLengthLong
                             .takeIf { it > 0 } ?: EXPECTED_BYTES
@@ -117,19 +148,16 @@ class WhisperModelStore(private val context: Context) {
                         }
                         coroutineContext.ensureActive()
                         if (tmp.length() != EXPECTED_BYTES) {
-                            tmp.delete()
-                            throw IllegalStateException(context.getString(R.string.model_download_incomplete))
+                            throw ModelStoreException(R.string.model_download_incomplete)
                         }
                         if (!verifySha256(tmp)) {
-                            tmp.delete()
-                            throw IllegalStateException(context.getString(R.string.model_integrity_failed))
+                            throw ModelStoreException(R.string.model_integrity_failed)
                         }
                         if (target.exists()) target.delete()
                         if (!tmp.renameTo(target)) {
                             tmp.copyTo(target, overwrite = true)
                             tmp.delete()
                         }
-                        writeVerifiedMarker(target)
                     } finally {
                         activeConnection = null
                         try {
@@ -140,17 +168,18 @@ class WhisperModelStore(private val context: Context) {
                 }
                 _state.value = WhisperModelState.Ready
             } catch (e: Exception) {
+                // Every failure path drops the partial file. A half-written
+                // 77 MB tmp would otherwise sit in files/ with no UI able to
+                // remove it.
+                deleteQuietly(tmp)
                 if (e is kotlinx.coroutines.CancellationException) {
-                    try {
-                        File(modelFile().parentFile, "$FILE_NAME.tmp").delete()
-                    } catch (_: Exception) {
-                    }
                     _state.value = readState()
                     throw e
                 }
                 Log.e(TAG, "Failed to download Whisper Tiny", e)
                 _state.value = WhisperModelState.Failed(
-                    e.message?.takeIf { it.isNotBlank() } ?: context.getString(R.string.model_download_failed_generic)
+                    (e as? ModelStoreException)?.messageRes
+                        ?: R.string.model_download_failed_generic
                 )
             } finally {
                 downloadJob = null
@@ -173,39 +202,34 @@ class WhisperModelStore(private val context: Context) {
             withContext(Dispatchers.IO) {
                 val file = modelFile()
                 if (file.exists()) file.delete()
-                verifiedMarker(file).delete()
+                // A cancelled or killed download leaves the tmp behind.
+                File(file.parentFile, "$FILE_NAME.tmp").delete()
             }
             _state.value = WhisperModelState.Missing
-        }
-    }
-
-    /**
-     * Re-verifies an existing on-disk model against the bundled hash.
-     * Blocking; call from a background dispatcher. Used to grandfather files
-     * fetched before hash verification existed — same size does not prove same
-     * bytes.
-     */
-    suspend fun verifyExisting(): Boolean = withContext(Dispatchers.IO) {
-        val file = modelFile()
-        if (!file.exists() || file.length() != EXPECTED_BYTES) return@withContext false
-        if (verifySha256(file)) {
-            try {
-                writeVerifiedMarker(file)
-            } catch (_: Exception) {
-            }
-            true
-        } else {
-            false
         }
     }
 
     private fun readState(): WhisperModelState =
         if (isValid(modelFile())) WhisperModelState.Ready else WhisperModelState.Missing
 
-    private fun verifiedMarker(model: File): File = File(model.parentFile, "$FILE_NAME.sha256")
+    /**
+     * Fails before a byte is fetched when the download could not possibly fit.
+     * A disk that cannot report its free space is treated as "unknown", not
+     * "full".
+     */
+    private fun requireFreeSpace(target: File) {
+        val dir = target.parentFile ?: return
+        val needed = EXPECTED_BYTES + DOWNLOAD_SPARE_BYTES
+        if (usableSpace(dir) < needed) {
+            throw ModelStoreException(R.string.model_no_space)
+        }
+    }
 
-    private fun writeVerifiedMarker(model: File) {
-        verifiedMarker(model).writeText(EXPECTED_SHA256)
+    private fun deleteQuietly(file: File) {
+        try {
+            file.delete()
+        } catch (_: Exception) {
+        }
     }
 
     companion object {
@@ -229,18 +253,26 @@ class WhisperModelStore(private val context: Context) {
         /** Exact byte size at the pinned revision (77,704,715 bytes, ~77 MB). */
         const val EXPECTED_BYTES = 77_704_715L
 
-        /** Legacy floor kept for diagnostics; [EXPECTED_BYTES] is authoritative. */
-        const val MIN_BYTES = 50_000_000L
+        /** Room the copy plus its bookkeeping needs beyond the weights themselves. */
+        private const val DOWNLOAD_SPARE_BYTES = 10L * 1024 * 1024
         private const val DEFAULT_BUFFER = 64 * 1024
         private const val USER_AGENT = "ComposeKeyboard/1.2"
 
         /**
          * Cheap hot-path check: exact size only. Full SHA-256 runs once per
-         * download inside [download] (plus on-demand via [verifyExisting]), not
-         * on every keyboard open.
+         * download inside [download], not on every keyboard open.
          */
         internal fun isValid(file: File): Boolean =
             file.exists() && file.length() == EXPECTED_BYTES
+
+        /**
+         * Free space, or [Long.MAX_VALUE] when the filesystem cannot report it
+         * and blocking the download would be worse than trying. StorageManager's
+         * allocatable-bytes API would be more accurate but is API 26+.
+         */
+        @SuppressLint("UsableSpace")
+        private fun freeSpace(dir: File): Long =
+            dir.usableSpace.takeIf { it > 0 } ?: Long.MAX_VALUE
 
         internal fun sha256Of(file: File): String {
             val digest = MessageDigest.getInstance("SHA-256")

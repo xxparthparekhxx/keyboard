@@ -4,6 +4,17 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
+ * The native library behind a [GuardedModel] cannot be loaded or used.
+ *
+ * Loading a missing JNI library throws an [Error] ([LinkageError]), not an
+ * [Exception]. Wrapping it here means ordinary callers can show "voice isn't
+ * available on this device" instead of letting the error escape into whatever
+ * coroutine happened to be running.
+ */
+internal class NativeLibraryException(cause: LinkageError) :
+    Exception("Whisper native library unavailable", cause)
+
+/**
  * A lazily loaded native resource whose every use, load and free is
  * serialized.
  *
@@ -23,8 +34,12 @@ internal class GuardedModel<M : Any>(
 
     /** Runs [block] against the model, loading it first if needed. */
     suspend fun <R> use(block: suspend (M) -> R): R = mutex.withLock {
-        val loaded = model ?: load().also { model = it }
-        block(loaded)
+        val loaded = model ?: loadOnce()
+        try {
+            block(loaded)
+        } catch (e: LinkageError) {
+            throw NativeLibraryException(e)
+        }
     }
 
     /** Frees the model once nothing is using it. A later [use] reloads it. */
@@ -34,5 +49,15 @@ internal class GuardedModel<M : Any>(
             model = null
             free(loaded)
         }
+    }
+
+    /**
+     * A failed load leaves [model] null, so the next [use] retries instead of
+     * being wedged by one bad attempt.
+     */
+    private suspend fun loadOnce(): M = try {
+        load().also { model = it }
+    } catch (e: LinkageError) {
+        throw NativeLibraryException(e)
     }
 }
