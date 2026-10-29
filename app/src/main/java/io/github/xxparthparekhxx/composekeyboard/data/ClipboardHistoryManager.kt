@@ -25,6 +25,7 @@ import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 data class ClipboardItem(
     val id: String = UUID.randomUUID().toString(),
@@ -86,25 +87,33 @@ class ClipboardHistoryManager(private val context: Context) {
      * every new copy would sit below it and never be recorded.
      */
     internal var lastClipboardSeenAt: Long
-        get() = if (prefs.getInt(KEY_SEEN_BOOT, -1) == bootCount()) {
+        get() = if (prefs.getInt(KEY_SEEN_BOOT, -1) == currentBoot) {
             prefs.getLong(KEY_LAST_CLIPBOARD_SEEN_AT, 0L)
         } else {
             0L
         }
         set(value) = prefs.edit()
             .putLong(KEY_LAST_CLIPBOARD_SEEN_AT, value)
-            .putInt(KEY_SEEN_BOOT, bootCount())
+            .putInt(KEY_SEEN_BOOT, currentBoot)
             .apply()
 
-    private fun bootCount(): Int =
+    /** Read once: a process never outlives the boot it started in. */
+    private val currentBoot: Int = try {
         Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0)
+    } catch (e: Exception) {
+        Log.e(TAG, "Failed to read the boot count", e)
+        0
+    }
 
     /**
-     * Test hook: invoked after every capture coroutine finishes, whether the
-     * clip was recorded or skipped. Lets tests await capture completion
-     * deterministically instead of sleeping for "nothing happened".
+     * Captures started and not yet finished, whether they end up recording the
+     * clip or skipping it. Lets tests wait for every capture to settle —
+     * including the one the clipboard listener starts on its own — instead of
+     * sleeping for "nothing happened".
      */
-    internal var onCaptureFinished: (() -> Unit)? = null
+    private val capturesInFlight = AtomicInteger(0)
+
+    internal val hasCapturesInFlight: Boolean get() = capturesInFlight.get() > 0
 
     private val clipListener = ClipboardManager.OnPrimaryClipChangedListener {
         captureCurrentClip()
@@ -179,10 +188,8 @@ class ClipboardHistoryManager(private val context: Context) {
         // Kept on the calling thread: reading the selected IME is main-thread
         // sensitive under Robolectric, and it ran there before the coroutine
         // was introduced.
-        if (!isSelectedInputMethod()) {
-            onCaptureFinished?.invoke()
-            return
-        }
+        if (!isSelectedInputMethod()) return
+        capturesInFlight.incrementAndGet()
         scope.launch {
             try {
                 // coerceToText is slow on large or formatted clips, so read the
@@ -194,7 +201,7 @@ class ClipboardHistoryManager(private val context: Context) {
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to capture clipboard contents", e)
             } finally {
-                onCaptureFinished?.invoke()
+                capturesInFlight.decrementAndGet()
             }
         }
     }

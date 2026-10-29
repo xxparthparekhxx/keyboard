@@ -19,8 +19,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 /**
  * Captures must react to the clipboard content changing, not to the keyboard
@@ -59,12 +57,19 @@ class ClipboardHistoryCaptureTest {
         return manager
     }
 
-    /** Runs a capture and waits for the capture coroutine to finish. */
+    /**
+     * Runs a capture and waits until no capture is in flight. Setting the clip
+     * also starts one through the manager's clipboard listener; waiting on a
+     * callback any capture could fire let that one release the wait before
+     * this capture had recorded anything.
+     */
     private fun captureAndAwait(manager: ClipboardHistoryManager) {
-        val latch = CountDownLatch(1)
-        manager.onCaptureFinished = { latch.countDown() }
         manager.captureCurrentClip()
-        assertTrue("capture coroutine did not complete", latch.await(5, TimeUnit.SECONDS))
+        val deadline = System.currentTimeMillis() + 5_000L
+        while (manager.hasCapturesInFlight && System.currentTimeMillis() < deadline) {
+            Thread.sleep(2)
+        }
+        assertFalse("capture coroutine did not complete", manager.hasCapturesInFlight)
     }
 
     @Test
@@ -277,9 +282,10 @@ class ClipboardHistoryCaptureTest {
         // A mark written in an earlier boot must not hide copies made after
         // the reboot, whatever time base the clip stamps use.
         setPrimaryText("before reboot")
-        captureAndAwait(freshManager())
-        val prefs = context.getSharedPreferences("clipboard_history", Context.MODE_PRIVATE)
-        prefs.edit().putLong("lastClipboardSeenAt", Long.MAX_VALUE).apply()
+        val beforeReboot = freshManager()
+        captureAndAwait(beforeReboot)
+        // A mark no clip stamp of the old boot could ever pass.
+        beforeReboot.lastClipboardSeenAt = Long.MAX_VALUE
         Settings.Global.putInt(
             context.contentResolver,
             Settings.Global.BOOT_COUNT,
@@ -287,10 +293,11 @@ class ClipboardHistoryCaptureTest {
         )
 
         setPrimaryText("after reboot")
-        val manager = freshManager()
-        captureAndAwait(manager)
+        // A new process keeps its preferences, so no freshManager() here.
+        val afterReboot = ClipboardHistoryManager(context)
+        captureAndAwait(afterReboot)
 
-        assertEquals("after reboot", manager.history.value.first().text)
+        assertEquals("after reboot", afterReboot.history.value.first().text)
     }
 
     private fun setPrimaryText(text: String) {
