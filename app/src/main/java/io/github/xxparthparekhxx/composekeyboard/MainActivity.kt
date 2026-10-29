@@ -30,7 +30,10 @@ class MainActivity : ComponentActivity() {
         clipboardHistoryManager = ClipboardHistoryManager.getInstance(this)
 
         refreshImeStatus()
-        requestMicState.value = intent.getBooleanExtra(EXTRA_REQUEST_MIC, false)
+        if (savedInstanceState == null) {
+            requestMicState.value = intent.getBooleanExtra(EXTRA_REQUEST_MIC, false)
+            intent.removeExtra(EXTRA_REQUEST_MIC)
+        }
 
         setContent {
             val settings by preferences.settings.collectAsState()
@@ -63,9 +66,8 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.getBooleanExtra(EXTRA_REQUEST_MIC, false)) {
-            requestMicState.value = true
-        }
+        requestMicState.value = intent.getBooleanExtra(EXTRA_REQUEST_MIC, false)
+        intent.removeExtra(EXTRA_REQUEST_MIC)
     }
 
     override fun onResume() {
