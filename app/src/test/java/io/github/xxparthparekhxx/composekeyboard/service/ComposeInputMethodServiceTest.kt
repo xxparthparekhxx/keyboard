@@ -737,6 +737,63 @@ class ComposeInputMethodServiceTest {
     }
 
     // ---------------------------------------------------------------------
+    // 12. Dictation (D4)
+    // ---------------------------------------------------------------------
+
+    @Test
+    fun commitDictation_midSentence_addsTheSpaceAndLowercasesTheFirstLetter() {
+        val fake = FakeInputConnection()
+        val info = textFieldInfo(caret = 0)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        "hello".forEach { service.handleTextInput(it.toString()) }
+
+        service.commitDictation("How are you. ")
+
+        assertEquals("hello how are you. ", fake.text)
+        assertEquals(listOf("h", "e", "l", "l", "o", " how are you. "), fake.committedTexts)
+    }
+
+    @Test
+    fun commitDictation_atSentenceStart_keepsWhispersCapital() {
+        val fake = FakeInputConnection()
+        val info = textFieldInfo(caret = 0)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+
+        service.commitDictation("How are you. ")
+
+        assertEquals("How are you. ", fake.text)
+        assertEquals(listOf("How are you. "), fake.committedTexts)
+    }
+
+    @Test
+    fun commitDictation_keepsThePronounI() {
+        val fake = FakeInputConnection()
+        val info = textFieldInfo(caret = 0)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        "hello".forEach { service.handleTextInput(it.toString()) }
+
+        service.commitDictation("I'm here. ")
+
+        assertEquals("hello I'm here. ", fake.text)
+    }
+
+    @Test
+    fun commitDictation_afterAnOpeningBracket_addsNoSpace() {
+        val fake = FakeInputConnection()
+        fake.seed("(")
+        val info = textFieldInfo(caret = 1)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+
+        service.commitDictation("Yes. ")
+
+        assertEquals("(yes. ", fake.text)
+    }
+
+    // ---------------------------------------------------------------------
     // Helpers
     // ---------------------------------------------------------------------
 

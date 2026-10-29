@@ -288,6 +288,9 @@ class ComposeInputMethodService : InputMethodService(),
                     playKeySound(AudioManager.FX_KEYPRESS_SPACEBAR)
                     handleDoubleSpacePeriod()
                 },
+                onDictationCommitted = { text ->
+                    commitDictation(text)
+                },
                 onThemeChanged = { theme ->
                     preferences.setTheme(theme)
                 },
@@ -798,6 +801,22 @@ class ComposeInputMethodService : InputMethodService(),
     }
 
     /**
+     * Whisper's capital first letter only makes sense at a sentence start; mid
+     * sentence it comes back down, except for "I" and its contractions, which
+     * are capitalised wherever they sit.
+     */
+    private fun dictationCase(text: String, atSentenceStart: Boolean): String {
+        if (atSentenceStart) return text
+        val first = text.firstOrNull() ?: return text
+        if (!first.isUpperCase()) return text
+        val firstWord = text.takeWhile { it.isLetter() || it == '\'' }
+        if (firstWord.equals("I", ignoreCase = true) || firstWord.startsWith("I'", ignoreCase = true)) {
+            return text
+        }
+        return first.lowercaseChar() + text.substring(1)
+    }
+
+    /**
      * Updates the word tracking for committed [text]: letters extend
      * [currentWord], a space finishes it and makes it the prediction context,
      * anything else (punctuation, emoji, pasted or dictated text) finishes it
@@ -984,6 +1003,38 @@ class ComposeInputMethodService : InputMethodService(),
 
         finishCurrentWord()
         previousWord = null
+    }
+
+    /**
+     * Commits dictated text. The controller adds a trailing space but knows
+     * nothing about the field, so the two things that depend on the text
+     * before the caret are done here: the space that keeps the dictation off
+     * the previous word, and Whisper's capital first letter, which reads as a
+     * new sentence when it is typed mid-sentence (D4).
+     */
+    internal fun commitDictation(text: String) {
+        if (text.isEmpty()) return
+        val ic = currentInputConnection ?: return
+        lastSwipeCommit = null
+        autoSpaceAtCaret = false
+
+        val before = try {
+            ic.getTextBeforeCursor(1, 0)
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not read text before the caret", e)
+            null
+        }
+        val needsSpace = !before.isNullOrEmpty() && !opensAWord(before[0])
+        // Nothing before the caret is a sentence start, where Whisper's capital
+        // belongs even if the editor does not report a caps mode.
+        val atSentenceStart = cursorWantsShift || before.isNullOrEmpty()
+        val committed = (if (needsSpace) " " else "") + dictationCase(text, atSentenceStart)
+
+        ic.beginBatchEdit()
+        ic.commitText(committed, 1)
+        ic.endBatchEdit()
+        selection.onCommitText(committed.length)
+        trackInput(committed)
     }
 
     private fun launchSettingsActivity(requestMic: Boolean = false) {

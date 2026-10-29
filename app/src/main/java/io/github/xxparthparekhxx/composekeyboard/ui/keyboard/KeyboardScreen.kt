@@ -108,6 +108,7 @@ fun KeyboardScreen(
     predictNextWords: (previous: String) -> List<String> = { emptyList() },
     onSuggestionPicked: (String) -> Unit = {},
     onDoubleSpacePeriod: () -> Unit = {},
+    onDictationCommitted: (String) -> Unit = onTextInput,
     onHeightMultiplierChanged: (Float) -> Unit = {},
     onFontScaleChanged: (Float) -> Unit = {},
     onEmojiScaleChanged: (Float) -> Unit = {},
@@ -341,7 +342,7 @@ fun KeyboardScreen(
                     VoiceInputView(
                         hapticEnabled = settings.hapticFeedback,
                         onTextCommitted = { text ->
-                            onTextInput(text)
+                            onDictationCommitted(text)
                         },
                         onRequestMicPermission = onRequestMicPermission,
                         onClose = { typing.showLetters() },
