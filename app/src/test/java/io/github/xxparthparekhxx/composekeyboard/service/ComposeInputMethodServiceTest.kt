@@ -752,7 +752,8 @@ class ComposeInputMethodServiceTest {
     @Test
     fun typedName_midSentence_keepsItsDeliberateCasing() {
         val fake = FakeInputConnection()
-        val info = textFieldInfo(caret = 0)
+        fake.seed("I met ")
+        val info = textFieldInfo(caret = 6)
         attachInput(fake, info)
         service.onStartInputView(info, false)
         service.swipeDictionary = SwipeDictionaryTest.createTestDictionary()
@@ -799,6 +800,39 @@ class ComposeInputMethodServiceTest {
         service.handleTextInput(" ")
 
         assertEquals("thorbly", service.swipeDictionary.getDisplayForm("thorbly"))
+    }
+
+    @Test
+    fun sentenceStartCapital_inAFieldWithoutCapsFlags_isNotLearned() {
+        // No caps flags: the keyboard never auto-shifts here, so the user
+        // pressed shift for "Thorbly" only because it starts the text (H-2).
+        val fake = FakeInputConnection()
+        val info = textFieldInfo(caret = 0)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.swipeDictionary = SwipeDictionaryTest.createTestDictionary()
+
+        "Thorbly".forEach { service.handleTextInput(it.toString()) }
+        service.handleTextInput(" ")
+
+        assertEquals("thorbly", service.swipeDictionary.getDisplayForm("thorbly"))
+    }
+
+    @Test
+    fun allCapsWord_isNotLearnedAsItsCasing() {
+        // Caps lock or emphasis mid-sentence: "QUORBLE" must not make every
+        // later "quorble" come out shouted (H-2).
+        val fake = FakeInputConnection()
+        fake.seed("I said ")
+        val info = textFieldInfo(caret = 7)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.swipeDictionary = SwipeDictionaryTest.createTestDictionary()
+
+        "QUORBLE".forEach { service.handleTextInput(it.toString()) }
+        service.handleTextInput(" ")
+
+        assertEquals("quorble", service.swipeDictionary.getDisplayForm("quorble"))
     }
 
     @Test
