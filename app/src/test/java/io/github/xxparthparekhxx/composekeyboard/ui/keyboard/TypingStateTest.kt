@@ -79,6 +79,18 @@ class TypingStateTest {
     }
 
     @Test
+    fun pickThenSpace_parkedBehindADecode_useTheirTapTimes() {
+        // R3-L4: a pick and a space a second apart, processed back to back,
+        // are a pick and a space, not a double-space period.
+        val s = state()
+        val shown = s.suggestions("hel", null, true, { listOf("hello") }, { emptyList() })
+        now = 100_000L
+        s.onSuggestionTapped(0, shown, 10_000L)
+        s.onKey(KeyType.Space, 11_000L)
+        assertEquals("text: ", actions.log.last())
+    }
+
+    @Test
     fun doubleSpaceTiming_usesTapTimeNotProcessingTime() {
         // Two spaces a second apart, processed back to back behind a decode,
         // are two spaces, not a double-space period (R2-L4).

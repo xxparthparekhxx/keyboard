@@ -739,7 +739,7 @@ class ComposeInputMethodService : InputMethodService(),
      * Takes [word] back out of what this keyboard learned from the user (B3),
      * along with the pair that predicted it from [previousWord]. Only a word
      * the user taught can be taken back; the strip only long-presses those
-     * (see [SwipeDictionary.isLearned]).
+     * (see [SwipeDictionary.isForgettable]).
      *
      * When the word left the lexicon (a word [learnWord] had promoted), it is
      * announced and the strip offers an undo for [UNDO_WINDOW_MS] that puts
@@ -1048,6 +1048,8 @@ class ComposeInputMethodService : InputMethodService(),
         if (firstWord.equals("I", ignoreCase = true) || firstWord.startsWith("I'", ignoreCase = true)) {
             return text
         }
+        // An all-caps word ("US", "IT", "NASA") is spelled that way on purpose.
+        if (firstWord.length > 1 && firstWord.all { !it.isLetter() || it.isUpperCase() }) return text
         // Only lowercase a closed class of function words mid-sentence, so a
         // dictated name keeps its capital even if it is also a common word.
         if (firstWord.lowercase() in FUNCTION_WORDS) {
@@ -1502,8 +1504,8 @@ class ComposeInputMethodService : InputMethodService(),
             "neither", "whether",
             // auxiliaries and modals
             "am", "is", "are", "was", "were", "be", "been", "being", "have", "has",
-            "had", "having", "do", "does", "did", "doing", "will", "would", "shall",
-            "should", "can", "could", "may", "might", "must", "ought", "need", "dare",
+            "had", "having", "do", "does", "did", "doing", "would", "shall",
+            "should", "can", "could", "might", "must", "ought", "need", "dare",
             // common adverbs
             "not", "very", "too", "quite", "rather", "just", "also", "only", "even",
             "still", "then", "now", "today", "here", "there", "when", "where", "why",

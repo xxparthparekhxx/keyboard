@@ -1062,6 +1062,21 @@ class ComposeInputMethodServiceTest {
     }
 
     @Test
+    fun commitDictation_allCapsWord_midSentence_keepsItsCapitals() {
+        // R3-L3: "US" mid-sentence must not become "uS".
+        service.swipeDictionary = SwipeDictionaryTest.createTestDictionary()
+        val fake = FakeInputConnection()
+        fake.seed("the ")
+        val info = textFieldInfo(caret = 4)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+
+        service.commitDictation("US team won. ")
+
+        assertEquals("the US team won. ", fake.text)
+    }
+
+    @Test
     fun commitDictation_functionWord_midSentence_isLowercased() {
         // "How" is a function word: Whisper's capital is brought back down.
         service.swipeDictionary = SwipeDictionaryTest.createTestDictionary()

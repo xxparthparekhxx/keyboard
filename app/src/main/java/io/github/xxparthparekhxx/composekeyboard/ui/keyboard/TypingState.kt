@@ -243,7 +243,7 @@ class TypingState(
     }
 
     /** A tap on the strip's [index]th entry of [shown] (as returned by [suggestions]). */
-    fun onSuggestionTapped(index: Int, shown: List<String>) {
+    fun onSuggestionTapped(index: Int, shown: List<String>, atMillis: Long = clock()) {
         val word = shown.getOrNull(index) ?: return
         if (swipeAlternatives.isNotEmpty()) {
             if (index == selectedSuggestion) {
@@ -260,8 +260,9 @@ class TypingState(
         lastCommitted = ' '
         // The pick committed a space, so a space tapped right after it is the
         // second tap of the double-space period (A5). Only right after: the
-        // usual timing window still applies.
-        lastSpaceTapTime = clock()
+        // usual timing window still applies, timed from the tap itself so a
+        // pick parked behind a decode keeps its real gap (R3-L4).
+        lastSpaceTapTime = atMillis
         if (mode == KeyboardMode.UPPERCASE) mode = KeyboardMode.LOWERCASE
     }
 

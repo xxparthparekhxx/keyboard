@@ -373,9 +373,9 @@ class ClipboardHistoryManager(private val context: Context) {
             mutex.withLock {
                 // So a later capture of the same clipboard content cannot
                 // restore what the user just deleted — not even after the
-                // keyboard process restarts. lastClipboardSeenAt was already
-                // advanced to this clip's timestamp when it was captured and
-                // only ever increases, so re-seeing the same clip is skipped.
+                // keyboard process restarts. lastClipboardSeenAt holds this
+                // clip's timestamp from when it was captured, so re-seeing the
+                // same clip (same stamp) is skipped.
                 forgetItemIdentity(id)
                 val updated = _history.value.filter { it.id != id }
                 _history.value = updated
