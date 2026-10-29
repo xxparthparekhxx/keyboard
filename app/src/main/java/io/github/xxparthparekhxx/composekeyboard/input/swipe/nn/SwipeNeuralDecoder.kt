@@ -3,6 +3,7 @@ package io.github.xxparthparekhxx.composekeyboard.input.swipe.nn
 import android.content.Context
 import android.util.Log
 import io.github.xxparthparekhxx.composekeyboard.data.SwipeDictionary
+import io.github.xxparthparekhxx.composekeyboard.input.swipe.SwipeConstants
 import io.github.xxparthparekhxx.composekeyboard.input.swipe.SwipeKeyMap
 import io.github.xxparthparekhxx.composekeyboard.input.swipe.SwipeTrace
 
@@ -243,7 +244,7 @@ class SwipeNeuralDecoder internal constructor(
 
         /** Flip on to get per-gesture latency in logcat. */
         private const val LOG_TIMING = false
-        private const val RESAMPLE_HZ = 60f
+        private const val RESAMPLE_HZ = SwipeConstants.RESAMPLE_HZ
         private const val MAX_RESULTS = 8
 
         /**
@@ -251,7 +252,7 @@ class SwipeNeuralDecoder internal constructor(
          * 50 gives up roughly half a point of top-1 for half the search cost,
          * which is the better trade on a phone.
          */
-        const val BEAM_WIDTH = 50
+        const val BEAM_WIDTH = SwipeConstants.BEAM_WIDTH
 
         private const val ASSET_MODEL = "swipe_encoder.bin"
 

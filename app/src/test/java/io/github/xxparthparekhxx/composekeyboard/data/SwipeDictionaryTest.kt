@@ -136,22 +136,48 @@ class SwipeDictionaryTest {
         assertTrue(dict.getCompletions("123").isEmpty())
     }
 
-    private class DummyContext : android.content.ContextWrapper(null) {
+    private class DummyContext(private val dir: File) : android.content.ContextWrapper(null) {
         override fun getApplicationContext(): android.content.Context = this
-        override fun getFilesDir(): File = File(System.getProperty("java.io.tmpdir") ?: "/tmp")
+        override fun getFilesDir(): File = dir
     }
 
     companion object {
-        fun createTestDictionary(): SwipeDictionary {
-            val dummyContext = DummyContext()
-            val constructor = SwipeDictionary::class.java.getDeclaredConstructor(android.content.Context::class.java)
-            constructor.isAccessible = true
-            val dict = constructor.newInstance(dummyContext)
+        /**
+         * A dictionary that behaves as loaded but has no lexicon behind it, for
+         * the learning paths. [filesDir] receives the learned-word file.
+         */
+        fun createTestDictionary(
+            filesDir: File = File(System.getProperty("java.io.tmpdir") ?: "/tmp")
+        ): SwipeDictionary {
+            val dict = SwipeDictionary(
+                DummyContext(filesDir),
+                openAsset = { name -> throw java.io.FileNotFoundException(name) }
+            )
 
             val isLoadedField = SwipeDictionary::class.java.getDeclaredField("isLoaded")
             isLoadedField.isAccessible = true
             isLoadedField.set(dict, true)
 
+            return dict
+        }
+
+        /** A dictionary loaded from [lexicon] and [blocklist] asset text. */
+        fun loadedDictionary(
+            filesDir: File,
+            lexicon: String,
+            blocklist: String = ""
+        ): SwipeDictionary {
+            val dict = SwipeDictionary(
+                DummyContext(filesDir),
+                openAsset = { name ->
+                    when (name) {
+                        "swipe_words.txt" -> lexicon.byteInputStream()
+                        "blocked_words.txt" -> blocklist.byteInputStream()
+                        else -> throw java.io.FileNotFoundException(name)
+                    }
+                }
+            )
+            dict.load()
             return dict
         }
     }

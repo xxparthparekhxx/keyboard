@@ -2,7 +2,9 @@ package io.github.xxparthparekhxx.composekeyboard.data
 
 import android.content.Context
 import android.util.Log
+import io.github.xxparthparekhxx.composekeyboard.input.swipe.SwipeConstants
 import java.io.File
+import java.io.InputStream
 
 /**
  * Word list backing the swipe decoder.
@@ -14,7 +16,11 @@ import java.io.File
  * Words the user actually types are learned into a small overlay list that is
  * persisted separately from the shipped asset.
  */
-class SwipeDictionary private constructor(private val appContext: Context) {
+class SwipeDictionary internal constructor(
+    private val appContext: Context,
+    /** Opens a bundled asset; replaced in tests, which have no AssetManager. */
+    private val openAsset: (String) -> InputStream = { appContext.assets.open(it) }
+) {
 
     /** One dictionary word plus the letter keys a gesture would have to cross. */
     class Entry(
@@ -41,9 +47,15 @@ class SwipeDictionary private constructor(private val appContext: Context) {
     /** Words the user taught us, with the boost applied on top of the base score. */
     private val userBoosts = HashMap<String, Int>()
 
+    /**
+     * Learned words [learn] promoted into [byWord] itself, so [forget] knows
+     * which lexicographic entries it may remove again. Guarded by [lock].
+     */
+    private val promotedWords = HashSet<String>()
+
     /** Lowercase word → preferred display casing ("i" → "I", "i'm" → "I'm", a
      * learned name as the user first typed it). Guarded by [lock]. */
-    private val displayForms = HashMap<String, String>()
+    private val displayForms = HashMap(BUILT_IN_DISPLAY_FORMS)
 
     private val lock = Any()
 
@@ -57,7 +69,7 @@ class SwipeDictionary private constructor(private val appContext: Context) {
      *
      * Deliberately not moved by a score-only boost. A boost shifts a word's
      * ranking term by `LEARN_STEP * LAMBDA_FREQ` ~= 0.2 against a frequency
-     * term spanning ~0..9, which is not worth the ~70 MB a rebuild allocates.
+     * term spanning ~0..9, which is not worth rebuilding the whole trie for.
      * Those bumps ride along on the next word that does move this counter.
      */
     private var lexiconRevision = 0
@@ -76,14 +88,19 @@ class SwipeDictionary private constructor(private val appContext: Context) {
         if (isLoaded) return
         val staging = Array(ALPHABET) { ArrayList<Entry>(2048) }
         val stagingByWord = HashMap<String, Entry>(48_000)
+        val blocked = readBlockedWords()
         var loadFailed = false
         try {
-            appContext.assets.open(ASSET_NAME).bufferedReader().useLines { lines ->
+            openAsset(ASSET_NAME).bufferedReader().useLines { lines ->
                 for (line in lines) {
                     if (line.isEmpty() || line[0] == '#') continue
                     val tab = line.indexOf('\t')
                     if (tab <= 0) continue
                     val word = line.substring(0, tab)
+                    // A blocked word is never offered on the keyboard's own
+                    // initiative (B2). If the user typed it, readUserWords
+                    // below adds it back below.
+                    if (word in blocked) continue
                     val score = line.substring(tab + 1).trim().toIntOrNull() ?: continue
                     addStaging(staging, stagingByWord, word, score)
                 }
@@ -96,12 +113,17 @@ class SwipeDictionary private constructor(private val appContext: Context) {
         if (loadFailed) return
 
         val loadedUserWords = readUserWords()
-        for ((word, boost) in loadedUserWords) {
+        val loadedDisplayForms = HashMap<String, String>()
+        val loadedPromoted = HashSet<String>()
+        for ((word, learned) in loadedUserWords) {
+            val boost = learned.boost
+            learned.display?.let { loadedDisplayForms[word] = it }
             val existing = stagingByWord[word]
             if (existing != null) {
                 existing.score = (existing.score + boost).coerceAtMost(MAX_SCORE)
             } else if (boost >= NEW_WORD_THRESHOLD) {
                 addStaging(staging, stagingByWord, word, (USER_BASE_SCORE + boost).coerceAtMost(MAX_SCORE))
+                loadedPromoted.add(word)
             }
         }
 
@@ -114,7 +136,10 @@ class SwipeDictionary private constructor(private val appContext: Context) {
             byWord.clear()
             byWord.putAll(stagingByWord)
             userBoosts.clear()
-            userBoosts.putAll(loadedUserWords)
+            for ((word, learned) in loadedUserWords) userBoosts[word] = learned.boost
+            promotedWords.clear()
+            promotedWords.addAll(loadedPromoted)
+            displayForms.putAll(loadedDisplayForms)
             buckets = Array(ALPHABET) { staging[it] }
             isLoaded = true
             Log.i(TAG, "Loaded ${byWord.size} words (${userBoosts.size} learned)")
@@ -132,14 +157,28 @@ class SwipeDictionary private constructor(private val appContext: Context) {
      * instead of waiting for the next full trie rebuild), or null when the word
      * is brand new to the lexicon (or not yet promoted into it) — that case is
      * only reflected once [lexiconVersion] moves and the trie is rebuilt.
+     *
+     * [deliberateCasing] says the casing of [rawWord] is the user's own and not
+     * the keyboard's auto-shift: a capital at the start of a sentence says
+     * nothing about the word, so only deliberate casing becomes (or clears)
+     * the word's display form.
      */
-    fun learn(rawWord: String): Int? {
+    fun learn(rawWord: String, deliberateCasing: Boolean = false): Int? {
         val word = normalize(rawWord) ?: return null
+        // The casing the user typed: the lexicon has no capitals, so this is
+        // the only record that a name is a name (A6).
+        val shown = rawWord.trim()
         synchronized(lock) {
             if (!isLoaded) return null
             val previousBoost = userBoosts[word] ?: 0
             val boost = (previousBoost + LEARN_STEP).coerceAtMost(MAX_BOOST)
             userBoosts[word] = boost
+            if (deliberateCasing) {
+                when {
+                    shown != word -> displayForms[word] = shown
+                    word !in BUILT_IN_DISPLAY_FORMS -> displayForms.remove(word)
+                }
+            }
             evictLearnedIfNeeded(keep = word)
             userVersion++
 
@@ -167,9 +206,11 @@ class SwipeDictionary private constructor(private val appContext: Context) {
 
             val keys = keySequenceOf(word) ?: return null
             val first = keys[0].toInt()
-            val entry = Entry(word, keys, USER_BASE_SCORE)
+            // Same score load() gives a promoted word, so nothing changes under
+            // the user the next time the app starts (B3).
+            val entry = Entry(word, keys, (USER_BASE_SCORE + boost).coerceAtMost(MAX_SCORE))
             byWord[word] = entry
-            if (rawWord != word) displayForms[word] = rawWord
+            promotedWords.add(word)
             lexiconRevision++
             // Copy-on-write: only the one bucket is rebuilt, and the new array is
             // published atomically so an in-flight decode never sees a torn list.
@@ -178,6 +219,55 @@ class SwipeDictionary private constructor(private val appContext: Context) {
             buckets = next
             return null
         }
+    }
+
+    /**
+     * Takes back a word the user learned: drops its boost, and for a word
+     * [learn] promoted into the lexicon, the word itself — so the strip, the
+     * decoder's buckets and the next trie rebuild all stop offering it. The
+     * learned display casing goes with it.
+     *
+     * A word from the shipped list keeps its base score; it was always part of
+     * the dictionary. [lexiconVersion] moves only when membership changes,
+     * which is what makes the neural decoder rebuild its trie.
+     *
+     * Blocking: the learned-word file is written before this returns, so a
+     * deliberate removal cannot be lost in a later crash. Call from a
+     * background dispatcher.
+     *
+     * @return true when the word had been learned, so there was something to
+     *   take back.
+     */
+    fun forget(rawWord: String): Boolean {
+        val word = normalize(rawWord) ?: return false
+        synchronized(lock) {
+            if (!isLoaded) return false
+            val boost = userBoosts.remove(word) ?: return false
+            userVersion++
+
+            val existing = byWord[word]
+            if (existing != null) {
+                val first = existing.keys[0].toInt()
+                if (promotedWords.remove(word)) {
+                    byWord.remove(word)
+                    val next = buckets.copyOf()
+                    next[first] = buckets[first].filter { it !== existing }
+                    buckets = next
+                    lexiconRevision++
+                } else {
+                    // A shipped word: the boost sat on top of its own score.
+                    existing.score = (existing.score - boost).coerceAtLeast(1)
+                    val next = buckets.copyOf()
+                    next[first] = reinsertByScore(buckets[first], existing)
+                    buckets = next
+                }
+            }
+
+            val builtIn = BUILT_IN_DISPLAY_FORMS[word]
+            if (builtIn != null) displayForms[word] = builtIn else displayForms.remove(word)
+        }
+        persistLearnedWords()
+        return true
     }
 
     /**
@@ -253,15 +343,22 @@ class SwipeDictionary private constructor(private val appContext: Context) {
     fun persistLearnedWords() {
         val snapshot: Map<String, Int>
         val snapshotVersion: Int
+        val displays: Map<String, String>
         synchronized(lock) {
             if (userVersion == savedVersion) return
             snapshotVersion = userVersion
             snapshot = HashMap(userBoosts)
+            displays = HashMap(displayForms)
         }
         try {
             val text = buildString {
                 for ((word, boost) in snapshot) {
-                    append(word).append('\t').append(boost).append('\n')
+                    // word<TAB>boost, plus the casing the user typed when it was
+                    // not lowercase. Files written before the third column
+                    // existed still load (see readUserWords).
+                    append(word).append('\t').append(boost)
+                    displays[word]?.let { append('\t').append(it) }
+                    append('\n')
                 }
             }
             ClipboardHistoryManager.writeAtomically(File(appContext.filesDir, USER_FILE), text)
@@ -296,22 +393,52 @@ class SwipeDictionary private constructor(private val appContext: Context) {
             .forEach { userBoosts.remove(it) }
     }
 
-    private fun readUserWords(): Map<String, Int> {
+    /** A learned word from [USER_FILE]: its accumulated boost, and the casing
+     * the user typed when that was not lowercase. */
+    private class LearnedWord(val boost: Int, val display: String?)
+
+    private fun readUserWords(): Map<String, LearnedWord> {
         val file = File(appContext.filesDir, USER_FILE)
         if (!file.exists()) return emptyMap()
-        val loaded = HashMap<String, Int>()
+        val loaded = HashMap<String, LearnedWord>()
         try {
             file.forEachLine { line ->
-                val tab = line.indexOf('\t')
-                if (tab <= 0) return@forEachLine
-                val word = line.substring(0, tab)
-                val boost = line.substring(tab + 1).trim().toIntOrNull() ?: return@forEachLine
-                loaded[word] = boost.coerceIn(0, MAX_BOOST)
+                // word<TAB>boost, or word<TAB>boost<TAB>display form. The third
+                // column is optional, so files written by older versions load
+                // unchanged (A6).
+                val parts = line.split('\t')
+                if (parts.size < 2) return@forEachLine
+                val word = parts[0]
+                val boost = parts[1].trim().toIntOrNull() ?: return@forEachLine
+                val display = parts.getOrNull(2)?.trim()?.takeIf { it.isNotEmpty() && it != word }
+                loaded[word] = LearnedWord(boost.coerceIn(0, MAX_BOOST), display)
             }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to read learned words", e)
         }
         return loaded
+    }
+
+    /**
+     * The words the decoder must not offer unless the user typed them (B2).
+     * A missing or unreadable list only costs the filter, so it is logged and
+     * treated as empty rather than failing the load.
+     */
+    private fun readBlockedWords(): Set<String> {
+        return try {
+            val words = HashSet<String>()
+            openAsset(BLOCKLIST_ASSET).bufferedReader().useLines { lines ->
+                for (line in lines) {
+                    val word = line.trim()
+                    if (word.isEmpty() || word[0] == '#') continue
+                    words.add(word.lowercase())
+                }
+            }
+            words
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to read $BLOCKLIST_ASSET", e)
+            emptySet()
+        }
     }
 
     /**
@@ -350,6 +477,7 @@ class SwipeDictionary private constructor(private val appContext: Context) {
     companion object {
         private const val TAG = "SwipeDictionary"
         private const val ASSET_NAME = "swipe_words.txt"
+        private const val BLOCKLIST_ASSET = "blocked_words.txt"
         private const val USER_FILE = "swipe_user_words.txt"
 
         const val ALPHABET = 26
@@ -357,15 +485,28 @@ class SwipeDictionary private constructor(private val appContext: Context) {
         /** Longest word the decoder will consider; guards pathological input. */
         const val MAX_WORD_LENGTH = 22
 
-        private const val MAX_SCORE = 255
-        private const val USER_BASE_SCORE = 120
-        private const val LEARN_STEP = 6
-        private const val MAX_BOOST = 60
-        private const val MAX_LEARNED_WORDS = 5_000
+        private const val MAX_SCORE = SwipeConstants.MAX_SCORE
+        private const val USER_BASE_SCORE = SwipeConstants.USER_BASE_SCORE
+        private const val LEARN_STEP = SwipeConstants.LEARN_STEP
+        private const val MAX_BOOST = SwipeConstants.MAX_BOOST
+        private const val MAX_LEARNED_WORDS = SwipeConstants.MAX_LEARNED_WORDS
         private const val EVICT_TO = MAX_LEARNED_WORDS * 9 / 10
 
         /** Sightings needed before an unknown word becomes gesture-reachable. */
-        private const val NEW_WORD_THRESHOLD = LEARN_STEP * 2
+        private const val NEW_WORD_THRESHOLD = SwipeConstants.NEW_WORD_THRESHOLD
+
+        /**
+         * Words whose usual casing is not their lowercase form. The lexicon
+         * carries no capitals, so without these the strip and the swipe output
+         * would show "i'm" and "i'd" mid-sentence (A6).
+         */
+        private val BUILT_IN_DISPLAY_FORMS = mapOf(
+            "i" to "I",
+            "i'm" to "I'm",
+            "i'll" to "I'll",
+            "i'd" to "I'd",
+            "i've" to "I've"
+        )
 
         @Volatile
         private var instance: SwipeDictionary? = null
