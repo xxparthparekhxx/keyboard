@@ -166,7 +166,7 @@ fun KeyboardScreen(
                     val top = EmojiCatalog.peek()
                         ?.let { EmojiCatalog.search(it, emojiSearchQuery, maxCount = 1) }
                         ?.firstOrNull()
-                    if (top != null) {
+                    if (top != null && !isIncognito && !fieldInputKind.isSecret) {
                         RecentEmojiManager.getInstance(context).recordEmoji(top)
                         currentOnTextInput(top)
                     }
