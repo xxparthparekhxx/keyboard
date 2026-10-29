@@ -24,6 +24,7 @@ import io.github.xxparthparekhxx.composekeyboard.data.CustomThemeColors
 import io.github.xxparthparekhxx.composekeyboard.data.KeyboardPreferences
 import io.github.xxparthparekhxx.composekeyboard.data.KeyboardSettings
 import io.github.xxparthparekhxx.composekeyboard.data.KeyboardThemeType
+import io.github.xxparthparekhxx.composekeyboard.theme.availableThemeTypes
 import io.github.xxparthparekhxx.composekeyboard.ui.theme.CustomThemeEditorCard
 
 /** Themes tab: preset gallery, plus an entry into the custom theme editor. */
@@ -52,7 +53,7 @@ fun AppearanceScreen(
         item(span = { GridItemSpan(3) }) {
             SectionHeader(stringResource(R.string.appearance_presets))
         }
-        items(KeyboardThemeType.entries) { theme ->
+        items(availableThemeTypes()) { theme ->
             ThemePreviewCard(
                 theme = theme,
                 customColors = settings.customColors,

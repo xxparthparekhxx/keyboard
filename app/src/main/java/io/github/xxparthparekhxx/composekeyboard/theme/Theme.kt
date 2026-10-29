@@ -45,6 +45,14 @@ data class KeyboardColors(
     val indicator: Color = indicatorFor(actionKeyBackground, background, keyBackground)
 }
 
+/** Themes safe to offer on the given API level. Material You dynamic themes need API 31+. */
+fun availableThemeTypes(apiLevel: Int = Build.VERSION.SDK_INT): List<KeyboardThemeType> {
+    return KeyboardThemeType.entries.filter { theme ->
+        val isDynamic = theme == KeyboardThemeType.DYNAMIC_DARK || theme == KeyboardThemeType.DYNAMIC_LIGHT
+        !isDynamic || apiLevel >= Build.VERSION_CODES.S
+    }
+}
+
 /** WCAG 2.x contrast ratio between two opaque colours, from 1 to 21. */
 fun contrastRatio(a: Color, b: Color): Float {
     val la = a.luminance()
@@ -87,13 +95,15 @@ val LocalKeyboardColors = staticCompositionLocalOf {
     )
 }
 
-@Composable
-fun getKeyboardColors(
+/**
+ * Builds [KeyboardColors] for a theme without reading [LocalContext], so it can be
+ * called from plain JVM tests. The dynamic themes resolve their scheme from the
+ * system in [getKeyboardColors]; here they fall back to the dark/light preset.
+ */
+fun buildKeyboardColors(
     themeType: KeyboardThemeType,
     customColors: CustomThemeColors = CustomThemeColors()
 ): KeyboardColors {
-    val context = LocalContext.current
-
     return when (themeType) {
         KeyboardThemeType.CUSTOM -> {
             val bg = Color(customColors.background)
@@ -120,33 +130,6 @@ fun getKeyboardColors(
                 spaceBarText = accentText.copy(alpha = 0.6f)
             )
         }
-        KeyboardThemeType.DYNAMIC_DARK, KeyboardThemeType.DYNAMIC_LIGHT -> {
-            val isDark = themeType == KeyboardThemeType.DYNAMIC_DARK
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                // Building a dynamic scheme hits the system's color extraction;
-                // cache it so grid tiles and recompositions don't re-run it.
-                val dynamicScheme = remember(context, isDark) {
-                    if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-                }
-                KeyboardColors(
-                    background = dynamicScheme.surfaceContainer,
-                    keyBackground = dynamicScheme.surfaceContainerHigh,
-                    keyTextColor = dynamicScheme.onSurface,
-                    accentKeyBackground = dynamicScheme.surfaceContainerHighest,
-                    accentKeyTextColor = dynamicScheme.onSurfaceVariant,
-                    actionKeyBackground = dynamicScheme.primary,
-                    actionKeyTextColor = dynamicScheme.onPrimary,
-                    headerBackground = dynamicScheme.surfaceContainer,
-                    headerIconColor = dynamicScheme.onSurfaceVariant,
-                    keyShadow = Color.Black.copy(alpha = if (isDark) 0.3f else 0.12f),
-                    popupBackground = dynamicScheme.inverseSurface,
-                    popupTextColor = dynamicScheme.inverseOnSurface,
-                    spaceBarText = dynamicScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                )
-            } else {
-                if (isDark) getDarkColors() else getLightColors()
-            }
-        }
         KeyboardThemeType.MATERIAL_DARK -> getDarkColors()
         KeyboardThemeType.MATERIAL_LIGHT -> getLightColors()
         KeyboardThemeType.AMOLED -> KeyboardColors(
@@ -162,7 +145,7 @@ fun getKeyboardColors(
             keyShadow = Color.Transparent,
             popupBackground = Color(0xFF222222),
             popupTextColor = AmoledKeyText,
-            spaceBarText = AmoledAccentKeyText.copy(alpha = 0.5f)
+            spaceBarText = AmoledAccentKeyText
         )
         KeyboardThemeType.NORD -> KeyboardColors(
             background = NordBg,
@@ -177,7 +160,7 @@ fun getKeyboardColors(
             keyShadow = Color.Black.copy(alpha = 0.25f),
             popupBackground = NordAccentKeyBg,
             popupTextColor = NordKeyText,
-            spaceBarText = NordAccentKeyText.copy(alpha = 0.6f)
+            spaceBarText = NordAccentKeyText
         )
         KeyboardThemeType.SUNSET -> KeyboardColors(
             background = SunsetBg,
@@ -192,14 +175,14 @@ fun getKeyboardColors(
             keyShadow = Color.Black.copy(alpha = 0.3f),
             popupBackground = SunsetAccentKeyBg,
             popupTextColor = SunsetKeyText,
-            spaceBarText = SunsetAccentKeyText.copy(alpha = 0.6f)
+            spaceBarText = SunsetAccentKeyText
         )
         KeyboardThemeType.CYBERPUNK -> KeyboardColors(
             background = CyberBg,
             keyBackground = CyberKeyBg,
             keyTextColor = CyberKeyText,
             accentKeyBackground = CyberAccentKeyBg,
-            accentKeyTextColor = CyberAccentKeyText,
+            accentKeyTextColor = Color.White,
             actionKeyBackground = CyberActionKeyBg,
             actionKeyTextColor = CyberActionKeyText,
             headerBackground = CyberBg,
@@ -207,9 +190,48 @@ fun getKeyboardColors(
             keyShadow = Color(0xFF00F0FF).copy(alpha = 0.15f),
             popupBackground = CyberAccentKeyBg,
             popupTextColor = CyberKeyText,
-            spaceBarText = CyberAccentKeyText.copy(alpha = 0.7f)
+            spaceBarText = CyberAccentKeyText
         )
+        // Dynamic themes need the system color extraction; without LocalContext we
+        // fall back to the dark/light preset (the real scheme is resolved below).
+        KeyboardThemeType.DYNAMIC_DARK -> getDarkColors()
+        KeyboardThemeType.DYNAMIC_LIGHT -> getLightColors()
     }
+}
+
+@Composable
+fun getKeyboardColors(
+    themeType: KeyboardThemeType,
+    customColors: CustomThemeColors = CustomThemeColors()
+): KeyboardColors {
+    if (themeType == KeyboardThemeType.DYNAMIC_DARK || themeType == KeyboardThemeType.DYNAMIC_LIGHT) {
+        val context = LocalContext.current
+        val isDark = themeType == KeyboardThemeType.DYNAMIC_DARK
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // Building a dynamic scheme hits the system's color extraction;
+            // cache it so grid tiles and recompositions don't re-run it.
+            val dynamicScheme = remember(context, isDark) {
+                if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            }
+            return KeyboardColors(
+                background = dynamicScheme.surfaceContainer,
+                keyBackground = dynamicScheme.surfaceContainerHigh,
+                keyTextColor = dynamicScheme.onSurface,
+                accentKeyBackground = dynamicScheme.surfaceContainerHighest,
+                accentKeyTextColor = dynamicScheme.onSurfaceVariant,
+                actionKeyBackground = dynamicScheme.primary,
+                actionKeyTextColor = dynamicScheme.onPrimary,
+                headerBackground = dynamicScheme.surfaceContainer,
+                headerIconColor = dynamicScheme.onSurfaceVariant,
+                keyShadow = Color.Black.copy(alpha = if (isDark) 0.3f else 0.12f),
+                popupBackground = dynamicScheme.inverseSurface,
+                popupTextColor = dynamicScheme.inverseOnSurface,
+                spaceBarText = dynamicScheme.onSurfaceVariant.copy(alpha = 0.6f)
+            )
+        }
+        // API < 31: dynamic themes are not offered (G8); fall back to dark/light.
+    }
+    return buildKeyboardColors(themeType, customColors)
 }
 
 private fun getDarkColors() = KeyboardColors(
@@ -225,7 +247,7 @@ private fun getDarkColors() = KeyboardColors(
     keyShadow = Color.Black.copy(alpha = 0.35f),
     popupBackground = Color(0xFF38384A),
     popupTextColor = DarkKeyText,
-    spaceBarText = DarkAccentKeyText.copy(alpha = 0.6f)
+    spaceBarText = DarkAccentKeyText
 )
 
 private fun getLightColors() = KeyboardColors(
@@ -241,7 +263,7 @@ private fun getLightColors() = KeyboardColors(
     keyShadow = Color.Black.copy(alpha = 0.1f),
     popupBackground = Color(0xFFFFFFFF),
     popupTextColor = LightKeyText,
-    spaceBarText = LightAccentKeyText.copy(alpha = 0.6f)
+    spaceBarText = LightAccentKeyText
 )
 
 /**

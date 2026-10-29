@@ -44,7 +44,8 @@ val SunsetKeyBg = Color(0xFF3D273A)
 val SunsetKeyText = Color(0xFFFFECEB)
 val SunsetAccentKeyBg = Color(0xFF4E3249)
 val SunsetAccentKeyText = Color(0xFFFDB4BF)
-val SunsetActionKeyBg = Color(0xFFFF5E7E)
+// Darker than the original #FF5E7E so the white Enter icon reaches 3:1.
+val SunsetActionKeyBg = Color(0xFFD81B60)
 val SunsetActionKeyText = Color(0xFFFFFFFF)
 
 // Cyberpunk Palette

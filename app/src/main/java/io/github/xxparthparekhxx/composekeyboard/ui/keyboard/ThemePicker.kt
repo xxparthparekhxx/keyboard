@@ -40,6 +40,7 @@ import io.github.xxparthparekhxx.composekeyboard.R
 import io.github.xxparthparekhxx.composekeyboard.data.CustomThemeColors
 import io.github.xxparthparekhxx.composekeyboard.data.KeyboardThemeType
 import io.github.xxparthparekhxx.composekeyboard.theme.LocalKeyboardColors
+import io.github.xxparthparekhxx.composekeyboard.theme.availableThemeTypes
 import io.github.xxparthparekhxx.composekeyboard.theme.getKeyboardColors
 
 @Composable
@@ -123,7 +124,7 @@ fun ThemePicker(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            items(KeyboardThemeType.entries) { theme ->
+            items(availableThemeTypes()) { theme ->
                 val isSelected = theme == currentTheme
                 val themeColorDef = getKeyboardColors(theme, customColors)
 
@@ -134,7 +135,7 @@ fun ThemePicker(
                         .clip(RoundedCornerShape(10.dp))
                         .border(
                             width = if (isSelected) 2.dp else 1.dp,
-                            color = if (isSelected) colors.actionKeyBackground else colors.accentKeyBackground.copy(alpha = 0.5f),
+                            color = if (isSelected) colors.indicator else colors.accentKeyBackground.copy(alpha = 0.5f),
                             shape = RoundedCornerShape(10.dp)
                         )
                         .background(colors.keyBackground)
@@ -188,7 +189,7 @@ fun ThemePicker(
                         Icon(
                             imageVector = Icons.Default.Check,
                             contentDescription = stringResource(R.string.theme_selected),
-                            tint = colors.actionKeyBackground,
+                            tint = colors.indicator,
                             modifier = Modifier.size(18.dp)
                         )
                     }

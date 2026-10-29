@@ -73,11 +73,35 @@ private fun Color.toHsv(): FloatArray =
 
 private fun Color.toHex(): String = String.format(Locale.ROOT, "%06X", 0xFFFFFF and toArgb())
 
-/** Parses 6 hex digits (no `#`) into an opaque color, or null. */
-private fun parseHex(text: String): Color? {
-    if (text.length != 6) return null
-    val rgb = text.toLongOrNull(16) ?: return null
-    return Color(0xFF000000 or rgb)
+/**
+ * Parses a hex colour the user typed into the hex field.
+ *
+ * Accepts an optional `0x`/`0X` or `#` prefix, then `#RGB` (expanded to `#RRGGBB`),
+ * `#RRGGBB` (opaque) or `#AARRGGBB` (alpha honoured). The alpha channel is never
+ * truncated into the wrong colour. Returns null for anything else.
+ */
+fun parseHexColor(text: String): Long? {
+    var s = text.trim().uppercase(Locale.ROOT)
+    if (s.startsWith("0X")) {
+        s = s.substring(2)
+    }
+    if (s.startsWith("#")) {
+        s = s.substring(1)
+    }
+    val hex = "0123456789ABCDEF"
+    if (!s.all { it in hex }) {
+        return null
+    }
+    return when (s.length) {
+        3 -> {
+            // #RGB → #RRGGBB, fully opaque.
+            val expanded = s.map { c -> "$c$c" }.joinToString("")
+            ("FF" + expanded).toLong(16)
+        }
+        6 -> ("FF" + s).toLong(16)
+        8 -> s.toLong(16)
+        else -> null
+    }
 }
 
 @Composable
@@ -133,13 +157,12 @@ fun ColorPickerDialog(
                     OutlinedTextField(
                         value = hexText,
                         onValueChange = { input ->
-                            val cleaned = input.removePrefix("#").filter { it.isDigit() || it.uppercaseChar() in 'A'..'F' }.take(6).uppercase()
-                            hexText = cleaned
-                            parseHex(cleaned)?.let(::applyColor)
+                            hexText = input
+                            parseHexColor(input)?.let { argb -> applyColor(Color(argb)) }
                         },
                         label = { Text(stringResource(R.string.color_hex)) },
                         prefix = { Text("#") },
-                        isError = parseHex(hexText) == null,
+                        isError = parseHexColor(hexText) == null,
                         singleLine = true,
                         textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
                         keyboardOptions = KeyboardOptions(
@@ -315,6 +338,15 @@ private fun SwatchGrid(
             ) {
                 row.forEach { swatch ->
                     val isSelected = swatch.toArgb() == selectedArgb
+                    val hex = swatch.toHex()
+                    // Content description carries the hex value, plus the selected
+                    // state when swatch is on (the selected semantics property isn't
+                    // settable directly, so fold it into the description).
+                    val contentDesc = if (isSelected) {
+                        stringResource(R.string.swatch_selected, hex)
+                    } else {
+                        hex
+                    }
                     Box(
                         modifier = Modifier
                             .size(40.dp)
@@ -329,7 +361,10 @@ private fun SwatchGrid(
                                 },
                                 shape = CircleShape
                             )
-                            .clickable { onSelect(swatch) },
+                            .clickable { onSelect(swatch) }
+                            .semantics {
+                                contentDescription = contentDesc
+                            },
                         contentAlignment = Alignment.Center
                     ) {
                         if (isSelected) {
