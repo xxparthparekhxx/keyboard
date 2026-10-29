@@ -47,6 +47,13 @@ class BackupRulesTest {
         field.get(null) as String
     }
 
+    /** Casing file name [SwipeDictionary] persists to (its private const `CASING_FILE`). */
+    private val userCasingFileName: String by lazy {
+        val field = SwipeDictionary::class.java.getDeclaredField("CASING_FILE")
+        field.isAccessible = true
+        field.get(null) as String
+    }
+
     /**
      * Paths the code persists, as the XMLs must exclude them: the two
      * persisted files plus their [ClipboardHistoryManager.writeAtomically]
@@ -61,6 +68,8 @@ class BackupRulesTest {
             "tmp/",
             userWordsFileName,
             userWordsFileName + ".tmp",
+            userCasingFileName,
+            userCasingFileName + ".tmp",
             NextWordPredictor.USER_FILE,
             NextWordPredictor.USER_FILE + ".tmp",
             WhisperModelStore.MODELS_DIR + "/",

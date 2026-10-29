@@ -74,10 +74,26 @@ class VoiceInputControllerTest {
         val recorder = FakeRecorder()
         val controller = controller(recorder = recorder, supported = false)
 
+        // Construction is neutral: the probe runs off the main thread on first ask.
+        assertEquals(VoiceUiState.Idle, controller.state.value)
+
+        controller.refresh()
+        val failed = awaitState(controller) { it is VoiceUiState.UnsupportedDevice } as VoiceUiState.UnsupportedDevice
         assertEquals(VoiceUiState.UnsupportedDevice, controller.state.value)
         controller.startRecording { }
         assertEquals(VoiceUiState.UnsupportedDevice, controller.state.value)
         assertEquals(0, recorder.startCount.get())
+    }
+
+    @Test
+    fun `cancelRecording on a fresh controller never probes the native library`() {
+        var isSupportedCalls = 0
+        val controller = controller(isSupported = { isSupportedCalls++; true })
+
+        controller.cancelRecording()
+
+        assertEquals(0, isSupportedCalls)
+        assertEquals(VoiceUiState.Idle, controller.state.value)
     }
 
     // --- D5: silence and captions ------------------------------------------
@@ -153,7 +169,7 @@ class VoiceInputControllerTest {
 
         controller.startRecording { committed.text = it }
 
-        awaitState(controller) { it is VoiceUiState.Idle }
+        awaitCondition { committed.text != null }
         assertEquals("hello there ", committed.text)
     }
 
@@ -163,6 +179,7 @@ class VoiceInputControllerTest {
         val controller = controller(focus = focus)
 
         controller.startRecording { }
+        awaitState(controller) { it is VoiceUiState.Recording }
         assertTrue("recording must take transient focus", focus.held)
 
         controller.stopAndTranscribe()
@@ -200,6 +217,7 @@ class VoiceInputControllerTest {
         val controller = controller(engine = engine)
 
         controller.startRecording { }
+        awaitState(controller) { it is VoiceUiState.Recording }
         controller.trimMemory()
         assertEquals("a recording still needs the model", 0, engine.releases.get())
 
@@ -240,6 +258,7 @@ class VoiceInputControllerTest {
         val controller = controller()
 
         controller.startRecording { }
+        awaitState(controller) { it is VoiceUiState.Recording }
         controller.release()
 
         assertNull(commitSink(controller))
@@ -252,7 +271,8 @@ class VoiceInputControllerTest {
         recorder: RecorderSession = FakeRecorder(),
         focus: AudioFocus = FakeAudioFocus(),
         idleReleaseMs: Long = 60_000L,
-        supported: Boolean = true
+        supported: Boolean = true,
+        isSupported: (() -> Boolean)? = null
     ): VoiceInputController = VoiceInputController(
         context,
         VoiceDeps(
@@ -266,7 +286,7 @@ class VoiceInputControllerTest {
                 inference = Dispatchers.Unconfined
             ),
             idleReleaseMs = idleReleaseMs,
-            isSupported = { supported }
+            isSupported = isSupported ?: { supported }
         )
     )
 

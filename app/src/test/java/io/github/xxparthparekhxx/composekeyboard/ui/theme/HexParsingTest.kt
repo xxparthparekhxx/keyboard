@@ -18,8 +18,9 @@ class HexParsingTest {
     }
 
     @Test
-    fun aarrggbbHonoursAlpha() {
-        assertEquals(Color(0x80112233), Color(parseHexColor("#80112233")!!))
+    fun aarrggbbIsForcedOpaque() {
+        assertEquals(Color(0xFF112233), Color(parseHexColor("#80112233")!!))
+        assertEquals(Color(0xFF112233), Color(parseHexColor("#00112233")!!))
     }
 
     @Test

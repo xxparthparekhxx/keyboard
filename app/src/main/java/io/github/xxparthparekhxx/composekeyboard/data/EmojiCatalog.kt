@@ -3,6 +3,7 @@ package io.github.xxparthparekhxx.composekeyboard.data
 import android.content.Context
 import android.os.Build
 import android.util.Log
+import java.text.Normalizer
 
 data class EmojiEntry(
     val emoji: String,
@@ -127,13 +128,16 @@ object EmojiCatalog {
         spanishKeywords: Map<String, List<String>>,
         maxCount: Int
     ): List<String> {
-        val query = rawQuery.trim().lowercase()
+        // Ignore accents so "corazon" finds what "corazón" finds, for the query
+        // and the keyword keys alike (L-10).
+        val query = normalizeText(rawQuery.trim())
         if (query.isEmpty()) return emptyList()
         val queryWords = query.split(WORD_SPLIT).filter { it.isNotEmpty() }
         if (queryWords.isEmpty()) return emptyList()
 
-        val spanishExact = if (spanishKeywords.isEmpty()) emptyList() else spanishKeywords[query].orEmpty()
-        val spanishPrefix = if (spanishKeywords.isEmpty()) emptyList() else prefixSpanish(spanishKeywords, query)
+        val normalizedKw = normalizeSpanishKeys(spanishKeywords)
+        val spanishExact = if (normalizedKw.isEmpty()) emptyList() else normalizedKw[query].orEmpty()
+        val spanishPrefix = if (normalizedKw.isEmpty()) emptyList() else prefixSpanish(normalizedKw, query)
 
         val tiers = Array(TIER_COUNT) { ArrayList<String>() }
         tiers[0].addAll(EmojiSuggestions.exactAliases(query))
@@ -172,6 +176,25 @@ object EmojiCatalog {
             if (key.startsWith(query)) results.addAll(emojis)
         }
         return results.toList()
+    }
+
+    /** Strips accents and other combining marks (NFD) and lower-cases. */
+    private fun normalizeText(text: String): String =
+        Normalizer.normalize(text, Normalizer.Form.NFD).filter { c ->
+            val t = Character.getType(c)
+            t != Character.COMBINING_SPACING_MARK.toInt()
+                && t != Character.NON_SPACING_MARK.toInt()
+                && t != Character.ENCLOSING_MARK.toInt()
+        }.lowercase()
+
+    /** Keys the Spanish keywords by their accent-stripped form for accent-insensitive lookup. */
+    private fun normalizeSpanishKeys(kw: Map<String, List<String>>): Map<String, List<String>> {
+        if (kw.isEmpty()) return emptyMap()
+        return buildMap {
+            for ((key, emojis) in kw) {
+                getOrPut(normalizeText(key)) { ArrayList<String>() }.addAll(emojis)
+            }
+        }.toMap()
     }
 
     internal fun parse(text: String): List<EmojiEntry> {

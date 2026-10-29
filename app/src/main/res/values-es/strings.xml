@@ -136,7 +136,6 @@
     <string name="desc_paste_clip">Pegar: %1$s</string>
     <string name="clip_pinned_prefix">Fijado • </string>
     <string name="desc_delete_clip">Eliminar recorte</string>
-    <string name="action_delete">Eliminar</string>
     <string name="clip_empty_search_title">Sin coincidencias</string>
     <string name="clip_empty_search_body">Prueba otra búsqueda</string>
     <string name="clip_empty_title_ime">Portapapeles vacío</string>

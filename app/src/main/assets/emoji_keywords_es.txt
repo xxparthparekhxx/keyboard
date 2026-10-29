@@ -229,6 +229,13 @@ caliente	🔥
 picante	🌶️
 chile	🌶️
 guindilla	🌶️
+# Colloquial / guay (cool, great)
+guay	😎
+estupendo	😎
+chulo	😎
+genial	😎
+guay	✨
+
 # Flags of Spanish-speaking countries
 españa	🇪🇸
 español	🇪🇸

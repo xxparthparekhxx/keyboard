@@ -2,8 +2,11 @@ package io.github.xxparthparekhxx.composekeyboard.data
 
 import org.junit.Assert.*
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 import java.io.File
 
+@RunWith(RobolectricTestRunner::class)
 class SwipeDictionaryTest {
 
     @Test
@@ -134,6 +137,49 @@ class SwipeDictionaryTest {
         assertTrue(dict.getCompletions("he").isEmpty())
         assertTrue(dict.getCompletions("").isEmpty())
         assertTrue(dict.getCompletions("123").isEmpty())
+    }
+
+    // --- L-6: display forms live in a separate file, main file stays two-column ---
+
+    @Test
+    fun persistLearnedWords_keepsMainFileTwoColumnAndWritesCasingFile() {
+        val dir = File(System.getProperty("java.io.tmpdir"), "swipedict-l6-${System.nanoTime()}")
+        assertTrue(dir.mkdirs())
+        val dict = createTestDictionary(dir)
+        dict.learn("Hello", deliberateCasing = true)
+        dict.persistLearnedWords()
+
+        val userFile = userWordsFileName()
+        val casingFile = userCasingFileName()
+        val words = File(dir, userFile).readLines()
+        // Downgrade-safe: the main file never grows a third column.
+        assertTrue("main file must stay two-column, got $words", words.all { it.split('\t').size == 2 })
+        assertEquals(1, words.size)
+        // The casing the user typed is stored beside it, word<TAB>form.
+        val casing = File(dir, casingFile).readLines()
+        assertEquals(listOf("hello\tHello"), casing)
+    }
+
+    @Test
+    fun readUserWords_migratesThirdColumnDisplayForm() {
+        val dir = File(System.getProperty("java.io.tmpdir"), "swipedict-l6-migration-${System.nanoTime()}")
+        assertTrue(dir.mkdirs())
+        // An older build of this same version line wrote word<TAB>boost<TAB>form.
+        File(dir, userWordsFileName()).writeText("heythere\t5\tHeyThere\n")
+        val dict = loadedDictionary(dir, "heythere\t10\n")
+        assertEquals("HeyThere", dict.getDisplayForm("heythere"))
+    }
+
+    private fun userWordsFileName(): String {
+        val field = SwipeDictionary::class.java.getDeclaredField("USER_FILE")
+        field.isAccessible = true
+        return field.get(null) as String
+    }
+
+    private fun userCasingFileName(): String {
+        val field = SwipeDictionary::class.java.getDeclaredField("CASING_FILE")
+        field.isAccessible = true
+        return field.get(null) as String
     }
 
     private class DummyContext(private val dir: File) : android.content.ContextWrapper(null) {

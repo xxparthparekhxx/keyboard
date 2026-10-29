@@ -25,6 +25,14 @@
 # whisper-android-1.0.0.aar). The library also ships consumer rules keeping
 # WhisperJNI + native methods, so this is belt-and-braces.
 -keep class dev.ffmpegkit.whisper.** { *; }
+
+# EmojiCompat.init(Context) is invoked reflectively by EmojiCatalog.maybeInitEmojiCompat.
+# emoji2 ships no consumer rules, so R8 may strip or rename it in a release build;
+# keep it so the reflective call keeps working (the version filter stays the gate).
+-keep class androidx.emoji2.text.EmojiCompat {
+    public static androidx.emoji2.text.EmojiCompat init(android.content.Context);
+}
+
 -dontwarn com.google.android.gms.**
 -dontwarn org.jetbrains.kotlinx.**
 

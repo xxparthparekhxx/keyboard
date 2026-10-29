@@ -87,7 +87,7 @@ class VoiceInputController internal constructor(
 
     private val scope = CoroutineScope(SupervisorJob() + deps.threads.main)
 
-    private val _state = MutableStateFlow(initialState())
+    private val _state = MutableStateFlow<VoiceUiState>(VoiceUiState.Idle)
     val state: StateFlow<VoiceUiState> = _state.asStateFlow()
 
     private var recorder: RecorderSession? = null
@@ -95,6 +95,19 @@ class VoiceInputController internal constructor(
     private var tickJob: Job? = null
     private var transcribeJob: Job? = null
     private var idleReleaseJob: Job? = null
+
+    /**
+     * Cached result of the native-library probe: null until the first probe runs
+     * on Dispatchers.IO (triggered by refresh() or startRecording()), then true or
+     * false forever after. cancelRecording() and trimMemory() never probe.
+     * Until the probe runs the controller is neutral: Idle, not yet claiming the
+     * device supports voice.
+     */
+    private var supported: Boolean? = null
+    private var probeJob: Job? = null
+
+    /** Commit lambda waiting for a pending probe to finish before recording starts. */
+    private var pendingOnText: ((String) -> Unit)? = null
 
     /**
      * Set once the user (or the 30 s cap) asked the recorder to stop. A
@@ -128,8 +141,43 @@ class VoiceInputController internal constructor(
         ) {
             return
         }
-        _state.value = initialState()
+        val known = supported
+        if (known == null) {
+            // Neutral until the probe runs off the main thread.
+            startProbe()
+        } else {
+            _state.value = stateFromSupported(known)
+        }
     }
+
+    /**
+     * Runs the native-library probe once on Dispatchers.IO and caches the result.
+     * Safe to call repeatedly; only the first call actually probes.
+     */
+    private fun startProbe() {
+        if (probeJob?.isActive == true) return
+        probeJob = scope.launch(deps.threads.io) {
+            val s = deps.isSupported()
+            supported = s
+            withContext(deps.threads.main) {
+                probeJob = null
+                _state.value = stateFromSupported(s)
+                // A recording that was requested while probing can now start.
+                pendingOnText?.let { onText ->
+                    pendingOnText = null
+                    if (s) startRecordingNow(onText) else _state.value = VoiceUiState.UnsupportedDevice
+                }
+            }
+        }
+    }
+
+    private fun stateFromSupported(s: Boolean): VoiceUiState =
+        when {
+            !s -> VoiceUiState.UnsupportedDevice
+            !hasMicPermission() -> VoiceUiState.NeedPermission
+            !deps.store.isReady() -> VoiceUiState.NeedModel
+            else -> VoiceUiState.Idle
+        }
 
     fun downloadModel() {
         if (!deps.isSupported()) {
@@ -154,8 +202,8 @@ class VoiceInputController internal constructor(
                     VoiceUiState.Failed(failed?.messageRes ?: R.string.voice_download_failed)
                 }
             } catch (e: CancellationException) {
-                // User cancelled: back to the pre-download prompt.
-                _state.value = initialState()
+                // User cancelled: back to the pre-download prompt (neutral, probe runs on next ask).
+                _state.value = VoiceUiState.Idle
                 throw e
             } finally {
                 collectJob.cancel()
@@ -172,10 +220,25 @@ class VoiceInputController internal constructor(
     fun isMeteredDownload(): Boolean = deps.store.isActiveNetworkMetered()
 
     fun startRecording(onText: (String) -> Unit) {
-        if (!deps.isSupported()) {
+        if (recordJob?.isActive == true) return
+        val known = supported
+        if (known == null) {
+            // Probe first, off the main thread; once we know we're supported,
+            // startRecordingNow is invoked from the probe's completion. Until then
+            // the controller stays neutral (Idle) and never touches the native lib
+            // on the main thread.
+            pendingOnText = onText
+            startProbe()
+            return
+        }
+        if (!known) {
             _state.value = VoiceUiState.UnsupportedDevice
             return
         }
+        startRecordingNow(onText)
+    }
+
+    private fun startRecordingNow(onText: (String) -> Unit) {
         if (!hasMicPermission()) {
             _state.value = VoiceUiState.NeedPermission
             return
@@ -308,9 +371,10 @@ class VoiceInputController internal constructor(
         recorder = null
         deps.audioFocus.abandon()
         onText = null
+        pendingOnText = null
         val current = _state.value
         if (current is VoiceUiState.Recording || current is VoiceUiState.Transcribing) {
-            _state.value = initialState()
+            _state.value = supported?.let { stateFromSupported(it) } ?: VoiceUiState.Idle
         }
     }
 
@@ -345,13 +409,6 @@ class VoiceInputController internal constructor(
             appContext,
             Manifest.permission.RECORD_AUDIO
         ) == PackageManager.PERMISSION_GRANTED
-    }
-
-    private fun initialState(): VoiceUiState {
-        if (!deps.isSupported()) return VoiceUiState.UnsupportedDevice
-        if (!hasMicPermission()) return VoiceUiState.NeedPermission
-        if (!deps.store.isReady()) return VoiceUiState.NeedModel
-        return VoiceUiState.Idle
     }
 
     /**
