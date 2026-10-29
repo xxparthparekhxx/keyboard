@@ -366,7 +366,9 @@ private fun QuickSettingScaleRow(
                 ) {
                     Text(
                         text = label,
-                        color = if (isSelected) colors.actionKeyTextColor else colors.accentKeyTextColor,
+                        // The indicator is guaranteed to contrast with the board,
+                        // so board-coloured text reads on it.
+                        color = if (isSelected) colors.background else colors.accentKeyTextColor,
                         fontSize = 11.sp,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
                     )
