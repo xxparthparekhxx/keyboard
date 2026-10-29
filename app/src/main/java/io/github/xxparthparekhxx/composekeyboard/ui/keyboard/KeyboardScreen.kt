@@ -299,6 +299,10 @@ fun KeyboardScreen(
                             },
                             onSearchQueryChange = { typing.emojiSearchQuery = it },
                             hideBottomBar = typing.emojiSearching,
+                            // Never record recents in incognito or password fields (C3).
+                            recordRecents = !isIncognito &&
+                                fieldInputKind != FieldInputKind.PASSWORD &&
+                                fieldInputKind != FieldInputKind.NUMBER_PASSWORD,
                             onEmojiSelected = { emoji ->
                                 onTextInput(emoji)
                             },

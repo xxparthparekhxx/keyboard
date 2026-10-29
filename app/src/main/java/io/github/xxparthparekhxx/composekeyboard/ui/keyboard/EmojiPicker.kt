@@ -87,8 +87,15 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -98,6 +105,7 @@ import androidx.compose.ui.unit.sp
 import io.github.xxparthparekhxx.composekeyboard.R
 import io.github.xxparthparekhxx.composekeyboard.data.EmojiCatalog
 import io.github.xxparthparekhxx.composekeyboard.data.EmojiCategory
+import io.github.xxparthparekhxx.composekeyboard.data.FieldInputKind
 import io.github.xxparthparekhxx.composekeyboard.data.RecentEmojiManager
 import io.github.xxparthparekhxx.composekeyboard.theme.LocalKeyboardColors
 import kotlinx.coroutines.Dispatchers
@@ -134,11 +142,15 @@ fun EmojiPicker(
     searchQuery: String = "",
     onSearchingChange: (Boolean) -> Unit = {},
     onSearchQueryChange: (String) -> Unit = {},
-    hideBottomBar: Boolean = false
+    hideBottomBar: Boolean = false,
+    // When false (incognito or password field) taps are committed but never
+    // written to the recents list (C3).
+    recordRecents: Boolean = true
 ) {
     val context = LocalContext.current
     val colors = LocalKeyboardColors.current
     val view = LocalView.current
+    val density = LocalDensity.current
 
     val recentManager = remember(context) { RecentEmojiManager.getInstance(context) }
     val cachedCatalog = remember { EmojiCatalog.peek() }
@@ -153,20 +165,32 @@ fun EmojiPicker(
     // shared grid's section indices and jerked the scroll position).
     val liveRecents by recentManager.recentEmojis.collectAsState()
 
+    // Nothing to show under Recent yet: open on the first real category.
+    var selectedIndex by remember {
+        mutableIntStateOf(if (recentManager.recentEmojis.value.isEmpty()) 1 else 0)
+    }
+    // Snapshot the recents when the Recent tab is shown so the grid never
+    // reorders under the user's finger while the picker is open (G2). Taps are
+    // still recorded to the manager in the background; the new order shows up
+    // the next time the Recent tab is shown.
+    var displayedRecents by remember {
+        mutableStateOf(if (selectedIndex == 0) liveRecents else emptyList<String>())
+    }
+    LaunchedEffect(selectedIndex) {
+        if (selectedIndex == 0) {
+            displayedRecents = liveRecents
+        }
+    }
+
     val recentLabel = stringResource(R.string.desc_recent)
-    val allCategories = remember(liveRecents, catalog, recentLabel) {
+    val allCategories = remember(displayedRecents, catalog, recentLabel) {
         listOf(
             EmojiCategory(
                 name = recentLabel,
                 icon = "🕒",
-                emojis = liveRecents
+                emojis = displayedRecents
             )
         ) + catalog.categories
-    }
-
-    // Nothing to show under Recent yet: open on the first real category.
-    var selectedIndex by remember {
-        mutableIntStateOf(if (recentManager.recentEmojis.value.isEmpty()) 1 else 0)
     }
     val safeIndex = selectedIndex.coerceIn(0, (allCategories.size - 1).coerceAtLeast(0))
     val activeCategory = allCategories[safeIndex]
@@ -190,11 +214,17 @@ fun EmojiPicker(
         }
     }
 
+    // Cell size stays in dp (never font-scaled). The glyph itself is sized in
+    // "unscaled sp" so a large system font scale cannot clip it (F9).
     val cellSize = (50 * emojiScale).dp
-    val emojiFontSize = (30 * emojiScale).sp
+    val emojiFontSize = with(density) {
+        ((30 * emojiScale).dp.toPx() / fontScale).sp
+    }
     val pickEmoji: (String) -> Unit = { emoji ->
         triggerHaptic()
-        recentManager.recordEmoji(emoji)
+        if (recordRecents) {
+            recentManager.recordEmoji(emoji)
+        }
         onEmojiSelected(emoji)
     }
 
@@ -237,6 +267,7 @@ fun EmojiPicker(
             EmojiCategoryTabs(
                 categories = allCategories,
                 selectedIndex = safeIndex,
+                recentLabel = recentLabel,
                 onSelect = { index ->
                     triggerHaptic()
                     selectedIndex = index
@@ -284,10 +315,25 @@ private val CATEGORY_ICONS: Map<String, Pair<ImageVector, ImageVector>> = mapOf(
     "Flags" to (Icons.Outlined.EmojiFlags to Icons.Filled.EmojiFlags)
 )
 
+/** Maps a Unicode group name to its localised header string resource. */
+private fun emojiGroupRes(group: String): Int = when (group) {
+    "Smileys & Emotion" -> R.string.emoji_group_smileys
+    "People & Body" -> R.string.emoji_group_people
+    "Animals & Nature" -> R.string.emoji_group_animals
+    "Food & Drink" -> R.string.emoji_group_food
+    "Travel & Places" -> R.string.emoji_group_travel
+    "Activities" -> R.string.emoji_group_activities
+    "Objects" -> R.string.emoji_group_objects
+    "Symbols" -> R.string.emoji_group_symbols
+    "Flags" -> R.string.emoji_group_flags
+    else -> R.string.emoji_group_symbols
+}
+
 @Composable
 private fun EmojiCategoryTabs(
     categories: List<EmojiCategory>,
     selectedIndex: Int,
+    recentLabel: String,
     onSelect: (Int) -> Unit
 ) {
     val colors = LocalKeyboardColors.current
@@ -304,11 +350,13 @@ private fun EmojiCategoryTabs(
         categories.forEachIndexed { index, cat ->
             val isSelected = index == selectedIndex
             val pillColor by animateColorAsState(
-                if (isSelected) colors.actionKeyBackground.copy(alpha = 0.22f) else Color.Transparent,
+                if (isSelected) colors.indicator.copy(alpha = 0.22f) else Color.Transparent,
                 label = "tabPill"
             )
+            // The selected tab uses the contrast-safe indicator colour; the
+            // unselected icon is kept opaque enough to clear 3:1 (F1, F2).
             val tint by animateColorAsState(
-                if (isSelected) colors.actionKeyBackground else colors.accentKeyTextColor.copy(alpha = 0.6f),
+                if (isSelected) colors.indicator else colors.accentKeyTextColor.copy(alpha = 0.85f),
                 label = "tabTint"
             )
             val icons = if (index == 0) {
@@ -316,6 +364,7 @@ private fun EmojiCategoryTabs(
             } else {
                 CATEGORY_ICONS[cat.name]
             }
+            val tabDescription = if (index == 0) recentLabel else stringResource(emojiGroupRes(cat.name))
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -326,13 +375,18 @@ private fun EmojiCategoryTabs(
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
-                    ) { onSelect(index) },
+                    ) { onSelect(index) }
+                    .semantics(mergeDescendants = true) {
+                        role = Role.Tab
+                        selected = isSelected
+                        contentDescription = tabDescription
+                    },
                 contentAlignment = Alignment.Center
             ) {
                 if (icons != null) {
                     Icon(
                         imageVector = if (isSelected) icons.second else icons.first,
-                        contentDescription = cat.name,
+                        contentDescription = null,
                         tint = tint,
                         modifier = Modifier.size(20.dp)
                     )
@@ -341,7 +395,7 @@ private fun EmojiCategoryTabs(
                     Text(
                         text = cat.icon,
                         fontSize = 17.sp,
-                        modifier = Modifier.graphicsLayer { alpha = if (isSelected) 1f else 0.6f }
+                        modifier = Modifier.graphicsLayer { alpha = if (isSelected) 1f else 0.85f }
                     )
                 }
             }
@@ -360,6 +414,9 @@ private fun ColumnScope.EmojiCategoryGrid(
 ) {
     val colors = LocalKeyboardColors.current
     val keyPrefix = remember(category.name) { category.name }
+    // The header is the localised group name (Recent already carries its
+    // translated label); never the raw English Unicode group (G1).
+    val headerText = if (isRecent) category.name else stringResource(emojiGroupRes(category.name))
     LazyVerticalGrid(
         state = gridState,
         columns = GridCells.Adaptive(minSize = cellSize),
@@ -371,8 +428,8 @@ private fun ColumnScope.EmojiCategoryGrid(
     ) {
         item(key = "header", span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
             Text(
-                text = category.name,
-                color = colors.accentKeyTextColor.copy(alpha = 0.7f),
+                text = headerText,
+                color = colors.accentKeyTextColor,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 0.4.sp,
@@ -396,7 +453,7 @@ private fun ColumnScope.EmojiCategoryGrid(
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = stringResource(R.string.emoji_recent_empty),
-                        color = colors.accentKeyTextColor.copy(alpha = 0.7f),
+                        color = colors.accentKeyTextColor,
                         fontSize = 13.sp,
                         textAlign = TextAlign.Center
                     )
@@ -431,7 +488,7 @@ private fun EmojiCell(
     val isPressed by interactionSource.collectIsPressedAsState()
     val background = when {
         isPressed -> colors.keyTextColor.copy(alpha = 0.14f)
-        highlighted -> colors.actionKeyBackground.copy(alpha = 0.2f)
+        highlighted -> colors.indicator.copy(alpha = 0.2f)
         else -> Color.Transparent
     }
     Box(
@@ -476,7 +533,7 @@ private fun EmojiSearchTopBar(
     ) {
         Box(
             modifier = Modifier
-                .size(36.dp)
+                .size(48.dp)   // ≥48 dp touch target (F8)
                 .clip(CircleShape)
                 .clickable(onClick = onClose),
             contentAlignment = Alignment.Center
@@ -543,7 +600,7 @@ private fun EmojiSearchTopBar(
             if (searchQuery.isNotEmpty()) {
                 Box(
                     modifier = Modifier
-                        .size(28.dp)
+                        .size(48.dp)   // ≥48 dp touch target (F8)
                         .clip(CircleShape)
                         .clickable { onSearchQueryChange("") },
                     contentAlignment = Alignment.Center
@@ -586,17 +643,11 @@ private fun SearchCaret() {
             .width(2.dp)
             .height(18.dp)
             .graphicsLayer { this.alpha = alpha }
-            .background(colors.actionKeyBackground)
+            .background(colors.indicator)   // selection/caret colour (F1)
     )
 }
 
 /** Search terms offered before anything is typed, each with a preview emoji. */
-private val POPULAR_SEARCHES = listOf(
-    "laugh" to "😂", "love" to "❤️", "smile" to "😊", "fire" to "🔥",
-    "party" to "🎉", "cry" to "😭", "cool" to "😎", "thanks" to "🙏",
-    "star" to "⭐", "cat" to "🐱", "dog" to "🐶", "food" to "🍕"
-)
-
 @Composable
 private fun ColumnScope.EmojiSearchSuggestions(
     recents: List<String>,
@@ -606,6 +657,10 @@ private fun ColumnScope.EmojiSearchSuggestions(
     onEmojiClick: (String) -> Unit
 ) {
     val colors = LocalKeyboardColors.current
+    // Localised popular-search chips: the values-*/ carry per-locale tag lists
+    // and stringArrayResource resolves them for the current locale (G1).
+    val tags = stringArrayResource(R.array.emoji_popular_tags)
+    val emojis = stringArrayResource(R.array.emoji_popular_emojis)
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -617,7 +672,9 @@ private fun ColumnScope.EmojiSearchSuggestions(
             contentPadding = PaddingValues(horizontal = 10.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            items(POPULAR_SEARCHES, key = { "tag-${it.first}" }) { (tag, emoji) ->
+            items(tags.size, key = { it.toString() }) { i ->
+                val tag = tags[i]
+                val emoji = emojis.getOrElse(i) { "" }
                 Row(
                     modifier = Modifier
                         .height(34.dp)
@@ -779,7 +836,8 @@ private fun EmojiBottomBar(
             )
         }
 
-        // Backspace with repeating delete on hold
+        // Backspace with repeating delete on hold. Exposes a click action for
+        // accessibility services while keeping the press-and-hold repeat (F7).
         var isPressed by remember { mutableStateOf(false) }
         BarKey(
             weight = 1.3f,
@@ -808,7 +866,8 @@ private fun EmojiBottomBar(
                         if (released && !repeated) onDelete()
                     }
                 )
-            }
+            },
+            onClick = { onDelete() }
         ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.Backspace,
