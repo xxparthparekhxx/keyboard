@@ -51,8 +51,10 @@ All notable changes to this project are documented here. Format follows
   strip, now check that the word is still before the caret, so editors that
   never report selection changes cannot lose unrelated text.
 - `SwipeNet.forward` no longer builds weight-name strings per gesture.
-- Typing: a slow press types the key instead of nothing (a top-row hold still
-  types its digit); shift comes back on when the keyboard reopens at a
+- Typing: a slow press on a key without alternates (Space, Enter, most
+  letters) types it instead of nothing; holding a top-row letter types its
+  digit when the number row is hidden, and keys with accents or symbols open
+  the picker instead of typing one by themselves; shift comes back on when the keyboard reopens at a
   sentence start, and all-caps fields stay all caps; picking a suggestion
   inside a word replaces the whole word; punctuation after a picked word drops
   its automatic space; double-space period is one edit and only in prose
@@ -63,10 +65,13 @@ All notable changes to this project are documented here. Format follows
 - Swipe: common words that share a path with a contraction ("were"/"we're",
   "its"/"it's", "email"/"e-mail") are all reachable; 3,443 tokenizer-debris
   entries ("'re", "just-") are gone from the lexicon; slurs are not offered
-  unless the user typed them; a learned word can be forgotten by long-pressing
-  it in the strip; "I'm" and names typed with a deliberate capital keep it.
-- Privacy: a deleted clip stays deleted, the clip on the clipboard expires an
-  hour after it was copied, nothing is recorded while another keyboard is
+  unless the user typed them; a word the user taught can be forgotten by
+  long-pressing it in the strip, with an Undo for a few seconds (a long press
+  on any other suggestion picks it); "I'm" and names typed mid-sentence with a
+  capital keep it, while sentence starts and all-caps words do not.
+- Privacy: a deleted clip stays deleted (on Android 7.x it can come back
+  once after the keyboard process restarts), the clip on the clipboard expires
+  an hour after it was copied, nothing is recorded while another keyboard is
   selected, clips are capped at 50,000 characters, and key previews and emoji
   recents are off in password and PIN fields.
 - Voice: unsupported devices (x86_64 with ARM translation) get a message
