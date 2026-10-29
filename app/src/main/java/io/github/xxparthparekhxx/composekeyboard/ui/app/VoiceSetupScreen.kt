@@ -231,7 +231,7 @@ private fun ModelStepTile(
             extra = if (model is WhisperModelState.Failed) {
                 {
                     Text(
-                        text = model.message,
+                        text = stringResource(model.messageRes),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.error
                     )

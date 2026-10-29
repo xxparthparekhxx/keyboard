@@ -9,8 +9,50 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.sqrt
 
-class VoiceRecorder(private val cacheDir: File) {
+/**
+ * The slice of [VoiceRecorder] the controller drives. An interface so JVM tests
+ * can hand the controller a recorder that succeeds, stays silent or dies on
+ * demand instead of needing a microphone.
+ */
+internal interface RecorderSession {
+    /** Records until [stop] or the 30 s cap; throws when the mic cannot be opened. */
+    fun start()
+
+    fun stop()
+
+    fun writeWav(): File
+
+    fun elapsedMs(): Long
+
+    /** Long enough to be worth transcribing at all. */
+    fun hasAudio(): Boolean
+
+    /** Loud enough to be speech rather than room noise; see [MIN_SPEECH_RMS]. */
+    fun hasSpeech(): Boolean
+}
+
+/**
+ * Below this RMS (about −40 dBFS on 16-bit PCM) the clip is room noise, not
+ * speech. Whisper invents a sentence over silence, so typos become real words
+ * in the user's field.
+ */
+internal const val MIN_SPEECH_RMS: Double = 300.0
+
+/** RMS of the first [count] samples of 16-bit PCM, in sample units. */
+internal fun voiceRms(samples: ShortArray, count: Int): Double {
+    val n = min(count, samples.size)
+    if (n <= 0) return 0.0
+    var sum = 0.0
+    for (i in 0 until n) {
+        val s = samples[i].toDouble()
+        sum += s * s
+    }
+    return sqrt(sum / n)
+}
+
+internal class VoiceRecorder(private val cacheDir: File) : RecorderSession {
 
     private val recording = AtomicBoolean(false)
     private val samples = ShortArray(WavPcm.SAMPLE_RATE * MAX_SECONDS)
@@ -19,7 +61,7 @@ class VoiceRecorder(private val cacheDir: File) {
     private var sampleCount: Int = 0
 
     @SuppressLint("MissingPermission")
-    fun start() {
+    override fun start() {
         if (!recording.compareAndSet(false, true)) return
         sampleCount = 0
         val minBuf = AudioRecord.getMinBufferSize(
@@ -68,19 +110,21 @@ class VoiceRecorder(private val cacheDir: File) {
         }
     }
 
-    fun stop() {
+    override fun stop() {
         recording.set(false)
     }
 
-    fun writeWav(): File {
+    override fun writeWav(): File {
         val file = File(cacheDir, "voice-input.wav")
         WavPcm.writeMono16(file, samples.copyOf(sampleCount))
         return file
     }
 
-    fun elapsedMs(): Long = sampleCount * 1000L / WavPcm.SAMPLE_RATE
+    override fun elapsedMs(): Long = sampleCount * 1000L / WavPcm.SAMPLE_RATE
 
-    fun hasAudio(): Boolean = sampleCount > WavPcm.SAMPLE_RATE / 5
+    override fun hasAudio(): Boolean = sampleCount > WavPcm.SAMPLE_RATE / 5
+
+    override fun hasSpeech(): Boolean = voiceRms(samples, sampleCount) >= MIN_SPEECH_RMS
 
     companion object {
         private const val TAG = "VoiceRecorder"

@@ -25,8 +25,8 @@
 
     <string name="voice_title">Dictado por voz</string>
     <string name="desc_close">Cerrar</string>
-    <string name="voice_unsupported_title">Se necesita un teléfono ARM de 64 bits</string>
-    <string name="voice_unsupported_body">La biblioteca nativa de Whisper Tiny solo existe para arm64. Este dispositivo no puede ejecutarla.</string>
+    <string name="voice_unsupported_title">El dictado por voz no está disponible</string>
+    <string name="voice_unsupported_body">Este dispositivo no puede cargar el motor de voz de Whisper Tiny, así que el dictado está desactivado.</string>
     <string name="voice_permission_title">Acceso al micrófono</string>
     <string name="voice_permission_body">Android solo concede el micrófono desde la app complementaria, no desde el teclado.</string>
     <string name="voice_allow_mic">Permitir micrófono</string>
@@ -46,13 +46,16 @@
     <string name="desc_stop_recording">Detener grabación</string>
     <string name="desc_start_recording">Iniciar grabación</string>
     <string name="voice_too_short">Fue muy corto: habla un poco más.</string>
+    <string name="voice_no_speech">No se oyó ninguna voz: inténtalo en un lugar más silencioso.</string>
     <string name="voice_empty_result">No entendí nada. Inténtalo de nuevo.</string>
     <string name="voice_record_failed">No se pudo grabar audio</string>
     <string name="voice_transcribe_failed">Falló la transcripción</string>
+    <string name="voice_native_unavailable">El reconocimiento de voz no está disponible en este dispositivo.</string>
     <string name="voice_download_failed">Falló la descarga</string>
 
     <string name="model_download_failed_generic">No se pudo descargar Whisper Tiny</string>
-    <string name="model_download_http">Falló la descarga (HTTP %1$d)</string>
+    <string name="model_no_space">No hay espacio libre suficiente: Whisper Tiny necesita unos 77 MB.</string>
+    <string name="model_download_http">Falló la descarga: el servidor devolvió un error. Inténtalo más tarde.</string>
     <string name="model_download_incomplete">El archivo descargado estaba incompleto</string>
     <string name="model_integrity_failed">El modelo no pasó la verificación: eliminado, reinténtalo</string>
 
@@ -210,7 +213,7 @@
     <string name="set_about_version">Compose Keyboard %1$s</string>
     <string name="set_about_body">Un IME en Compose con deslizamiento neuronal, portapapeles y temas. Los cambios aplican al abrir el teclado.</string>
     <string name="set_voice">Dictado por voz</string>
-    <string name="set_voice_unsupported">Whisper Tiny necesita un teléfono ARM de 64 bits (arm64-v8a).</string>
+    <string name="set_voice_unsupported">Whisper Tiny no se puede cargar en este dispositivo.</string>
     <string name="set_voice_ready">Listo. Toca el micrófono del teclado para dictar en inglés, en local.</string>
     <string name="set_voice_intro">Reconocimiento local con Whisper Tiny (~77 MB). Nada sale del teléfono.</string>
     <string name="set_mic_allowed">Permitido</string>

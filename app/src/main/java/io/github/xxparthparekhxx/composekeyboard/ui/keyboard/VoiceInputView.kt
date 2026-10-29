@@ -173,7 +173,7 @@ fun VoiceInputView(
                             .fillMaxWidth()
                             .height(6.dp)
                             .clip(RoundedCornerShape(4.dp)),
-                        color = colors.actionKeyBackground,
+                        color = colors.indicator,
                         trackColor = colors.accentKeyBackground
                     )
                     Spacer(modifier = Modifier.height(14.dp))
@@ -230,7 +230,7 @@ fun VoiceInputView(
                 VoiceUiState.Transcribing -> {
                     CircularProgressIndicator(
                         modifier = Modifier.size(48.dp),
-                        color = colors.actionKeyBackground,
+                        color = colors.indicator,
                         strokeWidth = 3.dp
                     )
                     Spacer(modifier = Modifier.height(12.dp))
@@ -242,7 +242,10 @@ fun VoiceInputView(
                     )
                 }
                 is VoiceUiState.Failed -> {
-                    StatusCopy(title = stringResource(R.string.voice_failed_title), body = ui.message)
+                    StatusCopy(
+                        title = stringResource(R.string.voice_failed_title),
+                        body = stringResource(ui.messageRes)
+                    )
                     Spacer(modifier = Modifier.height(14.dp))
                     ActionChip(
                         label = stringResource(R.string.voice_try_again),

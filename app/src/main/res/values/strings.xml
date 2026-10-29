@@ -35,8 +35,8 @@
     <!-- Voice input -->
     <string name="voice_title">Voice typing</string>
     <string name="desc_close">Close</string>
-    <string name="voice_unsupported_title">Needs a 64-bit ARM phone</string>
-    <string name="voice_unsupported_body">Whisper Tiny’s native library ships for arm64. This device can’t run it.</string>
+    <string name="voice_unsupported_title">Voice typing isn’t available</string>
+    <string name="voice_unsupported_body">This device can’t load Whisper Tiny’s speech engine, so dictation is turned off here.</string>
     <string name="voice_permission_title">Microphone access</string>
     <string name="voice_permission_body">Android only grants the mic from the companion app, not from the keyboard overlay.</string>
     <string name="voice_allow_mic">Allow microphone</string>
@@ -56,14 +56,17 @@
     <string name="desc_stop_recording">Stop recording</string>
     <string name="desc_start_recording">Start recording</string>
     <string name="voice_too_short">That was too short — try speaking a bit longer.</string>
+    <string name="voice_no_speech">No speech heard — try again somewhere quieter.</string>
     <string name="voice_empty_result">Didn\'t catch that. Try again.</string>
     <string name="voice_record_failed">Could not record audio</string>
     <string name="voice_transcribe_failed">Transcription failed</string>
+    <string name="voice_native_unavailable">Speech recognition isn’t available on this device.</string>
     <string name="voice_download_failed">Download failed</string>
 
-    <!-- Model store errors (service layer, via getString) -->
+    <!-- Model store errors (resource IDs, resolved by the UI) -->
     <string name="model_download_failed_generic">Could not download Whisper Tiny</string>
-    <string name="model_download_http">Download failed (HTTP %1$d)</string>
+    <string name="model_no_space">Not enough free space — Whisper Tiny needs about 77 MB.</string>
+    <string name="model_download_http">Download failed — the server returned an error. Try again later.</string>
     <string name="model_download_incomplete">Downloaded file was incomplete</string>
     <string name="model_integrity_failed">Model file failed integrity check — deleted, please retry</string>
 
