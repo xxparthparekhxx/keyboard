@@ -160,5 +160,25 @@ class SwipeDictionaryTest {
 
             return dict
         }
+
+        /** A dictionary loaded from [lexicon] and [blocklist] asset text. */
+        fun loadedDictionary(
+            filesDir: File,
+            lexicon: String,
+            blocklist: String = ""
+        ): SwipeDictionary {
+            val dict = SwipeDictionary(
+                DummyContext(filesDir),
+                openAsset = { name ->
+                    when (name) {
+                        "swipe_words.txt" -> lexicon.byteInputStream()
+                        "blocked_words.txt" -> blocklist.byteInputStream()
+                        else -> throw java.io.FileNotFoundException(name)
+                    }
+                }
+            )
+            dict.load()
+            return dict
+        }
     }
 }
