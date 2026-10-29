@@ -111,6 +111,11 @@
     <string name="slot_accent_bg_desc">Color de Mayús, Retroceso, ?123</string>
     <string name="slot_action_bg">Tecla de acción (Intro/Enviar)</string>
     <string name="slot_action_bg_desc">Color del botón de acción principal</string>
+    <string name="custom_theme_contrast_warning">Advertencia: bajo contraste — el texto puede ser difícil de leer sobre su fondo</string>
+    <string name="custom_theme_discard_title">¿Descartar cambios sin guardar?</string>
+    <string name="custom_theme_discard_body">Tienes cambios de color sin guardar. ¿Los descartas y vuelves atrás, o sigues editando?</string>
+    <string name="custom_theme_discard_keep">Seguir editando</string>
+    <string name="custom_theme_discard_discard">Descartar</string>
 
     <string name="color_hue">Tono</string>
     <string name="color_saturation">Saturación</string>
@@ -299,4 +304,5 @@
     <string name="color_hex">Color hex</string>
     <string name="color_current">Actual</string>
     <string name="color_new">Nuevo</string>
+    <string name="swatch_selected">%1$s, seleccionado</string>
 </resources>

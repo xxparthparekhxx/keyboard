@@ -125,6 +125,11 @@
     <string name="slot_accent_bg_desc">Shift, Backspace, ?123 button color</string>
     <string name="slot_action_bg">Action Key (Enter / Send)</string>
     <string name="slot_action_bg_desc">Primary action button color</string>
+    <string name="custom_theme_contrast_warning">Warning: low contrast — text may be hard to read on its background</string>
+    <string name="custom_theme_discard_title">Discard unsaved changes?</string>
+    <string name="custom_theme_discard_body">You have unsaved colour changes. Discard them and go back, or keep editing?</string>
+    <string name="custom_theme_discard_keep">Keep editing</string>
+    <string name="custom_theme_discard_discard">Discard</string>
 
     <!-- Color picker -->
     <string name="color_hue">Hue</string>
@@ -322,4 +327,5 @@
     <string name="color_hex">Hex color</string>
     <string name="color_current">Current</string>
     <string name="color_new">New</string>
+    <string name="swatch_selected">%1$s, selected</string>
 </resources>
