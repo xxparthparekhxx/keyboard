@@ -8,10 +8,12 @@ import io.github.xxparthparekhxx.composekeyboard.input.swipe.nn.SwipeNeuralDecod
 import io.github.xxparthparekhxx.composekeyboard.input.swipe.nn.SwipeNet
 import java.io.File
 import java.io.FileInputStream
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlin.concurrent.thread
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -125,7 +127,7 @@ class SwipeControllerTest {
             }
             if (k == 0) controller.onSwipeRecognized()
         }
-        controller.onTouchUp()
+        controller.onTouchUp(centerOf(geometry, letters.last()), t)
     }
 
     /** Polls [condition] on wall-clock time; the decodes run on a real pool. */
@@ -172,7 +174,7 @@ class SwipeControllerTest {
             controller.onTouchMove(Offset(h.x + i * 20f, h.y), i.toLong())
         }
         controller.onSwipeRecognized()
-        controller.onTouchUp()
+        controller.onTouchUp(Offset(h.x + 20 * 20f, h.y), 20L)
 
         assertFalse(awaitUntil(300) { capture.resultCount.get() > 0 })
         assertFalse(controller.isSwiping)
@@ -183,14 +185,17 @@ class SwipeControllerTest {
     fun lift_beforeRecognition_isIgnoredLikeATap() {
         val geometry = buildQwertyGeometry()
         val (controller, capture) = newController(geometry, testDictionary("hello"))
+        controller.onShortGesture = { startKey -> capture.addTap(startKey) }
 
         val h = centerOf(geometry, 'h' - 'a')
         controller.onTouchDown(h, 'h' - 'a', 0L)
         controller.onTouchMove(Offset(h.x + 8f, h.y + 4f), 10L)
-        controller.onTouchUp()
+        controller.onTouchUp(Offset(h.x + 8f, h.y + 4f), 11L)
 
         assertFalse(awaitUntil(300) { capture.resultCount.get() > 0 })
         assertFalse(controller.isSwiping)
+        // The key still gets the tap the normal way; no fallback is owed.
+        assertEquals(emptyList<Int>(), capture.taps)
         assertEquals(null, controller.preview)
         assertTrue(controller.path.size == 0)
     }
@@ -260,7 +265,7 @@ class SwipeControllerTest {
         assertTrue(awaitUntil(5000) { controller.preview != null })
         assertEquals("hello", controller.preview)
 
-        controller.onTouchUp()
+        controller.onTouchUp(o, 101L)
         assertTrue(awaitUntil(5000) { capture.resultCount.get() == 1 })
         assertEquals("hello", capture.allResults.single().first())
         assertEquals(null, controller.preview)
@@ -324,19 +329,34 @@ class SwipeControllerTest {
     @Test
     fun reset_cancelsInFlightDecodeAndGestureCanFollow() {
         val geometry = buildQwertyGeometry()
+        // A geometric decode is ~0.1 ms wide -- too narrow a window to cancel
+        // from another thread reliably. Park the decode on the decoder's
+        // monitor instead so reset() is guaranteed to catch it in flight.
+        val decoder = buildNeuralDecoder(loadSwipeNet(), SwipeBeam.build(listOf("hello"), intArrayOf(120)))
         val (controller, capture) = newController(geometry, testDictionary("hello"))
+        controller.neural = decoder
 
-        // A decode is now running for this word; kill it, as a field change
-        // would, so it cannot commit into the next field.
-        swipeWord(controller, geometry, "hello")
-        controller.reset()
+        val gate = CountDownLatch(1)
+        val blocker = thread(start = true) {
+            synchronized(decoder) { gate.await() }
+        }
+        try {
+            // The decode is now parked in flight for this word; kill it, as a
+            // field change would, so it cannot commit into the next field.
+            swipeWord(controller, geometry, "hello")
+            controller.reset()
+            gate.countDown()
 
-        assertFalse(awaitUntil(500) { capture.resultCount.get() > 0 })
-        assertFalse(controller.isSwiping)
+            assertFalse(awaitUntil(500) { capture.resultCount.get() > 0 })
+            assertFalse(controller.isSwiping)
 
-        swipeWord(controller, geometry, "hello")
-        assertTrue(awaitUntil(5000) { capture.resultCount.get() == 1 })
-        assertEquals("hello", capture.allResults.single().first())
+            swipeWord(controller, geometry, "hello")
+            assertTrue(awaitUntil(5000) { capture.resultCount.get() == 1 })
+            assertEquals("hello", capture.allResults.single().first())
+        } finally {
+            gate.countDown()
+            blocker.join()
+        }
     }
 
     @Test
@@ -379,24 +399,188 @@ class SwipeControllerTest {
         assertEquals("hello", all[1].first())
     }
 
+    /**
+     * Two gestures lifted back to back while the first decode is still busy:
+     * the second lift must not cancel it, and both words must arrive in
+     * gesture order. The decoder is pin-pointed by holding its monitor -- the
+     * decode entry point is @Synchronized, so the first gesture's decode parks
+     * there until the gate opens, which guarantees the second lift happens
+     * while the first decode is still in flight.
+     */
+    @Test
+    fun gestureLiftedWhileAnotherDecodes_bothWordsDeliverInGestureOrder() {
+        val geometry = buildQwertyGeometry()
+        val net = loadSwipeNet()
+        val decoder = buildNeuralDecoder(
+            net, SwipeBeam.build(listOf("hello", "later"), intArrayOf(120, 120))
+        )
+        val (controller, capture) = newController(geometry, testDictionary("hello", "later"))
+        controller.neural = decoder
+
+        val gate = CountDownLatch(1)
+        val blocker = thread(start = true) {
+            synchronized(decoder) { gate.await() }
+        }
+        try {
+            swipeWord(controller, geometry, "hello")
+            swipeWord(controller, geometry, "later")
+            gate.countDown()
+
+            assertTrue(awaitUntil(5000) { capture.resultCount.get() == 2 })
+            assertEquals("hello", capture.allResults[0].first())
+            assertEquals("later", capture.allResults[1].first())
+        } finally {
+            gate.countDown()
+            blocker.join()
+        }
+    }
+
+    /**
+     * A12: a gesture whose whole path barely exceeds the recognition threshold
+     * but stays under the decodable floor must not commit a word. The probe
+     * moment matters: with the pre-fix code the neural decoder commits "hello"
+     * from this exact trace (see the git history of the finding), because the
+     * one minimum the geometric decoder applies is not shared with it.
+     */
+    @Test
+    fun shortDriftGesture_doesNotDecodeAndFallsBackToTap() {
+        val geometry = buildQwertyGeometry()
+        val decoder = buildNeuralDecoder(loadSwipeNet(), SwipeBeam.build(listOf("hello"), intArrayOf(120)))
+        val (controller, capture) = newController(geometry, testDictionary("hello"))
+        controller.neural = decoder
+        controller.onShortGesture = { startKey -> capture.addTap(startKey) }
+
+        val h = centerOf(geometry, 'h' - 'a')
+        controller.onTouchDown(h, 'h' - 'a', 0L)
+        var t = 0L
+        var p = h
+        for (dx in listOf(10f, 8f, 2f, 1f)) {
+            t += 10
+            p = Offset(p.x + dx, p.y)
+            controller.onTouchMove(p, t)
+        }
+        controller.onSwipeRecognized()
+        t += 30
+        controller.onTouchUp(p, t)
+
+        assertFalse(awaitUntil(500) { capture.resultCount.get() > 0 })
+        assertEquals(listOf('h' - 'a'), capture.taps)
+        assertFalse(controller.isSwiping)
+        assertTrue(controller.path.size == 0)
+    }
+
+    /**
+     * A7's tap ordering, exercised through the API the keyboard will use: the
+     * action queued after both lifts runs only once both decodes have
+     * delivered, after them.
+     */
+    @Test
+    fun runAfterPendingDecodes_runsAfterBothPendingResultsInOrder() {
+        val geometry = buildQwertyGeometry()
+        val decoder = buildNeuralDecoder(loadSwipeNet(), SwipeBeam.build(listOf("hello", "later"), intArrayOf(120, 120)))
+        val (controller, capture) = newController(geometry, testDictionary("hello", "later"))
+        controller.neural = decoder
+
+        val gate = CountDownLatch(1)
+        val blocker = thread(start = true) {
+            synchronized(decoder) { gate.await() }
+        }
+        try {
+            swipeWord(controller, geometry, "hello")
+            swipeWord(controller, geometry, "later")
+            assertTrue(controller.hasPendingDecode)
+            controller.runAfterPendingDecodes { capture.addAction() }
+            gate.countDown()
+
+            assertTrue(awaitUntil(5000) { capture.resultCount.get() == 2 })
+            assertTrue(awaitUntil(1000) { capture.deliveryOrder.size == 3 })
+            assertEquals("hello", capture.allResults[0].first())
+            assertEquals("later", capture.allResults[1].first())
+            assertEquals(listOf("result", "result", "action"), capture.deliveryOrder)
+        } finally {
+            gate.countDown()
+            blocker.join()
+        }
+    }
+
+    /** With nothing queued, the action runs right away on the calling thread. */
+    @Test
+    fun runAfterPendingDecodes_withNothingPending_runsImmediately() {
+        val geometry = buildQwertyGeometry()
+        val (controller, capture) = newController(geometry, testDictionary("hello"))
+
+        assertFalse(controller.hasPendingDecode)
+        controller.runAfterPendingDecodes { capture.addAction() }
+        assertEquals(listOf("action"), capture.deliveryOrder)
+    }
+
+    /** Reset drops the running, queued decodes *and* the actions queued with them. */
+    @Test
+    fun reset_dropsPendingDecodesAndQueuedActions() {
+        val geometry = buildQwertyGeometry()
+        val decoder = buildNeuralDecoder(loadSwipeNet(), SwipeBeam.build(listOf("hello", "later"), intArrayOf(120, 120)))
+        val (controller, capture) = newController(geometry, testDictionary("hello", "later"))
+        controller.neural = decoder
+
+        val gate = CountDownLatch(1)
+        val blocker = thread(start = true) {
+            synchronized(decoder) { gate.await() }
+        }
+        try {
+            swipeWord(controller, geometry, "hello")
+            swipeWord(controller, geometry, "later")
+            controller.runAfterPendingDecodes { capture.addAction() }
+
+            controller.reset()
+            gate.countDown()
+
+            assertFalse(awaitUntil(500) { capture.resultCount.get() > 0 })
+            assertEquals(emptyList<String>(), capture.deliveryOrder)
+        } finally {
+            gate.countDown()
+            blocker.join()
+        }
+    }
+
     private class Capture {
         val resultCount = AtomicInteger(0)
         val recognizedCount = AtomicInteger(0)
 
         private val lock = Any()
         private val results = mutableListOf<List<String>>()
+        private val events = mutableListOf<String>()
+        private val tapsRecorded = mutableListOf<Int>()
 
         fun onResult(words: List<String>) {
             resultCount.incrementAndGet()
-            synchronized(lock) { results.add(words) }
+            synchronized(lock) {
+                results.add(words)
+                events.add("result")
+            }
         }
 
         fun onRecognized() {
             recognizedCount.incrementAndGet()
         }
 
+        fun addTap(startKey: Int) {
+            synchronized(lock) { tapsRecorded.add(startKey) }
+        }
+
+        fun addAction() {
+            synchronized(lock) { events.add("action") }
+        }
+
         val allResults: List<List<String>>
             get() = synchronized(lock) { results.toList() }
+
+        /** Result and action delivery marks, in the order they happened. */
+        val deliveryOrder: List<String>
+            get() = synchronized(lock) { events.toList() }
+
+        /** Start keys passed to the controller's tap fallback. */
+        val taps: List<Int>
+            get() = synchronized(lock) { tapsRecorded.toList() }
     }
 
     private companion object {

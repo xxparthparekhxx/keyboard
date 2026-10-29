@@ -21,7 +21,13 @@ interface SwipeGestureHandler {
 
     /** The finger has travelled far enough that this is definitely a gesture. */
     fun onSwipeRecognized()
-    fun onTouchUp()
+
+    /**
+     * The tracked finger lifted. The position and time ride along so the
+     * controller can close the trace with the lift-off point: a pause on the
+     * final key is real signal, and it is invisible without the up event.
+     */
+    fun onTouchUp(position: Offset, timeMillis: Long)
     fun onTouchCancel()
 }
 
@@ -87,7 +93,7 @@ fun Modifier.swipeTypingGestures(
                     if (!change.pressed) {
                         if (recognized) {
                             change.consume()
-                            currentHandler.onTouchUp()
+                            currentHandler.onTouchUp(change.position, change.uptimeMillis)
                             completed = true
                         }
                         break

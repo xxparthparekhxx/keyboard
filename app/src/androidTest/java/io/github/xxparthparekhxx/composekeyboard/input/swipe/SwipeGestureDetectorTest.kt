@@ -33,7 +33,7 @@ class SwipeGestureDetectorTest {
             if (events.lastOrNull() != "move") events += "move"
         }
         override fun onSwipeRecognized() { events += "recognized" }
-        override fun onTouchUp() { events += "up" }
+        override fun onTouchUp(position: Offset, timeMillis: Long) { events += "up" }
         override fun onTouchCancel() { events += "cancel" }
     }
 
