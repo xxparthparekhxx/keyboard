@@ -33,6 +33,14 @@ android {
     // framework calls hides real failures in future tests. Tests must provide
     // fakes (see SwipeDictionaryTest.DummyContext) instead.
 
+    testOptions {
+        unitTests {
+            // Robolectric Compose tests inflate the app's real resources and
+            // manifest from the debug variant (J1).
+            isIncludeAndroidResources = true
+        }
+    }
+
     val keystorePropsFile = rootProject.file("keystore.properties").takeIf { it.exists() }
         ?: rootProject.file("app/keystore.properties").takeIf { it.exists() }
 
@@ -195,6 +203,8 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
 
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
