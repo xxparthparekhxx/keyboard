@@ -373,7 +373,7 @@ fun KeyboardScreen(
                     )
                 }
                 else -> {
-                    val trailColor = colors.actionKeyBackground.copy(alpha = 0.85f)
+                    val trailColor = colors.indicator.copy(alpha = 0.85f)
                     val trailWidth = with(LocalDensity.current) {
                         (8 * settings.heightMultiplier).dp.toPx()
                     }

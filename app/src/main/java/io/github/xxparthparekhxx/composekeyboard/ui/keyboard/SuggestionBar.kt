@@ -86,7 +86,7 @@ fun SuggestionBar(
             ) {
                 Text(
                     text = preview ?: "",
-                    color = colors.actionKeyBackground,
+                    color = colors.indicator,
                     fontSize = (19.5 * fontScale).sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -194,7 +194,7 @@ private fun SuggestionCell(
     ) {
         Text(
             text = word,
-            color = if (isSelected) colors.actionKeyBackground else colors.keyTextColor,
+            color = if (isSelected) colors.indicator else colors.keyTextColor,
             fontSize = (18 * fontScale).sp,
             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
             maxLines = 1,

@@ -13,6 +13,8 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import io.github.xxparthparekhxx.composekeyboard.data.CustomThemeColors
 import io.github.xxparthparekhxx.composekeyboard.data.KeyboardThemeType
@@ -32,7 +34,40 @@ data class KeyboardColors(
     val popupBackground: Color,
     val popupTextColor: Color,
     val spaceBarText: Color
-)
+) {
+    /**
+     * Colour for selection markers, highlights, carets and links drawn straight
+     * on [background] or [keyBackground]. It is the action-key colour when that
+     * already stands out from both, otherwise a lighter (dark themes) or darker
+     * (light themes) shade of it. Dark Slate's action colour is only 1.3:1
+     * against its own background, so using it directly made markers vanish.
+     */
+    val indicator: Color = indicatorFor(actionKeyBackground, background, keyBackground)
+}
+
+/** WCAG 2.x contrast ratio between two opaque colours, from 1 to 21. */
+fun contrastRatio(a: Color, b: Color): Float {
+    val la = a.luminance()
+    val lb = b.luminance()
+    return (maxOf(la, lb) + 0.05f) / (minOf(la, lb) + 0.05f)
+}
+
+/** Text-level contrast (WCAG AA for normal text), which also covers icons and borders. */
+const val MIN_INDICATOR_CONTRAST = 4.5f
+
+private fun indicatorFor(base: Color, background: Color, keyBackground: Color): Color {
+    val towards = if (background.luminance() < 0.5f) Color.White else Color.Black
+    var shade = base
+    var step = 0
+    while (step < 20 &&
+        (contrastRatio(shade, background) < MIN_INDICATOR_CONTRAST ||
+            contrastRatio(shade, keyBackground) < MIN_INDICATOR_CONTRAST)
+    ) {
+        step++
+        shade = lerp(base, towards, step / 20f)
+    }
+    return shade
+}
 
 val LocalKeyboardColors = staticCompositionLocalOf {
     KeyboardColors(

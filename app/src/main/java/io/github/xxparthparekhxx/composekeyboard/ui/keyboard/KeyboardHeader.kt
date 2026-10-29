@@ -61,7 +61,7 @@ fun KeyboardHeader(
                 Icon(
                     imageVector = Icons.Default.Dialpad,
                     contentDescription = stringResource(R.string.desc_numpad),
-                    tint = if (currentMode == KeyboardMode.NUMPAD) colors.actionKeyBackground else colors.headerIconColor,
+                    tint = if (currentMode == KeyboardMode.NUMPAD) colors.indicator else colors.headerIconColor,
                     modifier = Modifier.size(22.dp)
                 )
             },
@@ -74,7 +74,7 @@ fun KeyboardHeader(
                 Icon(
                     imageVector = Icons.Default.SentimentSatisfiedAlt,
                     contentDescription = stringResource(R.string.desc_emoji),
-                    tint = if (currentMode == KeyboardMode.EMOJI) colors.actionKeyBackground else colors.headerIconColor,
+                    tint = if (currentMode == KeyboardMode.EMOJI) colors.indicator else colors.headerIconColor,
                     modifier = Modifier.size(22.dp)
                 )
             },
@@ -86,7 +86,7 @@ fun KeyboardHeader(
                 Icon(
                     imageVector = Icons.Default.Mic,
                     contentDescription = stringResource(R.string.desc_voice_typing),
-                    tint = if (currentMode == KeyboardMode.VOICE) colors.actionKeyBackground else colors.headerIconColor,
+                    tint = if (currentMode == KeyboardMode.VOICE) colors.indicator else colors.headerIconColor,
                     modifier = Modifier.size(22.dp)
                 )
             },
@@ -99,7 +99,7 @@ fun KeyboardHeader(
                 Icon(
                     imageVector = Icons.Default.ContentPaste,
                     contentDescription = stringResource(R.string.desc_clipboard_history),
-                    tint = if (currentMode == KeyboardMode.CLIPBOARD) colors.actionKeyBackground else colors.headerIconColor,
+                    tint = if (currentMode == KeyboardMode.CLIPBOARD) colors.indicator else colors.headerIconColor,
                     modifier = Modifier.size(22.dp)
                 )
             },
@@ -112,7 +112,7 @@ fun KeyboardHeader(
                 Icon(
                     imageVector = Icons.Default.Palette,
                     contentDescription = stringResource(R.string.desc_choose_theme),
-                    tint = if (currentMode == KeyboardMode.THEMES) colors.actionKeyBackground else colors.headerIconColor,
+                    tint = if (currentMode == KeyboardMode.THEMES) colors.indicator else colors.headerIconColor,
                     modifier = Modifier.size(22.dp)
                 )
             },
@@ -125,7 +125,7 @@ fun KeyboardHeader(
                 Icon(
                     imageVector = Icons.Default.Settings,
                     contentDescription = stringResource(R.string.desc_settings),
-                    tint = if (currentMode == KeyboardMode.SETTINGS) colors.actionKeyBackground else colors.headerIconColor,
+                    tint = if (currentMode == KeyboardMode.SETTINGS) colors.indicator else colors.headerIconColor,
                     modifier = Modifier.size(22.dp)
                 )
             },
