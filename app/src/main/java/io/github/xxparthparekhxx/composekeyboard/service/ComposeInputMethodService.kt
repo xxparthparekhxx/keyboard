@@ -7,6 +7,7 @@ import android.content.Intent
 import android.inputmethodservice.InputMethodService
 import android.media.AudioManager
 import android.text.InputType
+import android.text.TextUtils
 import android.util.Log
 import android.view.KeyEvent
 import android.view.View
@@ -105,6 +106,9 @@ class ComposeInputMethodService : InputMethodService(),
 
     /** Whether the focused field's input type is allowed to auto-shift. */
     private var fieldAllowsCaps by mutableStateOf(false)
+
+    /** The focused field wants every letter capitalised (TYPE_TEXT_FLAG_CAP_CHARACTERS). */
+    private var fieldCapsCharacters by mutableStateOf(false)
 
     /**
      * Whether the caret is currently at a position that should auto-shift
@@ -210,6 +214,13 @@ class ComposeInputMethodService : InputMethodService(),
     private var currentWordOpenedUnderShift = false
 
     /**
+     * Whether [currentWord] began a sentence, judged from the text before it.
+     * A capital there is ordinary sentence case, whatever the field's caps
+     * flags or the auto-caps setting, so it is not the word's own casing (A6).
+     */
+    private var currentWordAtSentenceStart = false
+
+    /**
      * The finished word before the caret, for next-word prediction. Null at
      * the start of a field or sentence and after punctuation.
      */
@@ -282,6 +293,7 @@ class ComposeInputMethodService : InputMethodService(),
                 fieldInputKind = fieldInputKind,
                 fieldAllowsSuggestions = fieldAllowsSuggestions,
                 fieldAllowsCaps = fieldAllowsCaps,
+                fieldCapsCharacters = fieldCapsCharacters,
                 isOtpField = isOtpField,
                 isIncognito = isIncognito,
                 otpCode = otpCode,
@@ -402,6 +414,8 @@ class ComposeInputMethodService : InputMethodService(),
             isOtpField = OtpCodes.isOtpField(it)
             isIncognito = it.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0
             fieldAllowsCaps = Capitalization.fieldAllowsAutoCaps(it)
+            fieldCapsCharacters = fieldAllowsCaps &&
+                it.inputType and InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS != 0
             fieldInputKind = FieldInputKind.from(it.inputType, isOtp = isOtpField)
             fieldAllowsSuggestions = FieldInputKind.allowsWordSuggestions(it.inputType, fieldInputKind)
             // The clipboard may be held by another app, so it is read off the
@@ -409,6 +423,7 @@ class ComposeInputMethodService : InputMethodService(),
             otpCode = null
         } ?: run {
             fieldAllowsCaps = false
+            fieldCapsCharacters = false
             fieldInputKind = FieldInputKind.TEXT
             fieldAllowsSuggestions = true
             isOtpField = false
@@ -583,6 +598,7 @@ class ComposeInputMethodService : InputMethodService(),
         currentWord = ""
         currentWordTypedHere = true
         currentWordOpenedUnderShift = false
+        currentWordAtSentenceStart = false
         autoSpaceAtCaret = false
         cursorStepsPending = 0
 
@@ -933,7 +949,10 @@ class ComposeInputMethodService : InputMethodService(),
         if (text.length == 1 && WordContext.isWordChar(text[0])) {
             // The caret's caps mode at the first letter is the only record of
             // whether a leading capital was the user's or auto-shift's (A6).
-            if (currentWord.isEmpty()) currentWordOpenedUnderShift = cursorWantsShift
+            if (currentWord.isEmpty()) {
+                currentWordOpenedUnderShift = cursorWantsShift
+                currentWordAtSentenceStart = letterStartedASentence()
+            }
             currentWord += text
             return
         }
@@ -952,13 +971,15 @@ class ComposeInputMethodService : InputMethodService(),
         val word = currentWord
         val typedHere = currentWordTypedHere
         val openedUnderShift = currentWordOpenedUnderShift
+        val atSentenceStart = currentWordAtSentenceStart
         currentWord = ""
         currentWordTypedHere = true
         currentWordOpenedUnderShift = false
+        currentWordAtSentenceStart = false
         if (word.isEmpty()) return null
         if (typedHere) {
             if (shouldLearnFromField(currentInputEditorInfo) && SwipeDictionary.normalize(word) != null) {
-                learnWord(word, deliberateCasing = isDeliberateCasing(word, openedUnderShift))
+                learnWord(word, deliberateCasing = isDeliberateCasing(word, openedUnderShift, atSentenceStart))
             }
             learnPair(previousWord, word)
         }
@@ -966,13 +987,41 @@ class ComposeInputMethodService : InputMethodService(),
     }
 
     /**
-     * True when the word's capitals are the user's own rather than the
-     * keyboard's auto-shift: a capital after the first letter always is
-     * ("iPhone", "McDonald"), and so is a leading one when shift was off as the
-     * word began ("London" typed mid-sentence) (A6).
+     * True when the word's capitals are the user's own and worth remembering
+     * as its display form (A6):
+     * - an all-caps word is not: that is caps lock or emphasis ("NO"), and it
+     *   would make every later "no" come out shouted;
+     * - a capital after the first letter is ("iPhone", "McDonald");
+     * - a leading capital is only when the word began mid-sentence with shift
+     *   off ("London" in "I live in London"). A sentence-start capital is
+     *   ordinary sentence case, even where the field has no caps flags.
      */
-    private fun isDeliberateCasing(word: String, openedUnderShift: Boolean): Boolean =
-        !openedUnderShift || word.drop(1).any { it.isUpperCase() }
+    private fun isDeliberateCasing(word: String, openedUnderShift: Boolean, atSentenceStart: Boolean): Boolean {
+        val letters = word.filter { it.isLetter() }
+        if (letters.length > 1 && letters.all { it.isUpperCase() }) return false
+        if (word.drop(1).any { it.isUpperCase() }) return true
+        return !openedUnderShift && !atSentenceStart
+    }
+
+    /**
+     * Whether the letter just committed began a sentence, by Android's own
+     * sentence rules applied to the text before it. Fields this keyboard does
+     * not learn from are never read; there, and when the editor cannot say,
+     * the answer is "yes", which only ever keeps a casing from being learned.
+     */
+    private fun letterStartedASentence(): Boolean {
+        if (!shouldLearnFromField(currentInputEditorInfo)) return true
+        val before = try {
+            currentInputConnection?.getTextBeforeCursor(SENTENCE_LOOKBACK, 0)
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not read text before the caret", e)
+            null
+        } ?: return true
+        if (before.isEmpty()) return true
+        // The letter itself is already in the editor.
+        val upToLetter = before.subSequence(0, before.length - 1)
+        return TextUtils.getCapsMode(upToLetter, upToLetter.length, TextUtils.CAP_MODE_SENTENCES) != 0
+    }
 
     /** Records [previous] → [word] for next-word prediction, if the field allows learning. */
     private fun learnPair(previous: String?, word: String) {
@@ -1275,6 +1324,8 @@ class ComposeInputMethodService : InputMethodService(),
         private const val GRAPHEME_LOOKBACK = 64
         /** Enough text before the caret to hold the current and the previous word. */
         private const val WORD_CONTEXT_CHARS = 64
+        /** Enough text before a word to find the end of the previous sentence. */
+        private const val SENTENCE_LOOKBACK = 32
         private const val NEXT_WORD_SUGGESTIONS = 3
     }
 }

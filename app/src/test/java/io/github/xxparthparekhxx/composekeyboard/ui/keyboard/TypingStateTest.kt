@@ -124,14 +124,15 @@ class TypingStateTest {
     }
 
     @Test
-    fun doubleSpace_isSkippedWhenTheFieldDoesNotAllowAutoCaps() {
-        // A plain text field without CAP_SENTENCES: no sentence shortcuts.
+    fun doubleSpace_inAFieldWithoutCapsFlags_typesThePeriodWithoutShifting() {
+        // A plain inputType="text" field has no CAP_SENTENCES: the period
+        // still comes, the capital after it does not (M-1).
         val s = state().apply { fieldAllowsCaps = false }
         s.type("ok ")
         now += 100
         s.onKey(KeyType.Space)
-        assertTrue("period" !in actions.log)
-        assertEquals("text: ", actions.log.last())
+        assertEquals("period", actions.log.last())
+        assertEquals(KeyboardMode.LOWERCASE, s.mode)
     }
 
     // A5: picking a suggestion commits a space, so the next space tap is the
@@ -432,18 +433,30 @@ class TypingStateTest {
         assertEquals(listOf("text:H", "text:e", "text:l", "text:l", "text:o"), actions.log)
     }
 
-    // A3: CAP_CHARACTERS fields capitalise every letter because the caret's caps
-    // mode stays on across the session, so cursorWantsShift stays true and each
-    // letter is re-shifted after commitment (not only when the value changes).
+    // A3: CAP_CHARACTERS fields capitalise every letter: the caret's caps mode
+    // never changes there, so shift stays on after each letter.
     @Test
     fun capsCharactersField_capitalisesEveryLetter() {
         val s = state()
+        s.fieldCapsCharacters = true
         s.cursorWantsShift = true
         s.onCursorWantsShift(true)
         assertEquals(KeyboardMode.UPPERCASE, s.mode)
         s.type("abc")
         assertEquals(listOf("text:A", "text:B", "text:C"), actions.log)
         assertEquals(KeyboardMode.UPPERCASE, s.mode)
+    }
+
+    // H-3: at a sentence start the caret wants shift, and that value only
+    // changes once the editor reports the caret after the first letter. A
+    // second letter typed before that report must not be capitalised too.
+    @Test
+    fun sentenceStart_secondLetterBeforeTheCaretReport_isLowercase() {
+        val s = state()
+        s.cursorWantsShift = true
+        s.onCursorWantsShift(true)
+        s.type("hi")
+        assertEquals(listOf("text:H", "text:i"), actions.log)
     }
 
     // A6: a mid-sentence swipe of "im" commits "I'm" — its own preferred
