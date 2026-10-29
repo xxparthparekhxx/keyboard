@@ -212,9 +212,59 @@ class SwipeDictionary internal constructor(
     }
 
     /**
+     * Takes back a word the user learned: drops its boost, and for a word
+     * [learn] promoted into the lexicon, the word itself — so the strip, the
+     * decoder's buckets and the next trie rebuild all stop offering it. The
+     * learned display casing goes with it.
+     *
+     * A word from the shipped list keeps its base score; it was always part of
+     * the dictionary. [lexiconVersion] moves only when membership changes,
+     * which is what makes the neural decoder rebuild its trie.
+     *
+     * Blocking: the learned-word file is written before this returns, so a
+     * deliberate removal cannot be lost in a later crash. Call from a
+     * background dispatcher.
+     *
+     * @return true when the word had been learned, so there was something to
+     *   take back.
+     */
+    fun forget(rawWord: String): Boolean {
+        val word = normalize(rawWord) ?: return false
+        synchronized(lock) {
+            if (!isLoaded) return false
+            val boost = userBoosts.remove(word) ?: return false
+            userVersion++
+
+            val existing = byWord[word]
+            if (existing != null) {
+                val first = existing.keys[0].toInt()
+                if (promotedWords.remove(word)) {
+                    byWord.remove(word)
+                    val next = buckets.copyOf()
+                    next[first] = buckets[first].filter { it !== existing }
+                    buckets = next
+                    lexiconRevision++
+                } else {
+                    // A shipped word: the boost sat on top of its own score.
+                    existing.score = (existing.score - boost).coerceAtLeast(1)
+                    val next = buckets.copyOf()
+                    next[first] = reinsertByScore(buckets[first], existing)
+                    buckets = next
+                }
+            }
+
+            val builtIn = BUILT_IN_DISPLAY_FORMS[word]
+            if (builtIn != null) displayForms[word] = builtIn else displayForms.remove(word)
+        }
+        persistLearnedWords()
+        return true
+    }
+
+    /**
      * Returns top word autocompletions for the given typed prefix, ordered by word frequency.
      * Fast (<0.1ms) and allocation-minimal.
      */
+
     fun getCompletions(rawPrefix: String, maxCount: Int = 4): List<String> {
         if (!isLoaded || rawPrefix.isEmpty()) return emptyList()
         val prefix = rawPrefix.lowercase()
