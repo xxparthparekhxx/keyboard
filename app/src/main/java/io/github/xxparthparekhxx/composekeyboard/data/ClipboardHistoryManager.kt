@@ -8,6 +8,7 @@ import android.content.Context
 import android.os.Build
 import android.provider.Settings
 import android.util.Log
+import androidx.core.content.edit
 import io.github.xxparthparekhxx.composekeyboard.service.ComposeInputMethodService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -92,10 +93,10 @@ class ClipboardHistoryManager(private val context: Context) {
         } else {
             0L
         }
-        set(value) = prefs.edit()
-            .putLong(KEY_LAST_CLIPBOARD_SEEN_AT, value)
-            .putInt(KEY_SEEN_BOOT, currentBoot)
-            .apply()
+        set(value) = prefs.edit {
+            putLong(KEY_LAST_CLIPBOARD_SEEN_AT, value)
+            putInt(KEY_SEEN_BOOT, currentBoot)
+        }
 
     /**
      * Read once: a process never outlives the boot it started in. Best effort:
