@@ -30,7 +30,7 @@ keyboard/
 │       ├── main/
 │       │   ├── AndroidManifest.xml                  # Service declaration & permissions
 │       │   ├── assets/
-│       │   │   ├── swipe_words.txt                  # 150,289-word lexicon with log-frequency scores
+│       │   │   ├── swipe_words.txt                  # 146,846-word lexicon with log-frequency scores
 │       │   │   ├── swipe_encoder.bin                # Trained encoder weights (2.5 MB, fp32)
 │       │   │   ├── next_words.txt                   # Shipped next-word table (C4-derived, ODC-BY); see ml/tools/build_next_words.py
 │       │   │   └── emoji-test.txt                   # Unicode emoji data for the catalog

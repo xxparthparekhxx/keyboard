@@ -165,7 +165,7 @@ CTC blank semantics solve this: extending a prefix by the character it already e
 
 *Evaluated on 47,552 test gestures from the FUTO Swipe Dataset.*
 
-*The shipped lexicon has since grown to 150,289 words; re-run `tools/eval_neural.py` to refresh these figures against the current list.*
+*The shipped lexicon is now 146,846 words (tokenizer debris such as "'re" and "just-" was removed, and blocked words are filtered at load); re-run `tools/eval_neural.py` to refresh these figures against the current list.*
 
 ---
 
@@ -220,7 +220,7 @@ keyboard/
 │   │   │           ├── ColorPicker.kt               # HSV Color Picker Dialog with presets
 │   │   │           └── CustomThemeEditor.kt         # Live interactive custom theme editor
 │   │   ├── assets/
-│   │   │   ├── swipe_words.txt                      # 150,289 words with log-frequency scores
+│   │   │   ├── swipe_words.txt                      # 146,846 words with log-frequency scores
 │   │   │   └── swipe_encoder.bin                    # Trained encoder weights (2.5 MB, fp32)
 │   │   ├── res/
 │   │   │   ├── xml/method.xml                       # Input method configuration
@@ -309,7 +309,7 @@ The trained neural swipe encoder weights are hosted on Hugging Face for easy dow
 | File | Size | Description |
 |------|------|-------------|
 | `swipe_encoder.bin` | 2.5 MB | Trained encoder weights (fp32, BN folded) |
-| `swipe_words.txt` | 1.7 MB | 150,289-word lexicon with log-frequency scores |
+| `swipe_words.txt` | 1.7 MB | 146,846-word lexicon with log-frequency scores |
 
 ### Download the Model
 
@@ -450,7 +450,7 @@ python tools/tune_scoring.py --ckpt runs/encoder/best.pt --n 12000 --prune-trial
 python tools/eval_neural.py --split test --extend --beam 100
 # → top-1 92.09%  top-3 97.69%  top-10 98.59%
 
-# Without extended lexicon (the shipped 150,289-word dictionary)
+# Without extended lexicon (the shipped 146,846-word dictionary)
 python tools/eval_neural.py --split test --beam 100
 # → top-1 85.78%  top-3 91.05%  top-10 91.88%
 ```
