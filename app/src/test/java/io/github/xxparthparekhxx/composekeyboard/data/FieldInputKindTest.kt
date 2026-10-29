@@ -3,6 +3,7 @@ package io.github.xxparthparekhxx.composekeyboard.data
 import android.text.InputType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -100,6 +101,18 @@ class FieldInputKindTest {
         assertTrue(otp.opensAsNumpad)
         assertFalse(otp.allowsSuggestions)
         assertFalse(otp.allowsSwipe)
+    }
+
+    @Test
+    fun otpPhoneField_staysPhone() {
+        // A10: hint text alone must not turn a phone class field into OTP; only
+        // TYPE_CLASS_NUMBER fields (or text fields with real OTP signals) may.
+        val kind = FieldInputKind.from(InputType.TYPE_CLASS_PHONE, isOtp = true)
+        assertEquals(FieldInputKind.PHONE, kind)
+        assertNotSame(FieldInputKind.OTP, kind)
+        assertTrue(kind.opensAsNumpad)
+        assertFalse(kind.allowsSuggestions)
+        assertFalse(kind.allowsSwipe)
     }
 
     @Test

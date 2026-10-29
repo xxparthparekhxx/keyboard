@@ -75,9 +75,10 @@ enum class FieldInputKind {
         fun from(inputType: Int, isOtp: Boolean = false): FieldInputKind {
             if (isOtp) {
                 val klass = inputType and InputType.TYPE_MASK_CLASS
-                if (klass == InputType.TYPE_CLASS_NUMBER ||
-                    klass == InputType.TYPE_CLASS_PHONE
-                ) {
+                // Only a number class field may become the OTP numpad from hint
+                // text alone. A phone class field (e.g. hint "Country code")
+                // stays PHONE so its dial symbols (* # +) remain reachable.
+                if (klass == InputType.TYPE_CLASS_NUMBER) {
                     return OTP
                 }
             }

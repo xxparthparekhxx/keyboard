@@ -144,7 +144,8 @@ android {
     //
     // ABI splits were removed deliberately. whisper-android ships arm64-v8a
     // only, so armeabi-v7a/x86/x86_64 splits came out byte-identical
-    // (~4.3 MB, zero native code) — three redundant artifacts for zero benefit.
+    // (~4.3 MB, one shared native library per ABI) — three redundant artifacts
+    // for zero benefit.
     // Worse, AGP 8's variant API offers no per-ABI versionCode override, so
     // every split shipped versionCode=3 and Play rejects multi-APK releases
     // with duplicate version codes ("Play handles ordering server-side" is

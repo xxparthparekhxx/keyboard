@@ -1,12 +1,16 @@
 package io.github.xxparthparekhxx.composekeyboard.data
 
 import android.text.InputType
+import android.view.inputmethod.EditorInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
+@RunWith(RobolectricTestRunner::class)
 class OtpCodesTest {
 
     @Test
@@ -41,6 +45,38 @@ class OtpCodesTest {
                 inputType = InputType.TYPE_CLASS_TEXT,
                 autofillHints = null,
                 hintText = "Email address"
+            )
+        )
+    }
+
+    @Test
+    fun isOtpField_realEditorInfo() {
+        // A11: the reflection on EditorInfo.autofillHints is gone, so isOtpField
+        // relies on hint text and the number-with-no-suggestions signal.
+        assertTrue(
+            OtpCodes.isOtpField(
+                EditorInfo().apply {
+                    inputType = InputType.TYPE_CLASS_TEXT
+                    hintText = "Enter verification code"
+                }
+            )
+        )
+        assertFalse(
+            OtpCodes.isOtpField(
+                EditorInfo().apply {
+                    inputType = InputType.TYPE_CLASS_TEXT
+                    hintText = "Email address"
+                }
+            )
+        )
+        // A phone field whose hint mentions "code" still matches the hint, but
+        // FieldInputKind keeps it as PHONE (it never becomes OTP from hint alone).
+        assertTrue(
+            OtpCodes.isOtpField(
+                EditorInfo().apply {
+                    inputType = InputType.TYPE_CLASS_PHONE
+                    hintText = "Country code"
+                }
             )
         )
     }

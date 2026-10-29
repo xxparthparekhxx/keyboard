@@ -5,7 +5,7 @@
 ### A Modern, Neural-Powered Android Keyboard Built Entirely with Jetpack Compose
 
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.4.20-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org)
-[![Compose](https://img.shields.io/badge/Jetpack_Compose-BOM_2024.12-4285F4?logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)
+[![Compose](https://img.shields.io/badge/Jetpack_Compose-BOM_2026.09.00-4285F4?logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)
 [![Material 3](https://img.shields.io/badge/Material_3-Dynamic_Color-E8710A?logo=materialdesign&logoColor=white)](https://m3.material.io)
 [![API](https://img.shields.io/badge/API-24%2B-brightgreen)](https://developer.android.com/about/versions/nougat)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -61,7 +61,9 @@
 - Quick paste directly from the keyboard header
 
 ### Emoji Picker
-- Categorized emoji grid (Smileys, Gestures, Hearts, Animals, Food, Objects)
+- Categorized emoji grid across the 9 Unicode groups
+  (Smileys & Emotion, People & Body, Animals & Nature, Food & Drink, Travel &
+  Places, Activities, Objects, Symbols, Flags)
 - Smooth scrolling with quick category navigation
 
 ### Private Voice Typing
@@ -476,7 +478,7 @@ hf upload xxparthparekhxx/compose-keyboard-swipe-encoder \
 | Language | Kotlin | 2.4.20 |
 | UI Framework | Jetpack Compose | BOM 2026.09.00 |
 | Design System | Material 3 | Latest |
-| Build System | Gradle + AGP | 9.7.1 / 9.4.1 |
+| Build System | Gradle + AGP | 9.8.0 / 9.4.1 |
 | ML Training | PyTorch | Latest |
 | Dataset | FUTO Swipe Corpus | ~900K gestures |
 | Min SDK | Android 7.0 | API 24 |

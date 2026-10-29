@@ -52,6 +52,14 @@ All notable changes to this project are documented here. Format follows
   never report selection changes cannot lose unrelated text.
 - `SwipeNet.forward` no longer builds weight-name strings per gesture.
 
+### Migrating from 1.2.0
+
+- The application ID changed from `com.example.composekeyboard` to
+  `io.github.xxparthparekhxx.composekeyboard`. The new build installs as a
+  separate app: learned words, pinned clips and custom themes do not carry
+  over. Enable the new keyboard in Android's input-method settings, then
+  uninstall the old one.
+
 ## [1.2.1] - 2026-10-01
 
 ### Added
@@ -87,6 +95,6 @@ All notable changes to this project are documented here. Format follows
 - Voice input via on-device Whisper Tiny.
 - Companion app, theming, clipboard history, emoji picker.
 
-[Unreleased]: https://github.com/xxparthparekhxx/keyboard/compare/v1.2.1...HEAD
-[1.2.1]: https://github.com/xxparthparekhxx/keyboard/compare/v1.2.0...v1.2.1
+[Unreleased]: https://github.com/xxparthparekhxx/keyboard/compare/62bcbf0...HEAD
+[1.2.1]: https://github.com/xxparthparekhxx/keyboard/compare/v1.2.0...62bcbf0
 [1.2.0]: https://github.com/xxparthparekhxx/keyboard/releases/tag/v1.2.0

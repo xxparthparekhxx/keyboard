@@ -134,7 +134,7 @@ keyboard/
 │   ├── tools_download.py                            # Downloads the FUTO dataset (~2 GB) from Hugging Face
 │   └── upload_to_hf.sh                              # Uploads model weights & lexicon to Hugging Face
 ├── .github/
-│   ├── workflows/ci.yml                             # unit + python + release + instrumented jobs
+│   ├── workflows/ci.yml                             # unit, python, build, instrumented jobs
 │   ├── dependabot.yml                               # Weekly Gradle/Actions, monthly pip bumps
 │   └── CODEOWNERS
 ├── tools/
@@ -189,9 +189,9 @@ Two decode paths share the gesture; the neural path is preferred, the geometric 
 ### C. Voice Input (`input/voice/`)
 - **Model**: Whisper Tiny English (~77 MB), kept out of the APK and fetched on first use.
 - **Native lifetime**: `WhisperCppEngine` holds the model in a `GuardedModel`. Cancelling a coroutine does not stop native inference, so release must wait for a transcription in flight; never free the model outside it.
-- **Integrity**: `WhisperModelStore` pins an immutable Hugging Face commit (never `resolve/main`) and verifies SHA-256 before replacing any file; a `.sha256` sidecar avoids re-hashing on every open. To update the model, pin a new commit *and* refresh `EXPECTED_SHA256` / `EXPECTED_BYTES` together.
+- **Integrity**: `WhisperModelStore` pins an immutable Hugging Face commit (never `resolve/main`) and verifies size and SHA-256 before the downloaded file replaces the old one; a bad hash deletes the file and reports failure. To update the model, pin a new commit *and* refresh `EXPECTED_SHA256` / `EXPECTED_BYTES` together.
 - **UX**: callers must surface the ~77 MB size, warn on metered connections (`isActiveNetworkMetered`), and offer cancel (`cancelDownload`) — see `VoiceInputView`.
-- **ABI gate**: `WhisperAbi` — the AAR ships arm64-v8a only; never touch `WhisperCppEngine` on other ABIs. This is also why the app ships a single universal APK instead of ABI splits.
+- **ABI gate**: `WhisperAbi` — the AAR ships arm64-v8a only, and x86_64 devices that translate ARM still report arm64, so the gate probes whether `libwhisper` actually loads. Never touch `WhisperCppEngine` unless `WhisperAbi.isSupported()`. The arm64-only AAR is also why the app ships a single universal APK instead of ABI splits.
 
 ### D. Data Persistence & State Management
 - **`KeyboardPreferences.kt`**: Thread-safe `SharedPreferences` wrapper exposing reactive `StateFlow<KeyboardSettings>`. Supports themes, custom HSV palettes, haptics, audio, number row, and scale multiplier.
