@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-The latest `main` branch is supported. Older releases receive security fixes
+The latest `master` branch is supported. Older releases receive security fixes
 only when a fix cannot be forward-ported cleanly.
 
 ## Reporting a vulnerability
