@@ -242,26 +242,21 @@ class ClipboardHistoryCaptureTest {
         // A clip copied 50 minutes ago is still on the clipboard when the
         // keyboard process restarts. Its first sighting in the new process
         // must not restart its one-hour expiry.
-        val copiedAt = System.currentTimeMillis() - 50 * 60 * 1000L
-        historyFile.writeText(
-            JSONArray().put(
-                JSONObject()
-                    .put("id", "stored")
-                    .put("text", "still on the clipboard")
-                    .put("timestamp", copiedAt)
-                    .put("isPinned", false)
-            ).toString()
-        )
         setPrimaryText("still on the clipboard")
-        val manager = freshManager()
-        // Simulate the previous process having already seen this clip: the
-        // persisted seen-past mark is at least its copy time.
-        manager.lastClipboardSeenAt = copiedAt
-        awaitHistory(manager) { history -> history.size == 1 }
+        val manager1 = freshManager()
+        captureAndAwait(manager1)
+        val stored = awaitHistory(manager1) { history -> history.size == 1 }.single()
+        // The persisted mark now holds this clip's own stamp.
+        val mark = manager1.lastClipboardSeenAt
 
-        captureAndAwait(manager)
+        // New process: a fresh manager reads the same persisted mark. The clip
+        // is still on the clipboard with the same stamp, so equality skips it
+        // and its stored age is untouched — no wall-clock mark compared with a
+        // Robolectric uptime stamp.
+        val manager2 = ClipboardHistoryManager(context)
+        captureAndAwait(manager2)
 
-        assertEquals(copiedAt, manager.history.value.single().timestamp)
+        assertEquals(stored.timestamp, manager2.history.value.single().timestamp)
     }
 
     @Test
@@ -278,26 +273,20 @@ class ClipboardHistoryCaptureTest {
     }
 
     @Test
-    fun capture_afterAReboot_recordsANewCopyBelowTheOldMark() {
-        // A mark written in an earlier boot must not hide copies made after
-        // the reboot, whatever time base the clip stamps use.
-        setPrimaryText("before reboot")
-        val beforeReboot = freshManager()
-        captureAndAwait(beforeReboot)
-        // A mark no clip stamp of the old boot could ever pass.
-        beforeReboot.lastClipboardSeenAt = Long.MAX_VALUE
-        Settings.Global.putInt(
-            context.contentResolver,
-            Settings.Global.BOOT_COUNT,
-            Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0) + 1
-        )
+    fun capture_afterClockMovedBackwards_stillRecordsNewCopies() {
+        // The wall clock ran ahead, so the persisted mark sits in the future,
+        // and was then corrected backwards. A new copy's stamp is below the
+        // old mark; with equality it is still recorded (the old <= check would
+        // skip it until real time caught up to the mark).
+        setPrimaryText("before the clock changed")
+        val manager = freshManager()
+        captureAndAwait(manager)
+        manager.lastClipboardSeenAt = System.currentTimeMillis() + 60 * 60 * 1000L
 
-        setPrimaryText("after reboot")
-        // A new process keeps its preferences, so no freshManager() here.
-        val afterReboot = ClipboardHistoryManager(context)
-        captureAndAwait(afterReboot)
+        setPrimaryText("after the clock changed")
+        captureAndAwait(manager)
 
-        assertEquals("after reboot", afterReboot.history.value.first().text)
+        assertEquals("after the clock changed", manager.history.value.first().text)
     }
 
     private fun setPrimaryText(text: String) {

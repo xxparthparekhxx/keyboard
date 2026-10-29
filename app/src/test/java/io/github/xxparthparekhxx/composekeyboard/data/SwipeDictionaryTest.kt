@@ -145,29 +145,37 @@ class SwipeDictionaryTest {
     fun persistLearnedWords_keepsMainFileTwoColumnAndWritesCasingFile() {
         val dir = File(System.getProperty("java.io.tmpdir"), "swipedict-l6-${System.nanoTime()}")
         assertTrue(dir.mkdirs())
-        val dict = createTestDictionary(dir)
-        dict.learn("Hello", deliberateCasing = true)
-        dict.persistLearnedWords()
+        try {
+            val dict = createTestDictionary(dir)
+            dict.learn("Hello", deliberateCasing = true)
+            dict.persistLearnedWords()
 
-        val userFile = userWordsFileName()
-        val casingFile = userCasingFileName()
-        val words = File(dir, userFile).readLines()
-        // Downgrade-safe: the main file never grows a third column.
-        assertTrue("main file must stay two-column, got $words", words.all { it.split('\t').size == 2 })
-        assertEquals(1, words.size)
-        // The casing the user typed is stored beside it, word<TAB>form.
-        val casing = File(dir, casingFile).readLines()
-        assertEquals(listOf("hello\tHello"), casing)
+            val userFile = userWordsFileName()
+            val casingFile = userCasingFileName()
+            val words = File(dir, userFile).readLines()
+            // Downgrade-safe: the main file never grows a third column.
+            assertTrue("main file must stay two-column, got $words", words.all { it.split('\t').size == 2 })
+            assertEquals(1, words.size)
+            // The casing the user typed is stored beside it, word<TAB>form.
+            val casing = File(dir, casingFile).readLines()
+            assertEquals(listOf("hello\tHello"), casing)
+        } finally {
+            deleteRecursively(dir)
+        }
     }
 
     @Test
     fun readUserWords_migratesThirdColumnDisplayForm() {
         val dir = File(System.getProperty("java.io.tmpdir"), "swipedict-l6-migration-${System.nanoTime()}")
         assertTrue(dir.mkdirs())
-        // An older build of this same version line wrote word<TAB>boost<TAB>form.
-        File(dir, userWordsFileName()).writeText("heythere\t5\tHeyThere\n")
-        val dict = loadedDictionary(dir, "heythere\t10\n")
-        assertEquals("HeyThere", dict.getDisplayForm("heythere"))
+        try {
+            // An older build of this same version line wrote word<TAB>boost<TAB>form.
+            File(dir, userWordsFileName()).writeText("heythere\t5\tHeyThere\n")
+            val dict = loadedDictionary(dir, "heythere\t10\n")
+            assertEquals("HeyThere", dict.getDisplayForm("heythere"))
+        } finally {
+            deleteRecursively(dir)
+        }
     }
 
     private fun userWordsFileName(): String {
@@ -189,11 +197,28 @@ class SwipeDictionaryTest {
 
     companion object {
         /**
+         * Temp directories created by [createTestDictionary]'s default, deleted
+         * when the JVM exits so a full test run leaves nothing behind in
+         * java.io.tmpdir itself.
+         */
+        private val tempDirs = java.util.concurrent.ConcurrentLinkedDeque<File>()
+
+        init {
+            Runtime.getRuntime().addShutdownHook(
+                Thread(Runnable { tempDirs.forEach { deleteRecursively(it) } }).also { it.name = "swipedict-temp-cleanup" }
+            )
+        }
+
+        /**
          * A dictionary that behaves as loaded but has no lexicon behind it, for
          * the learning paths. [filesDir] receives the learned-word file.
+         *
+         * The default [filesDir] is a per-test temporary directory under
+         * java.io.tmpdir that is deleted when the JVM exits, so a full test
+         * run leaves no `swipedict-*` entries in tmp itself.
          */
         fun createTestDictionary(
-            filesDir: File = File(System.getProperty("java.io.tmpdir") ?: "/tmp")
+            filesDir: File = newTempDir()
         ): SwipeDictionary {
             val dict = SwipeDictionary(
                 DummyContext(filesDir),
@@ -205,6 +230,23 @@ class SwipeDictionaryTest {
             isLoadedField.set(dict, true)
 
             return dict
+        }
+
+        private fun newTempDir(): File {
+            val dir = File(
+                System.getProperty("java.io.tmpdir") ?: "/tmp",
+                "swipedict-${System.nanoTime()}-${kotlin.random.Random.nextInt()}"
+            )
+            dir.mkdirs()
+            tempDirs.add(dir)
+            return dir
+        }
+
+        private fun deleteRecursively(dir: File) {
+            dir.listFiles()?.forEach { file ->
+                if (file.isDirectory) deleteRecursively(file) else file.delete()
+            }
+            dir.delete()
         }
 
         /** A dictionary loaded from [lexicon] and [blocklist] asset text. */
