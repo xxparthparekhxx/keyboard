@@ -140,6 +140,41 @@ class TypingDispatcherTest {
         }
     }
 
+// S-taps-after-hide: once the input view is hidden, any taps parked behind a
+// pending decode must be dropped, not delivered after the keyboard closed.
+    @Test
+    fun tappedBehindDecode_droppedWhenControllerReset() {
+        val dictionary = SwipeDictionaryTest.createTestDictionary()
+        val decoder = buildNeuralDecoder(loadSwipeNet(), SwipeBeam.build(listOf("there"), intArrayOf(120)))
+        val controller = newController(dictionary)
+        controller.neural = decoder
+        val recorder = Recorder()
+        val dispatcher = TypingDispatcher(controller, TypingState(KeyboardMode.LOWERCASE, recorder))
+
+        val gate = CountDownLatch(1)
+        val blocker = thread(start = true) {
+            synchronized(decoder) { gate.await() }
+        }
+        try {
+            startPendingDecode(controller)
+            assertTrue(controller.hasPendingDecode)
+
+            dispatcher.onTextInput("😀")
+            assertTrue(controller.hasPendingDecode)
+
+            // The input view hides: pending actions are dropped.
+            controller.reset()
+            assertFalse(controller.hasPendingDecode)
+
+            gate.countDown()
+            assertFalse(awaitUntil(5000) { recorder.log.isNotEmpty() })
+            assertTrue(recorder.log.isEmpty())
+        } finally {
+            gate.countDown()
+            blocker.join()
+        }
+    }
+
     @Test
     fun pickedText_waitsForTheDecodeBeforeIt() {
         val dictionary = SwipeDictionaryTest.createTestDictionary()

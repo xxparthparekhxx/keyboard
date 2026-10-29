@@ -135,6 +135,15 @@ class ComposeInputMethodService : InputMethodService(),
     private var inputViewVisible = false
 
     /**
+     * Bumped every time the input view is hidden (onFinishInputView /
+     * onWindowHidden). The UI keys swipeController.reset() off it, so any taps
+     * parked behind a pending decode are dropped instead of running after the
+     * keyboard has closed (S-taps-after-hide).
+     */
+    internal var hiddenSession by mutableIntStateOf(0)
+        private set
+
+    /**
      * Bumped when a suggestion is taken back, so the strip recomputes its
      * completions instead of keeping the list it built for the same prefix.
      */
@@ -297,6 +306,7 @@ class ComposeInputMethodService : InputMethodService(),
                 neuralDecoder = neural,
                 imeAction = currentImeAction,
                 inputSession = inputSession,
+                hiddenSession = hiddenSession,
                 externalCaretMoves = externalCaretMoves,
                 cursorWantsShift = cursorWantsShift,
                 fieldInputKind = fieldInputKind,
@@ -479,6 +489,7 @@ class ComposeInputMethodService : InputMethodService(),
         resetInputState()
         saveLearnedWordsNow()
         leaveInputViewLifecycle()
+        hiddenSession++
     }
 
     override fun onWindowHidden() {
@@ -488,6 +499,7 @@ class ComposeInputMethodService : InputMethodService(),
         resetInputState()
         saveLearnedWordsNow()
         leaveInputViewLifecycle()
+        hiddenSession++
     }
 
     /**

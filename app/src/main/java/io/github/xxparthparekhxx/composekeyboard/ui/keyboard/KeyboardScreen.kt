@@ -95,6 +95,7 @@ fun KeyboardScreen(
     neuralDecoder: SwipeNeuralDecoder? = null,
     imeAction: Int = EditorInfo.IME_ACTION_UNSPECIFIED,
     inputSession: Int = 0,
+    hiddenSession: Int = 0,
     externalCaretMoves: Int = 0,
     cursorWantsShift: Boolean = false,
     fieldInputKind: FieldInputKind = FieldInputKind.TEXT,
@@ -228,6 +229,12 @@ fun KeyboardScreen(
 
         // A new field: a gesture decoded for the old one must not land here.
         LaunchedEffect(inputSession) {
+            swipeController.reset()
+        }
+
+        // The input view was hidden: drop any taps parked behind a pending
+        // decode so they cannot run after the keyboard has closed (S-taps-after-hide).
+        LaunchedEffect(hiddenSession) {
             swipeController.reset()
         }
 
