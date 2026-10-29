@@ -47,6 +47,7 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.xxparthparekhxx.composekeyboard.R
@@ -240,9 +241,13 @@ fun KeyboardScreen(
 
         // The service only names a word once it really took it back, so a
         // long-press on a suggestion nothing taught stays silent (B3).
-        LaunchedEffect(forgottenSuggestion) {
-            val word = forgottenSuggestion ?: return@LaunchedEffect
-            view.announceForAccessibility(context.getString(R.string.suggestion_forgotten, word))
+        val forgottenAnnouncement = forgottenSuggestion?.let {
+            stringResource(R.string.suggestion_forgotten, it)
+        }
+        LaunchedEffect(forgottenAnnouncement) {
+            if (forgottenAnnouncement != null) {
+                view.announceForAccessibility(forgottenAnnouncement)
+            }
         }
 
         val swipeAlternatives = typing.swipeAlternatives
