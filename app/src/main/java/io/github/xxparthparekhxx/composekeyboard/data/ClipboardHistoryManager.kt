@@ -63,51 +63,32 @@ class ClipboardHistoryManager(private val context: Context) {
     private val identityByItemId = HashMap<String, String>()
 
     /**
-     * The wall-clock time up to which this keyboard has already seen the
-     * clipboard, persisted so a deleted clip stays deleted across a process
-     * restart. Only one number is kept: no clip plaintext and no digest of it
-     * is ever persisted here.
+     * The timestamp of the last clip this keyboard saw, persisted so a deleted
+     * clip stays deleted across a process restart. Only one number is kept: no
+     * clip plaintext and no digest of it is ever persisted here.
      *
      * On API >= 26 the primary clip carries a wall-clock timestamp
-     * ([ClipDescription.getTimestamp]). A clip whose timestamp is at or below
-     * [lastClipboardSeenAt] was already seen — recorded or deliberately
-     * deleted — so it is never re-added. Only a newer timestamp is a genuine
-     * re-copy, and it advances [lastClipboardSeenAt].
+     * ([ClipDescription.getTimestamp]). A clip whose timestamp equals this
+     * mark is the same clip looking back at us — copied again but unchanged —
+     * so it is skipped. Any other stamp is a genuine re-copy, even after the
+     * wall clock moved backwards, because equality does not depend on the
+     * clock's direction. The mark advances to every stamp we record.
      *
      * On API < 26 there is no clip timestamp, so this mark cannot protect
      * against resurrection after a restart; the in-memory identities above
      * apply within a process only.
+     *
+     * The mark survives a reboot: the system clipboard is empty after one, so
+     * nothing stamped before it can come back, and a fresh clip carries a new
+     * stamp. The boot-count guard is therefore unnecessary.
      */
     private val prefs by lazy { context.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE) }
 
-    /**
-     * The mark only holds for the boot it was written in. The system
-     * clipboard does not survive a reboot, so nothing before it can come back,
-     * and a clip timestamp from a new boot must never be compared with an old
-     * mark: if a device stamped clips in a time base that restarts at boot,
-     * every new copy would sit below it and never be recorded.
-     */
     internal var lastClipboardSeenAt: Long
-        get() = if (prefs.getInt(KEY_SEEN_BOOT, -1) == currentBoot) {
-            prefs.getLong(KEY_LAST_CLIPBOARD_SEEN_AT, 0L)
-        } else {
-            0L
-        }
+        get() = prefs.getLong(KEY_LAST_CLIPBOARD_SEEN_AT, 0L)
         set(value) = prefs.edit {
             putLong(KEY_LAST_CLIPBOARD_SEEN_AT, value)
-            putInt(KEY_SEEN_BOOT, currentBoot)
         }
-
-    /**
-     * Read once: a process never outlives the boot it started in. Best effort:
-     * without a boot count the mark simply is not reset by a reboot, which is
-     * how it behaved before, so a failure is not worth reporting.
-     */
-    private val currentBoot: Int = try {
-        Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0)
-    } catch (_: RuntimeException) {
-        0
-    }
 
     /**
      * Captures started and not yet finished, whether they end up recording the
@@ -270,11 +251,12 @@ class ClipboardHistoryManager(private val context: Context) {
         val timestamp = read.clipTimestamp
         var keepStoredAge = false
         if (timestamp > 0L) {
-            // API >= 26: trust the system-set wall-clock timestamp. A clip at
-            // or before lastClipboardSeenAt was already seen — recorded or
-            // deliberately deleted — so it stays gone across restarts. Only a
-            // newer timestamp is a genuine re-copy.
-            if (timestamp <= lastClipboardSeenAt) return
+            // API >= 26: trust the system-set wall-clock timestamp. Only the
+            // current primary clip can ever be re-seen, and every setPrimaryClip
+            // stamps a new time, so a clip whose stamp equals the last-seen
+            // mark is the same clip looking back at us — skip it. Any other
+            // stamp is a genuine re-copy, even after the clock moved backwards.
+            if (timestamp == lastClipboardSeenAt) return
             lastClipboardSeenAt = timestamp
         } else {
             // API < 26 (or a runtime that reports no timestamp): fall back to
@@ -529,10 +511,8 @@ class ClipboardHistoryManager(private val context: Context) {
 
         /** SharedPreferences file holding [lastClipboardSeenAt]. */
         private const val PREFS_FILE = "clipboard_history"
-        /** Key for the wall-clock time up to which the clipboard has been seen. */
+        /** Key for the timestamp of the last clip this keyboard saw. */
         private const val KEY_LAST_CLIPBOARD_SEEN_AT = "lastClipboardSeenAt"
-        /** Boot count the mark was written in; see [lastClipboardSeenAt]. */
-        private const val KEY_SEEN_BOOT = "lastClipboardSeenBoot"
 
         const val MAX_ITEMS = 50
         const val MAX_PINNED = 20
