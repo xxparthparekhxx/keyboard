@@ -121,6 +121,25 @@ class KeyboardKeyTest {
         assertEquals(emptyList<String>(), alternates)
     }
 
+    // L-12 (Shift part): a long hold on Shift must not toggle shift a second
+    // time. The long-press path does nothing for Shift, and release types the
+    // key once, so a long hold ends in UPPERCASE — not back in LOWERCASE.
+    @Test
+    fun longHoldOnShift_togglesShiftOnlyOnce() {
+        showKey(KeyModel(KeyType.Shift))
+        composeRule.mainClock.autoAdvance = false
+
+        composeRule.onNodeWithContentDescription("Shift").performTouchInput { down(center) }
+        composeRule.mainClock.advanceTimeBy(600)
+        composeRule.onNodeWithContentDescription("Shift").performTouchInput { up() }
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+
+        // Shift types itself once on release; a long hold must not toggle it
+        // back to LOWERCASE a second time (L-12).
+        assertEquals(listOf(KeyType.Shift), presses)
+    }
+
     @Test
     fun clickSemanticsAction_pressesTheKey() {
         showKey(KeyModel(KeyType.Character("x")))
