@@ -265,7 +265,6 @@ class SwipeDictionary internal constructor(
      * Returns top word autocompletions for the given typed prefix, ordered by word frequency.
      * Fast (<0.1ms) and allocation-minimal.
      */
-
     fun getCompletions(rawPrefix: String, maxCount: Int = 4): List<String> {
         if (!isLoaded || rawPrefix.isEmpty()) return emptyList()
         val prefix = rawPrefix.lowercase()
