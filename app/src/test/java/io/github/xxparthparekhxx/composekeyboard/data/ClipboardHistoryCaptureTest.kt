@@ -7,6 +7,8 @@ import android.content.Context
 import android.os.SystemClock
 import android.provider.Settings
 import io.github.xxparthparekhxx.composekeyboard.service.ComposeInputMethodService
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -17,12 +19,20 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * Captures must react to the clipboard content changing, not to the keyboard
  * simply regaining focus: re-seeing the same clip never refreshes its
  * timestamp, a deleted clip stays deleted while its content is still current,
  * and nothing is recorded while this keyboard is not the selected IME.
+ *
+ * Captures run on a background thread, so tests await the capture coroutine
+ * through [captureAndAwait] instead of sleeping for "nothing happened".
+ * The persisted [lastClipboardSeenAt][ClipboardHistoryManager.lastClipboardSeenAt]
+ * mark is shared across manager instances, so every test that captures starts
+ * from a fresh mark via [freshManager].
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35]) // SDK 36+ needs Java 21; 35 is the newest this suite runs (see ComposeInputMethodServiceTest).
@@ -42,62 +52,76 @@ class ClipboardHistoryCaptureTest {
         selectOurIme()
     }
 
+    /** A manager whose persisted seen-past mark is reset, as a fresh process. */
+    private fun freshManager(): ClipboardHistoryManager {
+        val manager = ClipboardHistoryManager(context)
+        manager.lastClipboardSeenAt = 0L
+        return manager
+    }
+
+    /** Runs a capture and waits for the capture coroutine to finish. */
+    private fun captureAndAwait(manager: ClipboardHistoryManager) {
+        val latch = CountDownLatch(1)
+        manager.onCaptureFinished = { latch.countDown() }
+        manager.captureCurrentClip()
+        assertTrue("capture coroutine did not complete", latch.await(5, TimeUnit.SECONDS))
+    }
+
     @Test
     fun capture_skipsRecordingWhenAnotherKeyboardIsSelected() {
         putDefaultIme("com.example.otherkeyboard/.OtherImeService")
         setPrimaryText("hello")
-        val manager = ClipboardHistoryManager(context)
-        manager.captureCurrentClip()
+        val manager = freshManager()
+        captureAndAwait(manager)
+        // With the IME gate nothing is recorded. Without it, "hello" would be
+        // recorded and this assertion would fail — so the test really
+        // exercises the gate instead of returning at once (L-9).
+        assertTrue(manager.history.value.isEmpty())
 
-        val history = awaitHistory(manager) { true }
-        assertTrue(history.isEmpty())
+        // Once this keyboard is selected again, the same clip is recorded.
+        selectOurIme()
+        captureAndAwait(manager)
+        assertEquals("hello", manager.history.value.first().text)
     }
 
     @Test
     fun capture_recordsWhenThisKeyboardIsSelected() {
         setPrimaryText("hello")
-        val manager = ClipboardHistoryManager(context)
-        manager.captureCurrentClip()
-
-        val history = awaitHistory(manager) { history -> history.size == 1 }
-        assertEquals("hello", history.first().text)
+        val manager = freshManager()
+        captureAndAwait(manager)
+        assertEquals("hello", manager.history.value.first().text)
     }
 
     @Test
     fun capture_reSeeingTheSameClip_neitherRefreshesTimestampNorMoves() {
         setPrimaryText("first")
-        val manager = ClipboardHistoryManager(context)
-        manager.captureCurrentClip()
+        val manager = freshManager()
+        captureAndAwait(manager)
+        val captured = manager.history.value.first()
 
-        val history = awaitHistory(manager) { history -> history.size == 1 }
-        val captured = history.first()
-
-        Thread.sleep(30)
-        manager.captureCurrentClip()
-        Thread.sleep(100)
-
+        // Re-focusing a field re-sees the same clip: its timestamp and place
+        // are untouched (no new copy happened).
+        captureAndAwait(manager)
         assertEquals(listOf(captured), manager.history.value)
     }
 
     @Test
     fun capture_deletedClip_staysGoneUntilTheClipboardChanges() {
         setPrimaryText("alpha")
-        val manager = ClipboardHistoryManager(context)
-        manager.captureCurrentClip()
+        val manager = freshManager()
+        captureAndAwait(manager)
         val captured = awaitHistory(manager) { history -> history.size == 1 }.first()
-
         manager.deleteClip(captured.id)
         awaitHistory(manager) { history -> history.isEmpty() }
 
-        // A field regains focus while the very same clip is still current.
-        manager.captureCurrentClip()
-        settle()
+        // A field regains focus while the very same clip is still current:
+        // the deletion outlasts the clipboard content.
+        captureAndAwait(manager)
         assertFalse(manager.history.value.any { it.text == "alpha" })
 
         // The clipboard content changes: the new clip is recorded, alpha stays gone.
         setPrimaryText("beta")
-        manager.captureCurrentClip()
-        settle()
+        captureAndAwait(manager)
         assertEquals("beta", manager.history.value.first().text)
         assertFalse(manager.history.value.any { it.text == "alpha" })
     }
@@ -106,48 +130,48 @@ class ClipboardHistoryCaptureTest {
      * API < 26 has no clip timestamps, so identity is the text digest: a clip
      * re-copied verbatim carries the same identity, and a deleted clip stays
      * gone even though the very same content is back on the clipboard.
+     * Deletions are remembered in memory only, so on these older devices a
+     * deleted clip can resurrect after a process restart.
      */
     @Test
     @Config(sdk = [24])
     fun capture_deletedClip_onDigestIdentities_staysGoneEvenWhenReSeen() {
         setPrimaryText("alpha")
-        val manager = ClipboardHistoryManager(context)
-        manager.captureCurrentClip()
+        val manager = freshManager()
+        captureAndAwait(manager)
         val captured = awaitHistory(manager) { history -> history.size == 1 }.first()
         manager.deleteClip(captured.id)
         awaitHistory(manager) { history -> history.isEmpty() }
 
         // The same text is copied again; the digest identity is unchanged.
         setPrimaryText("alpha")
-        manager.captureCurrentClip()
-        settle()
+        captureAndAwait(manager)
         assertTrue(manager.history.value.isEmpty())
 
         setPrimaryText("beta")
-        manager.captureCurrentClip()
-        settle()
+        captureAndAwait(manager)
         assertEquals("beta", manager.history.value.first().text)
     }
 
     @Test
     fun capture_clearedClips_stayGoneUntilTheClipboardChanges() {
         setPrimaryText("alpha")
-        val manager = ClipboardHistoryManager(context)
-        manager.captureCurrentClip()
+        val manager = freshManager()
+        captureAndAwait(manager)
         awaitHistory(manager) { history -> history.size == 1 }
 
         manager.clearAllUnpinned()
         awaitHistory(manager) { history -> history.isEmpty() }
 
-        manager.captureCurrentClip()
-        settle()
+        // The cleared clip is still on the clipboard and must not come back.
+        captureAndAwait(manager)
         assertTrue(manager.history.value.isEmpty())
     }
 
     @Test
     fun capture_truncatesVeryLongClips() {
         val text = "x".repeat(ClipboardHistoryManager.MAX_CLIP_CHARS + 10)
-        val manager = ClipboardHistoryManager(context)
+        val manager = freshManager()
         manager.addClip(text)
 
         val history = awaitHistory(manager) { history -> history.size == 1 }
@@ -185,6 +209,29 @@ class ClipboardHistoryCaptureTest {
         assertEquals(original, corruptFile.readText())
     }
 
+    /**
+     * M-4: a clip the user deleted must not come back after the keyboard
+     * process restarts, nor when deleted before the process's first capture.
+     */
+    @Test
+    fun capture_afterProcessRestart_deletedClip_staysGone() {
+        setPrimaryText("alpha")
+        val manager1 = freshManager()
+        captureAndAwait(manager1)
+        val id = awaitHistory(manager1) { history -> history.size == 1 }.first().id
+
+        // The user deletes the clip while it remains on the clipboard.
+        manager1.deleteClip(id)
+        awaitHistory(manager1) { history -> history.isEmpty() }
+
+        // Simulate a new process: a fresh manager reads the persisted
+        // lastClipboardSeenAt, which was advanced to this clip's timestamp
+        // when it was captured, so re-seeing the same clip is skipped.
+        val manager2 = ClipboardHistoryManager(context)
+        captureAndAwait(manager2)
+        assertTrue(manager2.history.value.isEmpty())
+    }
+
     @Test
     fun capture_afterProcessRestart_keepsAStoredClipsAge() {
         // A clip copied 50 minutes ago is still on the clipboard when the
@@ -192,8 +239,8 @@ class ClipboardHistoryCaptureTest {
         // must not restart its one-hour expiry.
         val copiedAt = System.currentTimeMillis() - 50 * 60 * 1000L
         historyFile.writeText(
-            org.json.JSONArray().put(
-                org.json.JSONObject()
+            JSONArray().put(
+                JSONObject()
                     .put("id", "stored")
                     .put("text", "still on the clipboard")
                     .put("timestamp", copiedAt)
@@ -201,13 +248,28 @@ class ClipboardHistoryCaptureTest {
             ).toString()
         )
         setPrimaryText("still on the clipboard")
-        val manager = ClipboardHistoryManager(context)
+        val manager = freshManager()
+        // Simulate the previous process having already seen this clip: the
+        // persisted seen-past mark is at least its copy time.
+        manager.lastClipboardSeenAt = copiedAt
         awaitHistory(manager) { history -> history.size == 1 }
 
-        manager.captureCurrentClip()
-        settle()
+        captureAndAwait(manager)
 
         assertEquals(copiedAt, manager.history.value.single().timestamp)
+    }
+
+    @Test
+    fun capture_afterProcessRestart_newCopy_recorded() {
+        // A genuine new copy after a restart (its timestamp is newer than the
+        // persisted seen-past mark) is recorded as usual.
+        val manager = freshManager()
+        manager.lastClipboardSeenAt = 50L
+        awaitHistory(manager) { history -> history.isEmpty() }
+
+        setPrimaryText("beta")
+        captureAndAwait(manager)
+        assertEquals("beta", manager.history.value.first().text)
     }
 
     private fun setPrimaryText(text: String) {
@@ -243,10 +305,4 @@ class ClipboardHistoryCaptureTest {
         }
         return corruptFile.exists()
     }
-
-    /** Waits a short while, long enough for the async captures to flush. */
-    private fun settle() {
-        Thread.sleep(300)
-    }
-
 }
