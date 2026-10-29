@@ -315,9 +315,10 @@ class SwipeBeam(
             var nodeCap = 1 shl 16
             var firstChild = IntArray(nodeCap) { -1 }
             var wordAt = IntArray(nodeCap) { -1 }
-            var nextSameNode = IntArray(nodeCap) { -1 }
             var depth = ByteArray(nodeCap)
             var last = ByteArray(nodeCap) { (-1).toByte() }
+            // Indexed by word, not by node: a word's next spelling on the same path.
+            val nextSameNode = IntArray(words.size) { -1 }
             var nodeCount = 1
 
             var edgeCap = 1 shl 16
@@ -330,7 +331,6 @@ class SwipeBeam(
                 val n = nodeCap * 2
                 firstChild = firstChild.copyOf(n).also { java.util.Arrays.fill(it, nodeCap, n, -1) }
                 wordAt = wordAt.copyOf(n).also { java.util.Arrays.fill(it, nodeCap, n, -1) }
-                nextSameNode = nextSameNode.copyOf(n).also { java.util.Arrays.fill(it, nodeCap, n, -1) }
                 depth = depth.copyOf(n)
                 last = last.copyOf(n).also { java.util.Arrays.fill(it, nodeCap, n, (-1).toByte()) }
                 nodeCap = n
@@ -420,7 +420,7 @@ class SwipeBeam(
                 cl,
                 cn,
                 wordAt.copyOf(nodeCount),
-                nextSameNode.copyOf(nodeCount),
+                nextSameNode,
                 depth.copyOf(nodeCount),
                 last.copyOf(nodeCount)
             )

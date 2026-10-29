@@ -2,7 +2,6 @@ package io.github.xxparthparekhxx.composekeyboard.input.swipe.nn
 
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Test
 import java.io.File
 import java.io.FileInputStream
@@ -73,12 +72,30 @@ class SwipeBeamTrieCollisionTest {
         assertBothReachable(beam, "email", "e-mail")
     }
 
+    @Test
+    fun lexiconWithMoreSpellingsThanNodes_keepsEverySpelling() {
+        // Four spellings share one two-letter path, so the trie has fewer
+        // nodes (root, a, b) than words. The spelling chain must still cover
+        // every word index.
+        val words = listOf("ab", "a'b", "a-b", "ab'")
+        val beam = SwipeBeam.build(words, intArrayOf(100, 90, 80, 70))
+
+        val found = reachable(beam, "ab")
+        assertTrue("every spelling of a-b reachable; found $found", found.containsAll(words))
+    }
+
     /**
      * Emits the letter path of [a] (apostrophes/hyphens skipped) then blank, and
      * checks both [a] and [b] surface among the beam results.
      */
     private fun assertBothReachable(beam: SwipeBeam, a: String, b: String) {
-        val letters = a.filter { it in 'a'..'z' }.map { it - 'a' }
+        val found = reachable(beam, a)
+        assertTrue("$a and $b both reachable from their shared path; found $found", a in found && b in found)
+    }
+
+    /** Emits the letter path of [path] then blanks, and returns every word the beam offers. */
+    private fun reachable(beam: SwipeBeam, path: String): Set<String> {
+        val letters = path.filter { it in 'a'..'z' }.map { it - 'a' }
         val emissions = FloatArray(SwipeNet.T_OUT * (SwipeNet.ALPHABET + 1)) { -10f }
         for (t in letters.indices) {
             val base = t * (SwipeNet.ALPHABET + 1)
@@ -94,7 +111,6 @@ class SwipeBeamTrieCollisionTest {
         val outScore = FloatArray(8)
         val count = beam.search(emissions, beamWidth = 50, out = out, outScore = outScore)
 
-        val found = out.take(count).filter { it != null }.toSet()
-        assertTrue("$a and $b both reachable from their shared path; found $found", a in found && b in found)
+        return out.take(count).filterNotNull().toSet()
     }
 }
