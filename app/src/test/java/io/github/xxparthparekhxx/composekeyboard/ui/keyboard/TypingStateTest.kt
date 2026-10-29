@@ -158,17 +158,28 @@ class TypingStateTest {
         assertEquals("text: ", actions.log.last())
     }
 
-    // A5 in a field without sentence shortcuts: the pick already left a space,
-    // so the tap must not add a second one.
+    // A field without sentence shortcuts gets no period; the tap is a space.
     @Test
-    fun spaceAfterPickedSuggestion_outsideProse_doesNotDoubleTheSpace() {
+    fun spaceAfterPickedSuggestion_outsideProse_isAPlainSpace() {
         val s = state().apply { onFieldStart(FieldInputKind.EMAIL) }
         val shown = s.suggestions("hel", null, true, { listOf("hello") }, { emptyList() })
         s.onSuggestionTapped(0, shown)
-        actions.log.clear()
 
         s.onKey(KeyType.Space)
-        assertTrue(actions.log.isEmpty())
+        assertEquals("text: ", actions.log.last())
+    }
+
+    // The pick only stands in for the first tap of a double-space: a space
+    // long after it is an ordinary space, not a full stop.
+    @Test
+    fun spaceLongAfterPickedSuggestion_isAPlainSpace() {
+        val s = state()
+        val shown = s.suggestions("hel", null, true, { listOf("hello") }, { emptyList() })
+        s.onSuggestionTapped(0, shown)
+        now += 10_000L
+
+        s.onKey(KeyType.Space)
+        assertEquals("text: ", actions.log.last())
     }
 
     @Test

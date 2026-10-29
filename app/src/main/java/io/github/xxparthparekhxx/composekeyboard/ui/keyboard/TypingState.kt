@@ -87,13 +87,6 @@ class TypingState(
     private var fieldKind: FieldInputKind = FieldInputKind.TEXT
 
     /**
-     * True while the caret sits after the automatic space committed with a
-     * picked suggestion. A space tapped then is the second tap of the
-     * double-space period, not a second space (A5).
-     */
-    private var autoSpaceAtCaret = false
-
-    /**
      * Sentence shortcuts — the double-space period and capitalising after a
      * full stop — need a field that takes prose: plain text that allows
      * auto-caps. Every other kind is ruled out, so password, PIN, phone,
@@ -142,7 +135,6 @@ class TypingState(
     /** A new field, or this field's layout changed. */
     fun onFieldStart(kind: FieldInputKind) {
         fieldKind = kind
-        autoSpaceAtCaret = false
         mode = if (kind.opensAsNumpad) {
             KeyboardMode.NUMPAD
         } else {
@@ -170,7 +162,6 @@ class TypingState(
         clearSwipeAlternatives()
         lastCommitted = ' '
         lastSpaceTapTime = 0L
-        autoSpaceAtCaret = false
     }
 
     fun clearSwipeAlternatives() {
@@ -209,7 +200,6 @@ class TypingState(
         lastCommitted = 'a'
         lastNonSpaceChar = 'a'
         lastSpaceTapTime = 0L
-        autoSpaceAtCaret = false
         if (mode == KeyboardMode.UPPERCASE) mode = KeyboardMode.LOWERCASE
     }
 
@@ -223,15 +213,16 @@ class TypingState(
                 selectedSuggestion = index
                 actions.replaceSwipeWord(word)
             }
-            autoSpaceAtCaret = false
             return
         }
         actions.pickSuggestion(word)
         // The pick ends with a space, like a typed word followed by space.
         lastNonSpaceChar = word.lastOrNull() ?: lastNonSpaceChar
         lastCommitted = ' '
-        lastSpaceTapTime = 0L
-        autoSpaceAtCaret = true
+        // The pick committed a space, so a space tapped right after it is the
+        // second tap of the double-space period (A5). Only right after: the
+        // usual timing window still applies.
+        lastSpaceTapTime = clock()
         if (mode == KeyboardMode.UPPERCASE) mode = KeyboardMode.LOWERCASE
     }
 
@@ -250,7 +241,6 @@ class TypingState(
         lastCommitted = alt.firstOrNull() ?: lastCommitted
         lastNonSpaceChar = lastCommitted
         lastSpaceTapTime = 0L
-        autoSpaceAtCaret = false
         clearSwipeAlternatives()
         if (autoCapitalization && isAlphaMode && mode == KeyboardMode.UPPERCASE) {
             mode = KeyboardMode.LOWERCASE
@@ -269,7 +259,6 @@ class TypingState(
             is KeyType.Backspace -> {
                 actions.deleteBackward()
                 lastSpaceTapTime = 0L
-                autoSpaceAtCaret = false
                 clearSwipeAlternatives()
             }
             is KeyType.Space -> onSpace()
@@ -277,7 +266,6 @@ class TypingState(
                 actions.performAction(imeAction)
                 clearSwipeAlternatives()
                 lastSpaceTapTime = 0L
-                autoSpaceAtCaret = false
                 lastCommitted = '\n'
                 lastNonSpaceChar = '\n'
             }
@@ -325,7 +313,6 @@ class TypingState(
         lastCommitted = char[0]
         lastNonSpaceChar = char[0]
         lastSpaceTapTime = 0L
-        autoSpaceAtCaret = false
         clearSwipeAlternatives()
         // Re-apply the caret's caps mode after every committed key, not only
         // when it changes, so a CAP_CHARACTERS field stays uppercase letter
@@ -338,13 +325,8 @@ class TypingState(
 
     private fun onSpace() {
         val now = clock()
-        // A picked suggestion already committed a space, so this tap is the
-        // second one of the shortcut whatever the timing (A5).
-        val afterPick = autoSpaceAtCaret
-        autoSpaceAtCaret = false
-        val doubleTap = afterPick ||
-            (now - lastSpaceTapTime < DOUBLE_TAP_MS && lastCommitted == ' ' &&
-                lastNonSpaceChar !in ".!?\n\t")
+        val doubleTap = now - lastSpaceTapTime < DOUBLE_TAP_MS && lastCommitted == ' ' &&
+            lastNonSpaceChar !in ".!?\n\t"
         if (doubleTap && allowsSentenceShortcuts) {
             // One action, so the service takes the space back and types ". "
             // as a single batched edit (A9).
@@ -353,11 +335,6 @@ class TypingState(
             lastNonSpaceChar = '.'
             if (autoCapitalization && isAlphaMode) mode = KeyboardMode.UPPERCASE
             lastSpaceTapTime = 0L
-        } else if (afterPick) {
-            // Outside prose there is no period to type, and the pick already
-            // left a space at the caret: a second one would just be a double space.
-            lastCommitted = ' '
-            lastSpaceTapTime = now
         } else {
             actions.commitText(" ")
             // A space after . ! ? ends the sentence; the next word starts
@@ -377,7 +354,6 @@ class TypingState(
         mode = target
         clearSwipeAlternatives()
         lastSpaceTapTime = 0L
-        autoSpaceAtCaret = false
     }
 
     companion object {

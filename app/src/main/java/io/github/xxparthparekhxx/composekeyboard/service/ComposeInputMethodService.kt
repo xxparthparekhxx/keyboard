@@ -162,7 +162,9 @@ class ComposeInputMethodService : InputMethodService(),
     /**
      * Selection updates still expected from space-bar trackpad key events.
      * DPAD moves are applied by the editor asynchronously, so the caret can
-     * only be re-read once the update that carries them arrives (A8).
+     * only be re-read once the update that carries them arrives (A8). Any
+     * edit of our own clears it: an editor that merges the updates would
+     * otherwise leave a count behind that turns typing echoes into caret moves.
      */
     private var cursorStepsPending = 0
 
@@ -541,6 +543,7 @@ class ComposeInputMethodService : InputMethodService(),
         currentWord = ""
         currentWordTypedHere = true
         autoSpaceAtCaret = false
+        cursorStepsPending = 0
 
         val before = ic.getTextBeforeCursor(1, 0)
         val needsSpace = !before.isNullOrEmpty() && !opensAWord(before[0])
@@ -594,6 +597,7 @@ class ComposeInputMethodService : InputMethodService(),
         val prefix = currentWord
         lastSwipeCommit = null
         autoSpaceAtCaret = false
+        cursorStepsPending = 0
 
         // Only replace the prefix if it really is what sits before the caret.
         if (prefix.isNotEmpty() && !textBeforeCaretIs(ic, prefix, ignoreCase = true)) {
@@ -642,6 +646,7 @@ class ComposeInputMethodService : InputMethodService(),
         lastSwipeCommit = null
         val wasAutoSpace = autoSpaceAtCaret
         autoSpaceAtCaret = false
+        cursorStepsPending = 0
         val isPunctuation = text.length == 1 && text[0] in ".,!?:;)]}\"'-"
         val isSpace = text == " "
 
@@ -681,6 +686,7 @@ class ComposeInputMethodService : InputMethodService(),
         previousWord = null
         lastSwipeCommit = null
         autoSpaceAtCaret = false
+        cursorStepsPending = 0
         handleEditorAction(actionId)
     }
 
@@ -689,6 +695,7 @@ class ComposeInputMethodService : InputMethodService(),
         val swipe = lastSwipeCommit
         lastSwipeCommit = null
         autoSpaceAtCaret = false
+        cursorStepsPending = 0
         if (swipe != null) {
             // The first backspace after a gesture takes the whole word, along
             // with the space that was inserted to separate it. Checked first:
@@ -1016,6 +1023,7 @@ class ComposeInputMethodService : InputMethodService(),
         val ic = currentInputConnection ?: return
         lastSwipeCommit = null
         autoSpaceAtCaret = false
+        cursorStepsPending = 0
         val hasSpace = textBeforeCaretIs(ic, " ")
 
         ic.beginBatchEdit()
@@ -1045,6 +1053,7 @@ class ComposeInputMethodService : InputMethodService(),
         val ic = currentInputConnection ?: return
         lastSwipeCommit = null
         autoSpaceAtCaret = false
+        cursorStepsPending = 0
 
         val before = try {
             ic.getTextBeforeCursor(1, 0)
