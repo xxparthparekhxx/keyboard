@@ -166,6 +166,47 @@
     <string name="desc_delete">Delete</string>
     <string name="desc_recent">Recent</string>
 
+    <!-- Emoji category headers (mapped from the Unicode group names) -->
+    <string name="emoji_group_smileys">Smileys &amp; Emotion</string>
+    <string name="emoji_group_people">People &amp; Body</string>
+    <string name="emoji_group_animals">Animals &amp; Nature</string>
+    <string name="emoji_group_food">Food &amp; Drink</string>
+    <string name="emoji_group_travel">Travel &amp; Places</string>
+    <string name="emoji_group_activities">Activities</string>
+    <string name="emoji_group_objects">Objects</string>
+    <string name="emoji_group_symbols">Symbols</string>
+    <string name="emoji_group_flags">Flags</string>
+
+    <!-- Popular emoji search chips (localised; values-es/ carries the Spanish set) -->
+    <string-array name="emoji_popular_tags">
+        <item>laugh</item>
+        <item>love</item>
+        <item>smile</item>
+        <item>fire</item>
+        <item>party</item>
+        <item>cry</item>
+        <item>cool</item>
+        <item>thanks</item>
+        <item>star</item>
+        <item>cat</item>
+        <item>dog</item>
+        <item>food</item>
+    </string-array>
+    <string-array name="emoji_popular_emojis">
+        <item>😂</item>
+        <item>❤️</item>
+        <item>😊</item>
+        <item>🔥</item>
+        <item>🎉</item>
+        <item>😭</item>
+        <item>😎</item>
+        <item>🙏</item>
+        <item>⭐</item>
+        <item>🐱</item>
+        <item>🐶</item>
+        <item>🍕</item>
+    </string-array>
+
     <!-- Home / setup -->
     <string name="home_try_it">Try it out</string>
     <string name="home_playground">Typing playground</string>
