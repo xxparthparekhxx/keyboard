@@ -130,6 +130,17 @@ class ComposeInputMethodService : InputMethodService(),
     internal var externalCaretMoves by mutableIntStateOf(0)
     private var inputViewVisible = false
 
+    /**
+     * Bumped when a suggestion is taken back, so the strip recomputes its
+     * completions instead of keeping the list it built for the same prefix.
+     */
+    internal var suggestionsRevision by mutableIntStateOf(0)
+        private set
+
+    /** The last word the strip actually took back, for the accessibility announcement. */
+    internal var forgottenSuggestion by mutableStateOf<String?>(null)
+        private set
+
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var dictionarySaveJob: Job? = null
 
@@ -303,9 +314,14 @@ class ComposeInputMethodService : InputMethodService(),
                 predictNextWords = { previous ->
                     nextWordPredictor.predict(previous, maxCount = NEXT_WORD_SUGGESTIONS)
                 },
+                suggestionRevision = suggestionsRevision,
+                forgottenSuggestion = forgottenSuggestion,
                 onSuggestionPicked = { word ->
                     playKeySound(AudioManager.FX_KEYPRESS_SPACEBAR)
                     commitSuggestion(word)
+                },
+                onSuggestionForgotten = { word ->
+                    forgetSuggestion(word)
                 },
                 onDoubleSpacePeriod = {
                     playKeySound(AudioManager.FX_KEYPRESS_SPACEBAR)
@@ -647,6 +663,34 @@ class ComposeInputMethodService : InputMethodService(),
         currentWordTypedHere = true
         currentWordOpenedUnderShift = false
         previousWord = word
+    }
+
+    /**
+     * Takes [word] back out of what this keyboard learned from the user (B3),
+     * along with the pair that predicted it from [previousWord]. Only a word
+     * the user taught can be taken back: for anything else the strip is left
+     * exactly as it was, with no haptic and no announcement.
+     *
+     * [SwipeDictionary.forget] writes the learned-word file before it returns,
+     * so it runs on IO; the decoder's trie is rebuilt there too, and the UI is
+     * told on the main thread afterwards.
+     */
+    internal fun forgetSuggestion(word: String) {
+        val previous = previousWord
+        forgottenSuggestion = null
+        serviceScope.launch {
+            val forgotten = withContext(Dispatchers.IO) {
+                val removed = swipeDictionary.forget(word)
+                if (!removed) return@withContext false
+                if (previous != null) nextWordPredictor.unlearn(previous, word)
+                neuralDecoder.value?.updateBeam(swipeDictionary)
+                nextWordPredictor.persist()
+                true
+            }
+            if (!forgotten) return@launch
+            forgottenSuggestion = word
+            suggestionsRevision++
+        }
     }
 
     internal fun handleTextInput(text: String) {

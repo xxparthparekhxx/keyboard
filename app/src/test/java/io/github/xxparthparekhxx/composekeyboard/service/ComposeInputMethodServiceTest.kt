@@ -2,6 +2,7 @@ package io.github.xxparthparekhxx.composekeyboard.service
 
 import android.os.Bundle
 import android.os.Handler
+import android.os.Looper
 import android.text.InputType
 import android.text.TextUtils
 import android.view.KeyEvent
@@ -16,13 +17,16 @@ import io.github.xxparthparekhxx.composekeyboard.data.InlineChipSpec
 import io.github.xxparthparekhxx.composekeyboard.data.SwipeDictionaryTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
 import org.robolectric.util.ReflectionHelpers
@@ -888,6 +892,53 @@ class ComposeInputMethodServiceTest {
     }
 
     // ---------------------------------------------------------------------
+    // 15. Forgetting a learned suggestion (B3)
+    // ---------------------------------------------------------------------
+
+    @Test
+    fun forgettingALearnedSuggestion_dropsItFromTheStripAndIsAnnounced() {
+        val fake = FakeInputConnection()
+        val info = textFieldInfo(caret = 0)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.swipeDictionary = SwipeDictionaryTest.createTestDictionary()
+
+        // A word the list has never heard of has to be seen twice before it can
+        // be offered (B3), so type and finish it twice, letter by letter.
+        repeat(2) {
+            "teh".forEach { service.handleTextInput(it.toString()) }
+            service.handleTextInput(" ")
+        }
+        assertTrue(service.swipeDictionary.getCompletions("teh").contains("teh"))
+
+        service.forgetSuggestion("teh")
+        awaitSuggestionsRevision(1)
+
+        assertFalse(service.swipeDictionary.getCompletions("teh").contains("teh"))
+        assertEquals("teh", service.forgottenSuggestion)
+    }
+
+    @Test
+    fun forgettingAWordThatWasNeverLearned_leavesEverythingAlone() {
+        val fake = FakeInputConnection()
+        val info = textFieldInfo(caret = 0)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.swipeDictionary = SwipeDictionaryTest.createTestDictionary()
+
+        service.forgetSuggestion("teh")
+        // Give the IO hop time to finish before asserting that it changed nothing.
+        val deadline = System.currentTimeMillis() + 250
+        while (System.currentTimeMillis() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(5)
+        }
+
+        assertEquals(0, service.suggestionsRevision)
+        assertNull(service.forgottenSuggestion)
+    }
+
+    // ---------------------------------------------------------------------
     // Helpers
     // ---------------------------------------------------------------------
 
@@ -895,6 +946,19 @@ class ComposeInputMethodServiceTest {
      * Mirrors what `InputMethodService.doStartInput` does internally, which is
      * package-private and unreachable from a test package.
      */
+    /**
+     * Forgetting writes on IO and comes back on the main thread, and
+     * Robolectric's main looper is paused, so pump it until the result lands.
+     */
+    private fun awaitSuggestionsRevision(expected: Int) {
+        val deadline = System.currentTimeMillis() + 2_000
+        while (service.suggestionsRevision < expected && System.currentTimeMillis() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(5)
+        }
+        assertEquals(expected, service.suggestionsRevision)
+    }
+
     private fun attachInput(fake: FakeInputConnection, editorInfo: EditorInfo?) {
         ReflectionHelpers.setField(service, "mStartedInputConnection", fake)
         ReflectionHelpers.setField(service, "mInputEditorInfo", editorInfo)

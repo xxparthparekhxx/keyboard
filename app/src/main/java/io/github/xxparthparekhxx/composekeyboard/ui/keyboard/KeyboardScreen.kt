@@ -49,6 +49,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import io.github.xxparthparekhxx.composekeyboard.R
 import io.github.xxparthparekhxx.composekeyboard.data.Capitalization
 import io.github.xxparthparekhxx.composekeyboard.data.ClipboardHistoryManager
 import io.github.xxparthparekhxx.composekeyboard.data.FieldInputKind
@@ -106,7 +107,10 @@ fun KeyboardScreen(
     currentWord: String = "",
     previousWord: String? = null,
     predictNextWords: (previous: String) -> List<String> = { emptyList() },
+    suggestionRevision: Int = 0,
+    forgottenSuggestion: String? = null,
     onSuggestionPicked: (String) -> Unit = {},
+    onSuggestionForgotten: (String) -> Unit = {},
     onDoubleSpacePeriod: () -> Unit = {},
     onDictationCommitted: (String) -> Unit = onTextInput,
     onHeightMultiplierChanged: (Float) -> Unit = {},
@@ -234,9 +238,19 @@ fun KeyboardScreen(
             if (externalCaretMoves != 0) typing.onExternalCaretMove()
         }
 
+        // The service only names a word once it really took it back, so a
+        // long-press on a suggestion nothing taught stays silent (B3).
+        LaunchedEffect(forgottenSuggestion) {
+            val word = forgottenSuggestion ?: return@LaunchedEffect
+            view.announceForAccessibility(context.getString(R.string.suggestion_forgotten, word))
+        }
+
         val swipeAlternatives = typing.swipeAlternatives
         val suggestions = remember(
-            currentWord, previousWord, mode, swipeAlternatives, fieldAllowsSuggestions
+            currentWord, previousWord, mode, swipeAlternatives, fieldAllowsSuggestions,
+            // A forgotten word leaves the dictionary, but the prefix is the
+            // same, so the memo has to be told to look again (B3).
+            suggestionRevision
         ) {
             typing.suggestions(
                 currentWord = currentWord,
@@ -288,6 +302,12 @@ fun KeyboardScreen(
                     },
                     onSuggestionSelected = { index ->
                         dispatcher.onSuggestionSelected(index, suggestions)
+                    },
+                    onSuggestionLongPressed = { word ->
+                        if (settings.hapticFeedback) {
+                            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        }
+                        onSuggestionForgotten(word)
                     }
                 )
             } else {

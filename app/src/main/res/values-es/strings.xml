@@ -22,6 +22,7 @@
     <string name="desc_settings">Ajustes</string>
 
     <string name="desc_suggestion">Sugerencia: %1$s</string>
+    <string name="suggestion_forgotten">Se eliminó «%1$s» de las sugerencias</string>
 
     <string name="voice_title">Dictado por voz</string>
     <string name="desc_close">Cerrar</string>
