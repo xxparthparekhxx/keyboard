@@ -126,7 +126,7 @@ class ComposeInputMethodService : InputMethodService(),
      * The UI keys its typed prefix and suggestions off it: a completion picked
      * after the caret moved would otherwise delete text at the new position.
      */
-    private var externalCaretMoves by mutableIntStateOf(0)
+    internal var externalCaretMoves by mutableIntStateOf(0)
     private var inputViewVisible = false
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -151,6 +151,13 @@ class ComposeInputMethodService : InputMethodService(),
      * back, the way it does after a swiped word (A5).
      */
     private var autoSpaceAtCaret = false
+
+    /**
+     * Selection updates still expected from space-bar trackpad key events.
+     * DPAD moves are applied by the editor asynchronously, so the caret can
+     * only be re-read once the update that carries them arrives (A8).
+     */
+    private var cursorStepsPending = 0
 
     /**
      * Predicts where our own edits leave the caret, so `onUpdateSelection`
@@ -259,7 +266,6 @@ class ComposeInputMethodService : InputMethodService(),
                     handleAction(actionId)
                 },
                 onMoveCursor = { offset ->
-                    resetInputState()
                     moveCursor(offset)
                 },
                 onSwipeWord = { word ->
@@ -451,7 +457,19 @@ class ComposeInputMethodService : InputMethodService(),
         // Caps follows the caret, including after our own commits and after
         // the user taps into the middle of a sentence.
         refreshCursorCaps()
-        if (selection.onUpdate(oldSelStart, oldSelEnd, newSelStart, newSelEnd)) return
+        val ours = selection.onUpdate(oldSelStart, oldSelEnd, newSelStart, newSelEnd)
+        if (cursorStepsPending > 0) {
+            // A trackpad move: the key events we sent are applied asynchronously,
+            // and their echo is indistinguishable from the user moving the caret.
+            // The word state was reset before the move, so re-read it where the
+            // editor says the caret is now (A8). The UI is told the caret moved,
+            // because what it remembers committing is no longer at the cursor.
+            cursorStepsPending--
+            syncWordFromEditor()
+            externalCaretMoves++
+            return
+        }
+        if (ours) return
         // The caret moved on its own — the user tapped elsewhere, or the app
         // rewrote the field. Whatever the last gesture put in is no longer
         // guaranteed to be sitting at the cursor, so neither whole-word
@@ -877,6 +895,7 @@ class ComposeInputMethodService : InputMethodService(),
     private fun resetInputState() {
         lastSwipeCommit = null
         autoSpaceAtCaret = false
+        cursorStepsPending = 0
         currentWord = ""
         currentWordTypedHere = true
         previousWord = null
@@ -918,13 +937,22 @@ class ComposeInputMethodService : InputMethodService(),
         }
     }
 
-    private fun moveCursor(offset: Int) {
+    /**
+     * Space-bar trackpad: moves the caret by one character per step. The DPAD
+     * key events land asynchronously and the editor reports them as a selection
+     * update, so the word at the caret is re-read there (see
+     * [onUpdateSelection]) rather than here, before the text has moved.
+     */
+    internal fun moveCursor(offset: Int) {
+        if (offset == 0) return
         val ic = currentInputConnection ?: return
+        resetInputState()
+        cursorStepsPending = if (offset > 0) offset else -offset
         if (offset > 0) {
             for (i in 0 until offset) {
                 sendKeyEdit(KeyEvent.KEYCODE_DPAD_RIGHT)
             }
-        } else if (offset < 0) {
+        } else {
             for (i in 0 until -offset) {
                 sendKeyEdit(KeyEvent.KEYCODE_DPAD_LEFT)
             }

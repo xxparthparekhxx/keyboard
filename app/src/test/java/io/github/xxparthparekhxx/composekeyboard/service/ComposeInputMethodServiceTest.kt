@@ -694,6 +694,49 @@ class ComposeInputMethodServiceTest {
     }
 
     // ---------------------------------------------------------------------
+    // 11. The space-bar trackpad re-reads the word (A8)
+    // ---------------------------------------------------------------------
+
+    @Test
+    fun trackpadMove_rereadsTheWordWhereTheCaretLanded() {
+        val fake = FakeInputConnection()
+        fake.seed("helo")
+        val info = textFieldInfo(caret = 4)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        assertEquals("helo", service.currentWord)
+
+        service.moveCursor(-1)
+        assertEquals(3, fake.caret)
+
+        // The editor reports where the DPAD key left the caret a beat later.
+        service.onUpdateSelection(4, 4, 3, 3, -1, -1)
+        assertEquals("hel", service.currentWord)
+
+        // Typing continues the word that is really at the caret, so the strip
+        // offers completions of "hell", not of "l".
+        service.handleTextInput("l")
+        assertEquals("hell", service.currentWord)
+    }
+
+    @Test
+    fun trackpadMove_isReportedAsACaretMove() {
+        val fake = FakeInputConnection()
+        fake.seed("helo")
+        val info = textFieldInfo(caret = 4)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+
+        service.moveCursor(-1)
+        service.onUpdateSelection(4, 4, 3, 3, -1, -1)
+
+        // The caret moved without any text being typed: the keyboard UI resets
+        // what it remembers committing (swipe alternatives, last character) the
+        // same way it does for a tap elsewhere in the field.
+        assertEquals(1, service.externalCaretMoves)
+    }
+
+    // ---------------------------------------------------------------------
     // Helpers
     // ---------------------------------------------------------------------
 
@@ -786,7 +829,17 @@ class ComposeInputMethodServiceTest {
         override fun getSelectedText(flags: Int): CharSequence? = null
 
         override fun sendKeyEvent(event: KeyEvent?): Boolean {
-            if (event != null) sentKeyCodes.add(event.keyCode)
+            if (event != null) {
+                sentKeyCodes.add(event.keyCode)
+                // A real editor applies DPAD asynchronously; moving on the down
+                // event lets a test report the selection update that follows.
+                if (event.action == KeyEvent.ACTION_DOWN) {
+                    when (event.keyCode) {
+                        KeyEvent.KEYCODE_DPAD_LEFT -> if (caret > 0) caret--
+                        KeyEvent.KEYCODE_DPAD_RIGHT -> if (caret < buffer.length) caret++
+                    }
+                }
+            }
             return true
         }
 
