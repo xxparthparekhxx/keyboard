@@ -188,6 +188,9 @@ fun KeyboardScreen(
             SwipeController(geometry, swipeDictionary, scope)
         }
         val swipeEnabled = settings.swipeTypingEnabled && isAlphaMode && fieldInputKind.allowsSwipe
+        // A preview bubble shows the character just typed on a 48 dp popup;
+        // in a password or PIN field that enlarges every secret on screen (C2).
+        val showKeyPopups = settings.showKeyPopups && !fieldInputKind.isSecret
 
         LaunchedEffect(inputSession, fieldInputKind) {
             typing.onFieldStart(fieldInputKind)
@@ -315,9 +318,7 @@ fun KeyboardScreen(
                             onSearchQueryChange = { typing.emojiSearchQuery = it },
                             hideBottomBar = typing.emojiSearching,
                             // Never record recents in incognito or password fields (C3).
-                            recordRecents = !isIncognito &&
-                                fieldInputKind != FieldInputKind.PASSWORD &&
-                                fieldInputKind != FieldInputKind.NUMBER_PASSWORD,
+                            recordRecents = !isIncognito && !fieldInputKind.isSecret,
                             onEmojiSelected = { emoji ->
                                 onTextInput(emoji)
                             },
@@ -449,7 +450,7 @@ fun KeyboardScreen(
                                         imeAction = imeAction,
                                         hapticEnabled = settings.hapticFeedback,
                                         fontScale = settings.fontScale,
-                                        showKeyPopups = settings.showKeyPopups,
+                                        showKeyPopups = showKeyPopups,
                                         onKeyPress = stableKeyPress,
                                         modifier = Modifier.fillMaxSize()
                                     )
@@ -463,6 +464,7 @@ fun KeyboardScreen(
                                     imeAction = imeAction,
                                     settings = settings,
                                     geometry = geometry,
+                                    showKeyPopups = showKeyPopups,
                                     onKeyPress = stableKeyPress,
                                     onKeyLongPress = stableKeyLongPress,
                                     onPopupSelected = stablePopup,
@@ -591,6 +593,8 @@ private fun EmojiSearchKeyboard(
                 imeAction = imeAction,
                 settings = settings,
                 geometry = null,
+                // Search rows sit over the panel, never over a secret field's keys.
+                showKeyPopups = settings.showKeyPopups,
                 onKeyPress = onKeyPress,
                 onKeyLongPress = onKeyLongPress,
                 onPopupSelected = onPopupSelected
@@ -619,6 +623,7 @@ private fun KeyRow(
     imeAction: Int,
     settings: KeyboardSettings,
     geometry: SwipeKeyGeometry?,
+    showKeyPopups: Boolean,
     onKeyPress: (KeyType) -> Unit,
     onKeyLongPress: (KeyType) -> Unit,
     onPopupSelected: (String) -> Unit,
@@ -642,7 +647,7 @@ private fun KeyRow(
                     imeAction = imeAction,
                     hapticEnabled = settings.hapticFeedback,
                     fontScale = settings.fontScale,
-                    showKeyPopups = settings.showKeyPopups,
+                    showKeyPopups = showKeyPopups,
                     onKeyPress = onKeyPress,
                     onKeyLongPress = onKeyLongPress,
                     onPopupSelected = onPopupSelected,
@@ -655,6 +660,13 @@ private fun KeyRow(
         if (spec.sideInset > 0.dp) Spacer(modifier = Modifier.width(spec.sideInset))
     }
 }
+
+/**
+ * Password and PIN fields: a key preview bubble would enlarge every secret on
+ * screen, and their contents must never reach emoji recents (C2, C3).
+ */
+internal val FieldInputKind.isSecret: Boolean
+    get() = this == FieldInputKind.PASSWORD || this == FieldInputKind.NUMBER_PASSWORD
 
 /**
  * Reports a letter key's cell to the swipe geometry every time it is placed.
