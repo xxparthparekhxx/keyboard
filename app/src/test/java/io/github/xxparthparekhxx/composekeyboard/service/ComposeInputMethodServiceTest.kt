@@ -1149,8 +1149,27 @@ class ComposeInputMethodServiceTest {
         assertEquals("teh", service.undoForgetWord)
 
         service.undoForget()
-        // The undo offer is consumed and the word is re-learned.
+        // The undo offer is consumed and the word is offered again: one
+        // sighting is not enough to put a learned word back in the lexicon.
         assertNull(service.undoForgetWord)
+        assertTrue(service.swipeDictionary.getCompletions("teh").contains("teh"))
+    }
+
+    @Test
+    fun textArrivingAfterTheKeyboardHid_isDropped() {
+        // A tap parked behind a swipe decode can run after the view hid; the
+        // field must not receive it (S-taps-after-hide).
+        val fake = FakeInputConnection()
+        fake.seed("hi")
+        val info = textFieldInfo(caret = 2)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+
+        service.onFinishInputView(true)
+        service.handleTextInput(",")
+        service.handleDelete()
+
+        assertEquals("hi", fake.text)
     }
 
     // M-5: a shipped word is only de-boosted, so there is no undo offer.

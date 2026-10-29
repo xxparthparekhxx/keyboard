@@ -316,11 +316,10 @@ class TypingState(
         }
     }
 
-    /** Single entry point for every key on every row. */
     /**
-     * Handles a key tap, using [atMillis] (the time the tap was made, not when
-     * it is processed) for double-tap timing so two taps parked behind a slow
-     * decode are still spaced by their real gap (S-double-shift).
+     * Single entry point for every key on every row. [atMillis] is when the
+     * tap was made, not when it is processed, so two taps parked behind a slow
+     * decode keep their real gap for double-tap timing (S-double-shift).
      */
     fun onKey(type: KeyType, atMillis: Long = clock()) {
         if (mode == KeyboardMode.EMOJI && emojiSearching) {

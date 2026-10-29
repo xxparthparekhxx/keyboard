@@ -689,6 +689,9 @@ class ComposeInputMethodService : InputMethodService(),
      * (empty for a next-word prediction), followed by a space.
      */
     internal fun commitSuggestion(word: String) {
+        // Only the visible keyboard edits; a tap parked behind a decode
+        // must not land after it was hidden (S-taps-after-hide).
+        if (!inputViewVisible) return
         val ic = currentInputConnection ?: return
         val prefix = currentWord
         lastSwipeCommit = null
@@ -743,16 +746,6 @@ class ComposeInputMethodService : InputMethodService(),
      * the user taught can be taken back: for anything else the strip is left
      * exactly as it was, with no haptic and no announcement.
      *
-     * [SwipeDictionary.forget] writes the learned-word file before it returns,
-     * so it runs on IO; the decoder's trie is rebuilt there too, and the UI is
-     * told on the main thread afterwards.
-     */
-    /**
-     * Takes [word] back out of what this keyboard learned from the user (B3),
-     * along with the pair that predicted it from [previousWord]. Only a word
-     * the user taught can be taken back: for anything else the strip is left
-     * exactly as it was, with no haptic and no announcement.
-     *
      * When the word actually left the lexicon (a promoted, learned word), the
      * strip offers an undo for [UNDO_WINDOW_MS]; tapping Undo re-learns it via
      * [learnWord] with deliberateCasing = false. For a shipped word, forget
@@ -771,15 +764,18 @@ class ComposeInputMethodService : InputMethodService(),
             val removed = withContext(Dispatchers.IO) {
                 val forgot = swipeDictionary.forget(word)
                 if (!forgot) return@withContext false
+                if (previous != null) nextWordPredictor.unlearn(previous, word)
                 // Only a promoted (learned) word leaves the lexicon; a shipped
                 // word keeps its base score and is merely de-boosted.
                 swipeDictionary.scoreOf(word) == 0
             }
             if (!removed) return@launch
+            // Saves the change and rebuilds the trie, so the word stops coming
+            // out of gestures too, not only out of the strip.
+            persistLearned()
             forgottenSuggestion = word
             undoForgetWord = word
             undoForgetPrevious = previous
-            if (previous != null) nextWordPredictor.unlearn(previous, word)
             forgottenEvent++
             suggestionsRevision++
             scheduleUndoExpiry()
@@ -791,11 +787,14 @@ class ComposeInputMethodService : InputMethodService(),
         val word = undoForgetWord ?: return
         val previous = undoForgetPrevious
         cancelUndo()
-        if (shouldLearnFromField(currentInputEditorInfo)) {
-            learnWord(word, deliberateCasing = false)
-            if (previous != null) learnPair(previous, word)
+        val normalized = SwipeDictionary.normalize(word) ?: return
+        // A learned word takes more than one sighting to enter the lexicon, so
+        // learn it until it is back there (twice today), not just once.
+        repeat(UNDO_RELEARN_LIMIT) {
+            if (swipeDictionary.scoreOf(normalized) == 0) learnWord(word, deliberateCasing = false)
         }
-        previousWord = word
+        if (previous != null) nextWordPredictor.learn(previous, word)
+        suggestionsRevision++
     }
 
     private fun cancelUndo() {
@@ -815,6 +814,9 @@ class ComposeInputMethodService : InputMethodService(),
     }
 
     internal fun handleTextInput(text: String) {
+        // Only the visible keyboard edits; a tap parked behind a decode
+        // must not land after it was hidden (S-taps-after-hide).
+        if (!inputViewVisible) return
         val ic = currentInputConnection ?: return
         val wasSwipe = lastSwipeCommit != null
         lastSwipeCommit = null
@@ -857,6 +859,9 @@ class ComposeInputMethodService : InputMethodService(),
     }
 
     internal fun handleAction(actionId: Int) {
+        // Only the visible keyboard edits; a tap parked behind a decode
+        // must not land after it was hidden (S-taps-after-hide).
+        if (!inputViewVisible) return
         finishCurrentWord()
         previousWord = null
         lastSwipeCommit = null
@@ -866,6 +871,9 @@ class ComposeInputMethodService : InputMethodService(),
     }
 
     internal fun handleDelete() {
+        // Only the visible keyboard edits; a tap parked behind a decode
+        // must not land after it was hidden (S-taps-after-hide).
+        if (!inputViewVisible) return
         val ic = currentInputConnection ?: return
         val swipe = lastSwipeCommit
         lastSwipeCommit = null
@@ -1121,12 +1129,6 @@ class ComposeInputMethodService : InputMethodService(),
     }
 
     /**
-     * Whether the letter just committed began a sentence, by Android's own
-     * sentence rules applied to the text before it. Fields this keyboard does
-     * not learn from are never read; there, and when the editor cannot say,
-     * the answer is "yes", which only ever keeps a casing from being learned.
-     */
-    /**
      * True when [before] is empty or ends in sentence-terminating punctuation,
      * so a dictated capital there begins a new sentence and keeps its case.
      * Checked on the trimmed text so trailing spaces don't hide the period.
@@ -1136,6 +1138,12 @@ class ComposeInputMethodService : InputMethodService(),
         return trimmed.isEmpty() || trimmed.last() in ".!?"
     }
 
+    /**
+     * Whether the letter just committed began a sentence, by Android's own
+     * sentence rules applied to the text before it. Fields this keyboard does
+     * not learn from are never read; there, and when the editor cannot say,
+     * the answer is "yes", which only ever keeps a casing from being learned.
+     */
     private fun letterStartedASentence(): Boolean {
         if (!shouldLearnFromField(currentInputEditorInfo)) return true
         val before = try {
@@ -1289,6 +1297,9 @@ class ComposeInputMethodService : InputMethodService(),
      * may have rewritten the text since it was committed (A9).
      */
     internal fun handleDoubleSpacePeriod() {
+        // Only the visible keyboard edits; a tap parked behind a decode
+        // must not land after it was hidden (S-taps-after-hide).
+        if (!inputViewVisible) return
         val ic = currentInputConnection ?: return
         lastSwipeCommit = null
         autoSpaceAtCaret = false
@@ -1451,6 +1462,8 @@ class ComposeInputMethodService : InputMethodService(),
         const val SAVE_DEBOUNCE_MS = SwipeConstants.SAVE_DEBOUNCE_MS
         /** How long an undo offer for a forgotten word stays on the strip. */
         private const val UNDO_WINDOW_MS = 4000L
+        /** Upper bound on the sightings an undo replays to re-promote a word. */
+        private const val UNDO_RELEARN_LIMIT = 3
         /** Long enough for family ZWJ sequences and subdivision-flag tags. */
         private const val GRAPHEME_LOOKBACK = 64
         /** Enough text before the caret to hold the current and the previous word. */
