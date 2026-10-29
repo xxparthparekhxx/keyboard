@@ -141,6 +141,35 @@ class TypingDispatcherTest {
     }
 
     @Test
+    fun pickedText_waitsForTheDecodeBeforeIt() {
+        val dictionary = SwipeDictionaryTest.createTestDictionary()
+        val decoder = buildNeuralDecoder(loadSwipeNet(), SwipeBeam.build(listOf("there"), intArrayOf(120)))
+        val controller = newController(dictionary)
+        controller.neural = decoder
+        val recorder = Recorder()
+        val dispatcher = TypingDispatcher(controller, TypingState(KeyboardMode.LOWERCASE, recorder))
+
+        val gate = CountDownLatch(1)
+        val blocker = thread(start = true) {
+            synchronized(decoder) { gate.await() }
+        }
+        try {
+            startPendingDecode(controller)
+            assertTrue(controller.hasPendingDecode)
+
+            dispatcher.onTextInput("😀")
+            assertEquals("the emoji must not be committed before the word", emptyList<String>(), recorder.log)
+
+            gate.countDown()
+            assertTrue(awaitUntil(5000) { recorder.log.isNotEmpty() })
+            assertEquals(listOf("text:😀"), recorder.log)
+        } finally {
+            gate.countDown()
+            blocker.join()
+        }
+    }
+
+    @Test
     fun keyTap_withNothingPending_isCommittedImmediately() {
         val dictionary = SwipeDictionaryTest.createTestDictionary()
         val controller = newController(dictionary)

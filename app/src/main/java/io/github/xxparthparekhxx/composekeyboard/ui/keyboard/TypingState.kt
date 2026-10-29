@@ -272,6 +272,20 @@ class TypingState(
     }
 
     /**
+     * Commits arbitrary text (an emoji, a clipboard clip, an OTP code) that was
+     * picked behind a gesture. Runs through [actions.commitText] and updates the
+     * last-committed tracking so a following space tap isn't mistaken for a
+     * double-space period.
+     */
+    fun onTextInput(text: String) {
+        actions.commitText(text)
+        lastCommitted = text.lastOrNull() ?: lastCommitted
+        lastNonSpaceChar = lastCommitted
+        lastSpaceTapTime = 0L
+        clearSwipeAlternatives()
+    }
+
+    /**
      * Commits the letter a gesture began on, standing in for the tap the swipe
      * machinery swallowed when recognition took the touch over (A12).
      * [letterIndex] is 0..25 for a..z, as

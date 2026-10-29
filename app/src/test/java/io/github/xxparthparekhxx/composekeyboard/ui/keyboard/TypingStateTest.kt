@@ -200,6 +200,17 @@ class TypingStateTest {
     }
 
     @Test
+    fun onTextInput_commitsTheTextAndResetsTheSpaceTimer() {
+        val s = state()
+        s.onTextInput("😀")
+        assertEquals(listOf("text:😀"), actions.log)
+        // A space right after a picked emoji is a plain space, not the second
+        // tap of a double-space period.
+        s.onKey(KeyType.Space)
+        assertEquals(listOf("text:😀", "text: "), actions.log)
+    }
+
+    @Test
     fun enter_performsTheFieldsAction() {
         val s = state().apply { imeAction = EditorInfo.IME_ACTION_SEND }
         s.onKey(KeyType.Enter)

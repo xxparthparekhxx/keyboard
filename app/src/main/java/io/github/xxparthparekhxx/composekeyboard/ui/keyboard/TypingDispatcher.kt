@@ -31,4 +31,7 @@ internal class TypingDispatcher(
 
     fun onSuggestionSelected(index: Int, shown: List<String>) =
         controller.runAfterPendingDecodes { typing.onSuggestionTapped(index, shown) }
+
+    /** Commits picked text (emoji, clipboard clip, OTP code) behind any pending decode (L-8). */
+    fun onTextInput(text: String) = controller.runAfterPendingDecodes { typing.onTextInput(text) }
 }

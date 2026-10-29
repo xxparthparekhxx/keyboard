@@ -310,8 +310,12 @@ fun KeyboardScreen(
                     otpCode = otpCode,
                     inlineSuggestions = inlineSuggestions,
                     onOtpSelected = { code ->
-                        onOtpSelected(code)
-                        typing.clearSwipeAlternatives()
+                        // Gate the OTP paste behind any pending swipe decode so the
+                        // code can't land before a word the user swiped earlier (L-8).
+                        swipeController.runAfterPendingDecodes {
+                            onOtpSelected(code)
+                            typing.clearSwipeAlternatives()
+                        }
                     },
                     onSuggestionSelected = { index ->
                         dispatcher.onSuggestionSelected(index, suggestions)
@@ -353,7 +357,7 @@ fun KeyboardScreen(
                             // Never record recents in incognito or password fields (C3).
                             recordRecents = !isIncognito && !fieldInputKind.isSecret,
                             onEmojiSelected = { emoji ->
-                                onTextInput(emoji)
+                                dispatcher.onTextInput(emoji)
                             },
                             onDelete = onDelete,
                             onSwitchToKeyboard = { typing.showLetters() },
@@ -386,7 +390,7 @@ fun KeyboardScreen(
                             onClearQuery = { typing.clearClipboardSearchQuery() },
                             onEndSearch = { typing.closeClipboardSearch() },
                             onClipSelected = { text ->
-                                onTextInput(text)
+                                dispatcher.onTextInput(text)
                             },
                             onClose = { typing.showLetters() },
                             // Two rows of clips while searching, so the key rows
@@ -486,7 +490,11 @@ fun KeyboardScreen(
                                 if (abs(accumulatedDrag) >= dragThreshold) {
                                     val steps = (accumulatedDrag / dragThreshold).toInt()
                                     typing.clearSwipeAlternatives()
-                                    onMoveCursor(steps)
+                                    // Gate the caret move behind any pending swipe decode so a trackpad
+                                    // drag can't overtake a word that is still landing (L-8).
+                                    swipeController.runAfterPendingDecodes {
+                                        onMoveCursor(steps)
+                                    }
                                     accumulatedDrag -= steps * dragThreshold
                                 }
                             }
