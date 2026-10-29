@@ -56,4 +56,26 @@ class EmojiCatalogSpanishTest {
         val mappedEmojis = lines.map { it.split("\t", limit = 2)[1] }.toSet()
         assertTrue("every mapped emoji must exist in emoji-test.txt", mappedEmojis.all { it in emojiSet })
     }
+
+    @Test
+    fun spanishKeywordSearch_ignoresAccents() {
+        val snapshot = EmojiCatalog.Snapshot(
+            entries = listOf(EmojiEntry("❤️", "heavy black heart", "Symbols", "1.0")),
+            categories = emptyList()
+        )
+        val keywords = mapOf("corazón" to listOf("❤️"))
+        // Typing without the accent must find the same emoji.
+        assertTrue(EmojiCatalog.search(snapshot, "corazon", keywords, 120).contains("❤️"))
+        assertTrue(EmojiCatalog.search(snapshot, "corazón", keywords, 120).contains("❤️"))
+    }
+
+    @Test
+    fun spanishGuayChipFindsAnEmoji() {
+        val snapshot = EmojiCatalog.Snapshot(
+            entries = listOf(EmojiEntry("😎", "smiling face with sunglasses", "Smileys & Emotion", "1.0")),
+            categories = emptyList()
+        )
+        val keywords = mapOf("guay" to listOf("😎"))
+        assertTrue(EmojiCatalog.search(snapshot, "guay", keywords, 120).contains("😎"))
+    }
 }
