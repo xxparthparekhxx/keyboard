@@ -29,6 +29,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -46,15 +47,18 @@ import io.github.xxparthparekhxx.composekeyboard.input.voice.VoiceInputControlle
 import io.github.xxparthparekhxx.composekeyboard.input.voice.WhisperAbi
 import io.github.xxparthparekhxx.composekeyboard.input.voice.WhisperModelState
 import io.github.xxparthparekhxx.composekeyboard.input.voice.WhisperModelStore
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Snapshot of everything voice typing needs, shared by the Settings row and the setup page. */
 internal data class VoiceStatus(
-    val supported: Boolean,
+    /** null while the native-library probe is still running off the main thread. */
+    val supported: Boolean?,
     val hasMic: Boolean,
     val model: WhisperModelState
 ) {
-    val ready: Boolean get() = supported && hasMic && model is WhisperModelState.Ready
+    val ready: Boolean get() = supported == true && hasMic && model is WhisperModelState.Ready
 }
 
 /**
@@ -78,8 +82,14 @@ internal fun rememberVoiceStatus(): VoiceStatus {
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
+    // Probe the native library off the main thread: WhisperAbi.isSupported()
+    // does a blocking dlopen that must not run during composition. Show nothing
+    // voice-specific until the result is known.
+    val supported by produceState<Boolean?>(initialValue = null) {
+        value = withContext(Dispatchers.IO) { WhisperAbi.isSupported() }
+    }
     return VoiceStatus(
-        supported = WhisperAbi.isSupported(),
+        supported = supported,
         hasMic = hasMic,
         model = modelState
     )
@@ -96,6 +106,9 @@ fun VoiceSetupScreen(modifier: Modifier = Modifier) {
     val store = remember { WhisperModelStore.getInstance(context) }
     val scope = rememberCoroutineScope()
     val status = rememberVoiceStatus()
+    // The native-library probe runs off the main thread; until it is known
+    // whether this device supports Whisper, show nothing voice-specific.
+    val supported = status.supported ?: return Unit
     // The permission dialog pauses the activity, so the resume re-read in
     // rememberVoiceStatus picks up the answer.
     val micLauncher = rememberLauncherForActivityResult(
@@ -119,7 +132,7 @@ fun VoiceSetupScreen(modifier: Modifier = Modifier) {
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     SettingsIcon(
-                        icon = if (status.supported) Icons.Default.Mic else Icons.Default.MicOff,
+                        icon = if (supported) Icons.Default.Mic else Icons.Default.MicOff,
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary
                     )
@@ -132,7 +145,7 @@ fun VoiceSetupScreen(modifier: Modifier = Modifier) {
                 Spacer(modifier = Modifier.height(12.dp))
                 Text(
                     text = when {
-                        !status.supported -> stringResource(R.string.set_voice_unsupported)
+                        !supported -> stringResource(R.string.set_voice_unsupported)
                         ready -> stringResource(R.string.set_voice_ready)
                         else -> stringResource(R.string.set_voice_intro)
                     },
@@ -142,7 +155,7 @@ fun VoiceSetupScreen(modifier: Modifier = Modifier) {
             }
         }
 
-        if (status.supported) {
+        if (supported) {
             item {
                 SettingsGroup(title = stringResource(R.string.set_voice_step_mic)) {
                     SetupStepTile(

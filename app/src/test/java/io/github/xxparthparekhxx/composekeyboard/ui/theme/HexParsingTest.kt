@@ -18,9 +18,13 @@ class HexParsingTest {
     }
 
     @Test
-    fun aarrggbbIsForcedOpaque() {
-        assertEquals(Color(0xFF112233), Color(parseHexColor("#80112233")!!))
-        assertEquals(Color(0xFF112233), Color(parseHexColor("#00112233")!!))
+    fun aarrggbbAcceptedOnlyWhenAlphaIsFF() {
+        assertEquals(Color(0xFF112233), Color(parseHexColor("#FF112233")!!))
+        // Any alpha other than FF is invalid: the existing invalid-hex state
+        // is shown instead of forcing the colour opaque (L-12).
+        assertNull(parseHexColor("#80112233"))
+        assertNull(parseHexColor("#00112233"))
+        assertNull(parseHexColor("#7F112233"))
     }
 
     @Test

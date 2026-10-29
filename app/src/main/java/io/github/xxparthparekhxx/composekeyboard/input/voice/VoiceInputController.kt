@@ -202,8 +202,11 @@ class VoiceInputController internal constructor(
                     VoiceUiState.Failed(failed?.messageRes ?: R.string.voice_download_failed)
                 }
             } catch (e: CancellationException) {
-                // User cancelled: back to the pre-download prompt (neutral, probe runs on next ask).
-                _state.value = VoiceUiState.Idle
+                // User cancelled: back to the pre-download prompt, whatever
+                // stateFromSupported says for the current supported/mic/model
+                // situation — never a bare Idle record button while the model
+                // is still missing (R2-L6).
+                _state.value = stateFromSupported(deps.isSupported())
                 throw e
             } finally {
                 collectJob.cancel()

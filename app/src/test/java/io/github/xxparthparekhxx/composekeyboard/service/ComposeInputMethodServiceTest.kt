@@ -1025,6 +1025,75 @@ class ComposeInputMethodServiceTest {
     }
 
     // ---------------------------------------------------------------------
+    // R2-M1: dictation keeps sentence-start capitals and names (D4)
+    // ---------------------------------------------------------------------
+
+    @Test
+    fun commitDictation_atStartOfNewLine_keepsCapital() {
+        // A newline is a sentence start, so "See" keeps its capital after
+        // "Hello\n". No leading space is inserted because a newline opens a word.
+        service.swipeDictionary = SwipeDictionaryTest.createTestDictionary()
+        val fake = FakeInputConnection()
+        fake.seed("Hello\n")
+        val info = textFieldInfo(caret = 5)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+
+        service.commitDictation("See you soon. ")
+
+        assertEquals("Hello\nSee you soon. ", fake.text)
+        assertEquals(listOf("See you soon. "), fake.committedTexts)
+    }
+
+    @Test
+    fun commitDictatedCommonName_midSentence_keepsCapital() {
+        // "John" is a name, not a function word: it keeps its capital mid
+        // sentence whatever its lexicon score (R2-M1).
+        service.swipeDictionary = SwipeDictionaryTest.createTestDictionary()
+        val fake = FakeInputConnection()
+        fake.seed("Tell ")
+        val info = textFieldInfo(caret = 6)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+
+        service.commitDictation("John said hi. ")
+
+        assertEquals("Tell John said hi. ", fake.text)
+    }
+
+    @Test
+    fun commitDictation_functionWord_midSentence_isLowercased() {
+        // "How" is a function word: Whisper's capital is brought back down.
+        service.swipeDictionary = SwipeDictionaryTest.createTestDictionary()
+        val fake = FakeInputConnection()
+        fake.seed("hello ")
+        val info = textFieldInfo(caret = 6)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+
+        service.commitDictation("How are you. ")
+
+        assertEquals("hello how are you. ", fake.text)
+    }
+
+    @Test
+    fun commitDictation_learnedName_midSentence_keepsCapital() {
+        // A name the user has boosted by learning still keeps its capital: names
+        // are never function words, so learning never forces them lowercase.
+        service.swipeDictionary = SwipeDictionaryTest.loadedDictionary(tmp.root, "vexlon\t100\n")
+        repeat(2) { service.swipeDictionary.learn("vexlon") }
+        val fake = FakeInputConnection()
+        fake.seed("Tell ")
+        val info = textFieldInfo(caret = 6)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+
+        service.commitDictation("Vexlon is here. ")
+
+        assertEquals("Tell Vexlon is here. ", fake.text)
+    }
+
+    // ---------------------------------------------------------------------
     // 14. Trim-memory hook (D3)
     // ---------------------------------------------------------------------
 

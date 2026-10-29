@@ -69,6 +69,18 @@ internal fun loudestWindowRms(samples: ShortArray, count: Int, window: Int): Dou
     return loudest
 }
 
+/** How many of the [window]-sample windows over the first [count] samples reach [threshold] RMS. */
+internal fun windowsAboveRms(samples: ShortArray, count: Int, window: Int, threshold: Double): Int {
+    val n = min(count, samples.size)
+    var above = 0
+    var from = 0
+    while (from < n) {
+        if (voiceRms(samples, from, min(from + window, n)) >= threshold) above++
+        from += window
+    }
+    return above
+}
+
 internal class VoiceRecorder(private val cacheDir: File) : RecorderSession {
 
     private val recording = AtomicBoolean(false)
@@ -141,14 +153,28 @@ internal class VoiceRecorder(private val cacheDir: File) : RecorderSession {
 
     override fun hasAudio(): Boolean = sampleCount > WavPcm.SAMPLE_RATE / 5
 
-    override fun hasSpeech(): Boolean =
-        loudestWindowRms(samples, sampleCount, SPEECH_WINDOW) >= MIN_SPEECH_RMS
+    override fun hasSpeech(): Boolean {
+        // A single 100 ms knock or the stop tap must not count as speech: at
+        // least 3 windows (300 ms) must clear the threshold. The threshold is
+        // fixed, not relative to the clip, so continuous speech with no pause
+        // in it still counts (R2-L7).
+        return windowsAboveRms(samples, sampleCount, SPEECH_WINDOW, MIN_SPEECH_RMS) >= SPEECH_WINDOWS_REQUIRED
+    }
+
+    /** Test seam: inject PCM samples so [hasSpeech] can be driven directly. */
+    internal fun injectSamples(pcm: ShortArray) {
+        require(pcm.size <= samples.size) { "sample buffer too large for the recorder" }
+        System.arraycopy(pcm, 0, samples, 0, pcm.size)
+        sampleCount = pcm.size
+    }
 
     companion object {
         private const val TAG = "VoiceRecorder"
 
         /** 100 ms: a syllable, so one spoken word lights up at least one window. */
         private const val SPEECH_WINDOW = WavPcm.SAMPLE_RATE / 10
+        /** A knock or stop tap is a single window; real speech sustains several. */
+        private const val SPEECH_WINDOWS_REQUIRED = 3
         const val MAX_SECONDS: Int = 30
     }
 }
