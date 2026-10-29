@@ -77,8 +77,9 @@ private fun Color.toHex(): String = String.format(Locale.ROOT, "%06X", 0xFFFFFF 
  * Parses a hex colour the user typed into the hex field.
  *
  * Accepts an optional `0x`/`0X` or `#` prefix, then `#RGB` (expanded to `#RRGGBB`),
- * `#RRGGBB` (opaque) or `#AARRGGBB` (alpha honoured). The alpha channel is never
- * truncated into the wrong colour. Returns null for anything else.
+ * `#RRGGBB` (opaque) or `#AARRGGBB`. Any alpha channel is forced to `FF`, so a
+ * key colour can never make the theme translucent over the app behind it.
+ * Returns null for anything else.
  */
 fun parseHexColor(text: String): Long? {
     var s = text.trim().uppercase(Locale.ROOT)
@@ -99,7 +100,7 @@ fun parseHexColor(text: String): Long? {
             ("FF" + expanded).toLong(16)
         }
         6 -> ("FF" + s).toLong(16)
-        8 -> s.toLong(16)
+        8 -> ("FF" + s.substring(2)).toLong(16) // force alpha opaque (L-12)
         else -> null
     }
 }
