@@ -69,19 +69,6 @@ internal fun loudestWindowRms(samples: ShortArray, count: Int, window: Int): Dou
     return loudest
 }
 
-/** The median RMS of the [window]-sample windows over the first [count] samples. */
-internal fun medianWindowRms(samples: ShortArray, count: Int, window: Int): Double {
-    val n = min(count, samples.size)
-    val windowCount = (n + window - 1) / window
-    val rms = DoubleArray(windowCount) { i ->
-        val from = i * window
-        voiceRms(samples, from, min(from + window, n))
-    }
-    rms.sort()
-    val mid = rms.size / 2
-    return if (rms.size % 2 == 1) rms[mid] else (rms[mid - 1] + rms[mid]) / 2.0
-}
-
 /** How many of the [window]-sample windows over the first [count] samples reach [threshold] RMS. */
 internal fun windowsAboveRms(samples: ShortArray, count: Int, window: Int, threshold: Double): Int {
     val n = min(count, samples.size)
@@ -167,12 +154,11 @@ internal class VoiceRecorder(private val cacheDir: File) : RecorderSession {
     override fun hasAudio(): Boolean = sampleCount > WavPcm.SAMPLE_RATE / 5
 
     override fun hasSpeech(): Boolean {
-        // A single 100 ms knock or the stop tap must not count as speech:
-        // at least 3 windows (300 ms) must clear the threshold. The
-        // threshold adapts to the clip's noise floor (3 x the median window
-        // RMS) but never drops below MIN_SPEECH_RMS.
-        val threshold = maxOf(MIN_SPEECH_RMS, 3.0 * medianWindowRms(samples, sampleCount, SPEECH_WINDOW))
-        return windowsAboveRms(samples, sampleCount, SPEECH_WINDOW, threshold) >= SPEECH_WINDOWS_REQUIRED
+        // A single 100 ms knock or the stop tap must not count as speech: at
+        // least 3 windows (300 ms) must clear the threshold. The threshold is
+        // fixed, not relative to the clip, so continuous speech with no pause
+        // in it still counts (R2-L7).
+        return windowsAboveRms(samples, sampleCount, SPEECH_WINDOW, MIN_SPEECH_RMS) >= SPEECH_WINDOWS_REQUIRED
     }
 
     /** Test seam: inject PCM samples so [hasSpeech] can be driven directly. */

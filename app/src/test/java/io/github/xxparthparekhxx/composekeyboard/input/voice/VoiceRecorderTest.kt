@@ -81,4 +81,13 @@ class VoiceRecorderTest {
         recorder.injectSamples(samples)
         assertTrue(recorder.hasSpeech())
     }
+
+    @Test
+    fun `continuous speech with no pause in it is speech`() {
+        // R2-L7: a gate relative to the clip's own median rejects someone who
+        // talks for the whole clip; a fixed bar does not.
+        val recorder = VoiceRecorder(File(System.getProperty("java.io.tmpdir")))
+        recorder.injectSamples(tone(3 * WavPcm.SAMPLE_RATE, 250.0))
+        assertTrue(recorder.hasSpeech())
+    }
 }

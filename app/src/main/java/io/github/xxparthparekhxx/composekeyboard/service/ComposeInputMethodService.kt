@@ -1051,39 +1051,6 @@ class ComposeInputMethodService : InputMethodService(),
         return text
     }
 
-    /**
-     * Closed class of English function words whose casing dictation may override
-     * mid-sentence: articles, pronouns other than "I", prepositions,
-     * conjunctions, auxiliary and modal verbs, and common adverbs. Names are
-     * never in this list, so a dictated "John", "David" or "Sarah" keeps its
-     * capital whatever its lexicon score (R2-M1). About 150 words.
-     */
-    private val FUNCTION_WORDS = setOf(
-        // articles
-        "a", "an", "the",
-        // pronouns (except "I")
-        "me", "you", "he", "she", "it", "we", "they", "him", "her", "us", "them",
-        "my", "your", "his", "its", "our", "their", "mine", "yours", "hers", "ours", "theirs",
-        // prepositions
-        "in", "on", "at", "to", "for", "of", "with", "by", "from", "as", "into",
-        "through", "during", "before", "after", "above", "below", "between",
-        "under", "over", "near", "upon", "against", "among", "across", "behind",
-        "beyond", "except", "per", "via", "within", "without",
-        // conjunctions
-        "and", "but", "or", "nor", "yet", "so", "for", "because", "although",
-        "though", "since", "unless", "until", "while", "whereas", "either",
-        "neither", "whether",
-        // auxiliaries and modals
-        "am", "is", "are", "was", "were", "be", "been", "being", "have", "has",
-        "had", "having", "do", "does", "did", "doing", "will", "would", "shall",
-        "should", "can", "could", "may", "might", "must", "ought", "need", "dare",
-        // common adverbs
-        "not", "very", "too", "quite", "rather", "just", "also", "only", "even",
-        "still", "then", "now", "today", "here", "there", "when", "where", "why",
-        "how", "yes", "once", "always", "never", "often", "sometimes", "usually",
-        "already", "again", "soon", "well", "much", "down", "up", "out", "off",
-        "back", "away", "together", "alone"
-    )
 
     /**
      * Updates the word tracking for committed [text]: letters extend
@@ -1492,6 +1459,40 @@ class ComposeInputMethodService : InputMethodService(),
         private const val WORD_CONTEXT_CHARS = 64
         /** Enough text before a word to find the end of the previous sentence. */
         private const val SENTENCE_LOOKBACK = 32
+
+        /**
+         * Closed class of English function words whose casing dictation may override
+         * mid-sentence: articles, pronouns other than "I", prepositions,
+         * conjunctions, auxiliary and modal verbs, and common adverbs. Names are
+         * never in this list, so a dictated "John", "David" or "Sarah" keeps its
+         * capital whatever its lexicon score (R2-M1). About 150 words.
+         */
+        private val FUNCTION_WORDS = setOf(
+            // articles
+            "a", "an", "the",
+            // pronouns (except "I")
+            "me", "you", "he", "she", "it", "we", "they", "him", "her", "us", "them",
+            "my", "your", "his", "its", "our", "their", "mine", "yours", "hers", "ours", "theirs",
+            // prepositions
+            "in", "on", "at", "to", "for", "of", "with", "by", "from", "as", "into",
+            "through", "during", "before", "after", "above", "below", "between",
+            "under", "over", "near", "upon", "against", "among", "across", "behind",
+            "beyond", "except", "per", "via", "within", "without",
+            // conjunctions
+            "and", "but", "or", "nor", "yet", "so", "for", "because", "although",
+            "though", "since", "unless", "until", "while", "whereas", "either",
+            "neither", "whether",
+            // auxiliaries and modals
+            "am", "is", "are", "was", "were", "be", "been", "being", "have", "has",
+            "had", "having", "do", "does", "did", "doing", "will", "would", "shall",
+            "should", "can", "could", "may", "might", "must", "ought", "need", "dare",
+            // common adverbs
+            "not", "very", "too", "quite", "rather", "just", "also", "only", "even",
+            "still", "then", "now", "today", "here", "there", "when", "where", "why",
+            "how", "yes", "once", "always", "never", "often", "sometimes", "usually",
+            "already", "again", "soon", "well", "much", "down", "up", "out", "off",
+            "back", "away", "together", "alone"
+        )
         private const val NEXT_WORD_SUGGESTIONS = 3
     }
 }
