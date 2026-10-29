@@ -3,6 +3,7 @@ package io.github.xxparthparekhxx.composekeyboard.service
 import android.os.Bundle
 import android.os.Handler
 import android.text.InputType
+import android.text.TextUtils
 import android.view.KeyEvent
 import android.view.inputmethod.CompletionInfo
 import android.view.inputmethod.CorrectionInfo
@@ -12,6 +13,7 @@ import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputContentInfo
 import io.github.xxparthparekhxx.composekeyboard.data.InlineChipSpec
+import io.github.xxparthparekhxx.composekeyboard.data.SwipeDictionaryTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -737,7 +739,78 @@ class ComposeInputMethodServiceTest {
     }
 
     // ---------------------------------------------------------------------
-    // 12. Dictation (D4)
+    // 12. Deliberate casing becomes a word's display form (A6)
+    // ---------------------------------------------------------------------
+
+    @Test
+    fun typedName_midSentence_keepsItsDeliberateCasing() {
+        val fake = FakeInputConnection()
+        val info = textFieldInfo(caret = 0)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.swipeDictionary = SwipeDictionaryTest.createTestDictionary()
+
+        // Shift is off mid-sentence, so every capital here is the user's own.
+        "Vexlon".forEach { service.handleTextInput(it.toString()) }
+        service.handleTextInput(" ")
+
+        assertEquals("Vexlon", service.swipeDictionary.getDisplayForm("vexlon"))
+    }
+
+    @Test
+    fun typedWord_withInnerCapitals_isDeliberateEvenAtASentenceStart() {
+        val fake = FakeInputConnection()
+        fake.capsMode = TextUtils.CAP_MODE_SENTENCES
+        val info = textFieldInfo(caret = 0).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        }
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.swipeDictionary = SwipeDictionaryTest.createTestDictionary()
+
+        // The leading capital is auto-shift's, but the one inside the word can
+        // only be the user's.
+        "QuorBex".forEach { service.handleTextInput(it.toString()) }
+        service.handleTextInput(" ")
+
+        assertEquals("QuorBex", service.swipeDictionary.getDisplayForm("quorbex"))
+    }
+
+    @Test
+    fun typedWord_atSentenceStartUnderAutoShift_staysLowercase() {
+        val fake = FakeInputConnection()
+        fake.capsMode = TextUtils.CAP_MODE_SENTENCES
+        val info = textFieldInfo(caret = 0).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        }
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.swipeDictionary = SwipeDictionaryTest.createTestDictionary()
+
+        // The keyboard capitalised this itself, so it says nothing about the word.
+        "Thorbly".forEach { service.handleTextInput(it.toString()) }
+        service.handleTextInput(" ")
+
+        assertEquals("thorbly", service.swipeDictionary.getDisplayForm("thorbly"))
+    }
+
+    @Test
+    fun pickedSuggestion_doesNotChangeTheDisplayCasing() {
+        val fake = FakeInputConnection()
+        fake.seed("vex")
+        val info = textFieldInfo(caret = 3)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.swipeDictionary = SwipeDictionaryTest.createTestDictionary()
+
+        // The user chose a word, not a casing (A6).
+        service.commitSuggestion("Vexlon")
+
+        assertEquals("vexlon", service.swipeDictionary.getDisplayForm("vexlon"))
+    }
+
+    // ---------------------------------------------------------------------
+    // 13. Dictation (D4)
     // ---------------------------------------------------------------------
 
     @Test
@@ -794,7 +867,7 @@ class ComposeInputMethodServiceTest {
     }
 
     // ---------------------------------------------------------------------
-    // 13. Trim-memory hook (D3)
+    // 14. Trim-memory hook (D3)
     // ---------------------------------------------------------------------
 
     @Test
@@ -848,6 +921,9 @@ class ComposeInputMethodServiceTest {
         val buffer = StringBuilder()
         var caret = 0
 
+        /** Caps mode the editor reports for the caret, as a real one would. */
+        var capsMode = 0
+
         val committedTexts = mutableListOf<String>()
         val deletions = mutableListOf<Pair<Int, Int>>()
         val sentKeyCodes = mutableListOf<Int>()
@@ -894,7 +970,7 @@ class ComposeInputMethodServiceTest {
 
         override fun setComposingRegion(start: Int, end: Int): Boolean = true
 
-        override fun getCursorCapsMode(reqModes: Int): Int = 0
+        override fun getCursorCapsMode(reqModes: Int): Int = capsMode
 
         override fun getTextBeforeCursor(n: Int, flags: Int): CharSequence? {
             if (caret <= 0) return ""

@@ -192,6 +192,13 @@ class ComposeInputMethodService : InputMethodService(),
     private var currentWordTypedHere = true
 
     /**
+     * Whether the caret wanted shift when [currentWord] got its first letter.
+     * A capital the keyboard's auto-shift supplied says nothing about the word
+     * itself, so only the other capitals are treated as deliberate (A6).
+     */
+    private var currentWordOpenedUnderShift = false
+
+    /**
      * The finished word before the caret, for next-word prediction. Null at
      * the start of a field or sentence and after punctuation.
      */
@@ -542,6 +549,7 @@ class ComposeInputMethodService : InputMethodService(),
         // Letters tapped before the gesture are abandoned, not learned.
         currentWord = ""
         currentWordTypedHere = true
+        currentWordOpenedUnderShift = false
         autoSpaceAtCaret = false
         cursorStepsPending = 0
 
@@ -637,6 +645,7 @@ class ComposeInputMethodService : InputMethodService(),
         learnPair(previousWord, word)
         currentWord = ""
         currentWordTypedHere = true
+        currentWordOpenedUnderShift = false
         previousWord = word
     }
 
@@ -711,6 +720,7 @@ class ComposeInputMethodService : InputMethodService(),
                 unlearnPair(swipe.previous, swipe.word)
                 currentWord = ""
                 currentWordTypedHere = true
+                currentWordOpenedUnderShift = false
                 previousWord = swipe.previous
                 return
             }
@@ -732,6 +742,7 @@ class ComposeInputMethodService : InputMethodService(),
         }
         if (currentWord.isNotEmpty()) {
             currentWord = currentWord.dropLast(1)
+            if (currentWord.isEmpty()) currentWordOpenedUnderShift = false
         } else {
             // Deleted back across a word boundary: the caret is now at the
             // end of an older word, which our own edits no longer describe.
@@ -859,6 +870,9 @@ class ComposeInputMethodService : InputMethodService(),
      */
     private fun trackInput(text: String) {
         if (text.length == 1 && WordContext.isWordChar(text[0])) {
+            // The caret's caps mode at the first letter is the only record of
+            // whether a leading capital was the user's or auto-shift's (A6).
+            if (currentWord.isEmpty()) currentWordOpenedUnderShift = cursorWantsShift
             currentWord += text
             return
         }
@@ -876,17 +890,28 @@ class ComposeInputMethodService : InputMethodService(),
     private fun finishCurrentWord(): String? {
         val word = currentWord
         val typedHere = currentWordTypedHere
+        val openedUnderShift = currentWordOpenedUnderShift
         currentWord = ""
         currentWordTypedHere = true
+        currentWordOpenedUnderShift = false
         if (word.isEmpty()) return null
         if (typedHere) {
             if (shouldLearnFromField(currentInputEditorInfo) && SwipeDictionary.normalize(word) != null) {
-                learnWord(word)
+                learnWord(word, deliberateCasing = isDeliberateCasing(word, openedUnderShift))
             }
             learnPair(previousWord, word)
         }
         return word
     }
+
+    /**
+     * True when the word's capitals are the user's own rather than the
+     * keyboard's auto-shift: a capital after the first letter always is
+     * ("iPhone", "McDonald"), and so is a leading one when shift was off as the
+     * word began ("London" typed mid-sentence) (A6).
+     */
+    private fun isDeliberateCasing(word: String, openedUnderShift: Boolean): Boolean =
+        !openedUnderShift || word.drop(1).any { it.isUpperCase() }
 
     /** Records [previous] → [word] for next-word prediction, if the field allows learning. */
     private fun learnPair(previous: String?, word: String) {
@@ -905,6 +930,11 @@ class ComposeInputMethodService : InputMethodService(),
      * Offers a word to the dictionary and pushes an in-lexicon score bump
      * straight into the live beam.
      *
+     * [deliberateCasing] is forwarded to [SwipeDictionary.learn]: a capital the
+     * user asked for becomes the word's display form, a capital the auto-shift
+     * supplied does not. Words picked or replaced from the strip are never
+     * deliberate — the user chose a word, not a casing (A6).
+     *
      * [SwipeDictionary.learn] returns the word's new score when it was already
      * part of the lexicon; forwarding that to
      * [SwipeNeuralDecoder.bumpScore] is an O(1) map write on the calling
@@ -913,8 +943,8 @@ class ComposeInputMethodService : InputMethodService(),
      * rebuild. A null return means the word is new (or not yet promoted) and
      * only the debounced [updateBeam] path can reflect it.
      */
-    private fun learnWord(rawWord: String) {
-        val newScore = swipeDictionary.learn(rawWord)
+    private fun learnWord(rawWord: String, deliberateCasing: Boolean = false) {
+        val newScore = swipeDictionary.learn(rawWord, deliberateCasing)
         if (newScore != null) {
             val normalized = SwipeDictionary.normalize(rawWord)
             if (normalized != null) {
@@ -952,6 +982,7 @@ class ComposeInputMethodService : InputMethodService(),
         cursorStepsPending = 0
         currentWord = ""
         currentWordTypedHere = true
+        currentWordOpenedUnderShift = false
         previousWord = null
     }
 
@@ -963,6 +994,7 @@ class ComposeInputMethodService : InputMethodService(),
     private fun syncWordFromEditor() {
         currentWord = ""
         currentWordTypedHere = true
+        currentWordOpenedUnderShift = false
         previousWord = null
         // Nothing reads them in fields without suggestions, which include
         // passwords and terminals; don't read those fields' text at all.
