@@ -794,6 +794,27 @@ class ComposeInputMethodServiceTest {
     }
 
     // ---------------------------------------------------------------------
+    // 13. Trim-memory hook (D3)
+    // ---------------------------------------------------------------------
+
+    @Test
+    fun onTrimMemory_lowMemoryLevelsLeaveTheKeyboardUsable() {
+        val fake = FakeInputConnection()
+        val info = textFieldInfo(caret = 0)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+
+        // The controller holds no model under JVM tests, but the path must run
+        // (and free nothing) at every level the framework sends.
+        service.onTrimMemory(android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE)
+        service.onTrimMemory(android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
+        service.onTrimMemory(android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE)
+
+        service.handleTextInput("a")
+        assertEquals("a", fake.text)
+    }
+
+    // ---------------------------------------------------------------------
     // Helpers
     // ---------------------------------------------------------------------
 

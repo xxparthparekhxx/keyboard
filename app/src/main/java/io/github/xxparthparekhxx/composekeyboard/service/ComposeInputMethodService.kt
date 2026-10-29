@@ -1,6 +1,7 @@
 package io.github.xxparthparekhxx.composekeyboard.service
 
 import android.app.PendingIntent
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
 import android.inputmethodservice.InputMethodService
@@ -495,6 +496,20 @@ class ComposeInputMethodService : InputMethodService(),
         serviceScope.cancel()
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
         store.clear()
+    }
+
+    /**
+     * Hands the dictation model's ~77 MB back when the system is short of
+     * memory. RUNNING_LOW rather than UI_HIDDEN on purpose: the keyboard window
+     * is usually still visible when the service is trimmed, and waiting for
+     * UI_HIDDEN would mean the weights only go once the user has already left —
+     * which is when the system is most likely to be trimming everyone (D3).
+     */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            VoiceInputController.getInstance(this).trimMemory()
+        }
     }
 
     // --- Swipe typing -------------------------------------------------------
