@@ -128,6 +128,29 @@ class SwipeGestureDetectorTest {
         assertEquals(listOf("down:a", "cancel"), events)
     }
 
+    /**
+     * B7: a thumb resting below the letter rows (Shift, Space, the bottom
+     * row) must not end the session — the glide that starts one press later
+     * is still tracked, still recognised, and still handed over on lift.
+     */
+    @Test
+    fun swipeAfterFingerRestingOffTheLetters_isRecognized() {
+        val recorder = setContent()
+        composeRule.onNodeWithTag(TAG).performTouchInput {
+            down(0, Offset(KEY / 2, KEY * 3))    // past the last letter row
+            down(1, keyCenter('h'))
+            moveTo(1, keyCenter('e'))
+            moveTo(1, keyCenter('l'))
+            moveTo(1, keyCenter('o'))
+            up(1)
+            up(0)
+        }
+        composeRule.waitForIdle()
+        val events = recorder.events.filter { it != "move" }
+        assertEquals(listOf("down:h", "recognized", "up"), events)
+        assertTrue("moves must be reported", "move" in recorder.events)
+    }
+
     @Test
     fun disabled_seesNothing() {
         val recorder = setContent(enabled = false)
