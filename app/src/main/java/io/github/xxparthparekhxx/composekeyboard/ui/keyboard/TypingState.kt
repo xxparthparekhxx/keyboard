@@ -317,7 +317,12 @@ class TypingState(
     }
 
     /** Single entry point for every key on every row. */
-    fun onKey(type: KeyType) {
+    /**
+     * Handles a key tap, using [atMillis] (the time the tap was made, not when
+     * it is processed) for double-tap timing so two taps parked behind a slow
+     * decode are still spaced by their real gap (S-double-shift).
+     */
+    fun onKey(type: KeyType, atMillis: Long = clock()) {
         if (mode == KeyboardMode.EMOJI && emojiSearching) {
             onEmojiSearchKey(type)
             return
@@ -327,7 +332,7 @@ class TypingState(
             return
         }
         when (type) {
-            is KeyType.Shift -> onShift()
+            is KeyType.Shift -> onShift(atMillis)
             is KeyType.Character -> onCharacter(type)
             is KeyType.Backspace -> {
                 actions.deleteBackward()
@@ -381,15 +386,14 @@ class TypingState(
         }
     }
 
-    private fun onShift() {
-        val now = clock()
-        mode = if (now - lastShiftTapTime < DOUBLE_TAP_MS) {
+    private fun onShift(atMillis: Long) {
+        mode = if (atMillis - lastShiftTapTime < DOUBLE_TAP_MS) {
             // Double tap = Caps Lock
             if (mode == KeyboardMode.CAPS_LOCKED) KeyboardMode.LOWERCASE else KeyboardMode.CAPS_LOCKED
         } else {
             if (mode == KeyboardMode.LOWERCASE) KeyboardMode.UPPERCASE else KeyboardMode.LOWERCASE
         }
-        lastShiftTapTime = now
+        lastShiftTapTime = atMillis
     }
 
     private fun onCharacter(type: KeyType.Character) {

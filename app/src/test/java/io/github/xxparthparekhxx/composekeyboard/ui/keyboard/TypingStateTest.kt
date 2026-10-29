@@ -62,6 +62,21 @@ class TypingStateTest {
         assertEquals(KeyboardMode.LOWERCASE, s.mode)
     }
 
+// S-double-shift: double-tap timing uses the time of the tap, not the time it
+// is processed, so two Shift taps parked behind a slow decode are spaced by
+// their real gap.
+    @Test
+    fun doubleShiftTiming_usesTapTimeNotProcessingTime() {
+        val s = state()
+        // The clock is far ahead of the taps, as if both were processed long
+        // after they were made.
+        now = 100_000L
+        s.onKey(KeyType.Shift, 10_000L)
+        assertEquals(KeyboardMode.UPPERCASE, s.mode)
+        s.onKey(KeyType.Shift, 10_100L)
+        assertEquals(KeyboardMode.CAPS_LOCKED, s.mode)
+    }
+
     @Test
     fun slowShiftTaps_doNotLockCaps() {
         val s = state()

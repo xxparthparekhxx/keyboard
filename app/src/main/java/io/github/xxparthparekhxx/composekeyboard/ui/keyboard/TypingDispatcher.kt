@@ -1,5 +1,6 @@
 package io.github.xxparthparekhxx.composekeyboard.ui.keyboard
 
+import android.os.SystemClock
 import androidx.compose.runtime.Stable
 import io.github.xxparthparekhxx.composekeyboard.data.KeyType
 import io.github.xxparthparekhxx.composekeyboard.input.swipe.SwipeController
@@ -23,7 +24,13 @@ internal class TypingDispatcher(
     private val typing: TypingState
 ) {
 
-    fun onKeyPress(type: KeyType) = controller.runAfterPendingDecodes { typing.onKey(type) }
+    fun onKeyPress(type: KeyType) {
+        // Capture the time of the tap itself, not when a queued decode finally
+        // runs this action, so two Shift taps spaced by the user's real gap
+        // are not mistaken for a caps-lock double tap (S-double-shift).
+        val atMillis = SystemClock.uptimeMillis()
+        controller.runAfterPendingDecodes { typing.onKey(type, atMillis) }
+    }
 
     fun onKeyLongPress(type: KeyType) = controller.runAfterPendingDecodes { typing.onLongPress(type) }
 
