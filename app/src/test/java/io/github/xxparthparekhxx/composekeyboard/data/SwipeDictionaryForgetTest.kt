@@ -99,7 +99,7 @@ class SwipeDictionaryForgetTest {
     @Test
     fun forgottenWord_losesItsLearnedCasing() {
         val dict = dictionary()
-        repeat(2) { dict.learn("Helpful") }
+        repeat(2) { dict.learn("Helpful", deliberateCasing = true) }
         assertEquals("Helpful", dict.getDisplayForm("helpful"))
 
         assertTrue(dict.forget("helpful"))

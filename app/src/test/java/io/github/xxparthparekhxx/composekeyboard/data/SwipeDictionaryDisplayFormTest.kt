@@ -43,12 +43,32 @@ class SwipeDictionaryDisplayFormTest {
     @Test
     fun learnedCasing_survivesAReload() {
         val first = dictionary()
-        repeat(2) { first.learn("London") }
+        repeat(2) { first.learn("London", deliberateCasing = true) }
         first.persistLearnedWords()
 
         val reloaded = dictionary()
         assertEquals("London", reloaded.getDisplayForm("london"))
         assertEquals("London", reloaded.getCompletions("lon").first())
+    }
+
+    @Test
+    fun sentenceStartCapital_isNotLearnedAsTheWordsCasing() {
+        // "The" typed at the start of a sentence is capitalised by the
+        // keyboard, not by the user; learning it would make every later "the"
+        // come out as "The".
+        val dict = dictionary(text = lexicon + "the\t240\n")
+        repeat(3) { dict.learn("The") }
+
+        assertEquals("the", dict.getDisplayForm("the"))
+    }
+
+    @Test
+    fun deliberateLowercase_dropsALearnedCasing() {
+        val dict = dictionary()
+        dict.learn("London", deliberateCasing = true)
+        dict.learn("london", deliberateCasing = true)
+
+        assertEquals("london", dict.getDisplayForm("london"))
     }
 
     @Test

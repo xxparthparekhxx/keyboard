@@ -157,19 +157,28 @@ class SwipeDictionary internal constructor(
      * instead of waiting for the next full trie rebuild), or null when the word
      * is brand new to the lexicon (or not yet promoted into it) — that case is
      * only reflected once [lexiconVersion] moves and the trie is rebuilt.
+     *
+     * [deliberateCasing] says the casing of [rawWord] is the user's own and not
+     * the keyboard's auto-shift: a capital at the start of a sentence says
+     * nothing about the word, so only deliberate casing becomes (or clears)
+     * the word's display form.
      */
-    fun learn(rawWord: String): Int? {
+    fun learn(rawWord: String, deliberateCasing: Boolean = false): Int? {
         val word = normalize(rawWord) ?: return null
-        // The casing the user typed, when it is not just the lowercase form:
-        // the lexicon has no capitals, so this is the only record that a name
-        // is a name (A6). It applies whether or not the word was already known.
+        // The casing the user typed: the lexicon has no capitals, so this is
+        // the only record that a name is a name (A6).
         val shown = rawWord.trim()
         synchronized(lock) {
             if (!isLoaded) return null
             val previousBoost = userBoosts[word] ?: 0
             val boost = (previousBoost + LEARN_STEP).coerceAtMost(MAX_BOOST)
             userBoosts[word] = boost
-            if (shown != word) displayForms[word] = shown
+            if (deliberateCasing) {
+                when {
+                    shown != word -> displayForms[word] = shown
+                    word !in BUILT_IN_DISPLAY_FORMS -> displayForms.remove(word)
+                }
+            }
             evictLearnedIfNeeded(keep = word)
             userVersion++
 
