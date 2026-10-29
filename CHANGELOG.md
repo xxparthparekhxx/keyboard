@@ -95,6 +95,6 @@ All notable changes to this project are documented here. Format follows
 - Voice input via on-device Whisper Tiny.
 - Companion app, theming, clipboard history, emoji picker.
 
-[Unreleased]: https://github.com/xxparthparekhxx/keyboard/compare/v1.2.1...HEAD
-[1.2.1]: https://github.com/xxparthparekhxx/keyboard/compare/v1.2.0...HEAD  # v1.2.1 was never tagged; this covers the v1.2.0..HEAD commit range
+[Unreleased]: https://github.com/xxparthparekhxx/keyboard/compare/62bcbf0...HEAD
+[1.2.1]: https://github.com/xxparthparekhxx/keyboard/compare/v1.2.0...62bcbf0
 [1.2.0]: https://github.com/xxparthparekhxx/keyboard/releases/tag/v1.2.0
