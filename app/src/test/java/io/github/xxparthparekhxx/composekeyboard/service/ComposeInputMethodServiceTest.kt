@@ -18,6 +18,9 @@ import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputContentInfo
 import io.github.xxparthparekhxx.composekeyboard.data.InlineChipSpec
 import io.github.xxparthparekhxx.composekeyboard.data.SwipeDictionaryTest
+import java.io.File
+import org.junit.Rule
+import org.junit.rules.TemporaryFolder
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -54,6 +57,9 @@ class ComposeInputMethodServiceTest {
 
     private lateinit var controller: ServiceController<ComposeInputMethodService>
     private lateinit var service: ComposeInputMethodService
+
+    @get:Rule
+    val tmp = TemporaryFolder()
 
     @Before
     fun setUp() {
@@ -896,6 +902,9 @@ class ComposeInputMethodServiceTest {
 
     @Test
     fun commitDictation_afterAnOpeningBracket_addsNoSpace() {
+        // "yes" is a common lexicon word (score 206), so mid-sentence dictation
+        // still lowercases it even after an opening bracket takes no space.
+        service.swipeDictionary = SwipeDictionaryTest.loadedDictionary(tmp.root, "yes\t206\n")
         val fake = FakeInputConnection()
         fake.seed("(")
         val info = textFieldInfo(caret = 1)
@@ -905,6 +914,59 @@ class ComposeInputMethodServiceTest {
         service.commitDictation("Yes. ")
 
         assertEquals("(yes. ", fake.text)
+    }
+
+    // ---------------------------------------------------------------------
+    // M-2: dictation keeps sentence-start capitals and names (D4)
+    // ---------------------------------------------------------------------
+
+    @Test
+    fun commitDictation_atSentenceStart_keepsCapitalAfterPeriod() {
+        // A field without caps flags still ends a sentence at ". ", so a
+        // dictated sentence start keeps its capital instead of being lowercased.
+        // "Done. " already ends in a space, so no extra space is inserted.
+        val fake = FakeInputConnection()
+        fake.seed("Done. ")
+        val info = textFieldInfo(caret = 7)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+
+        service.commitDictation("See you soon. ")
+
+        assertEquals("Done. See you soon. ", fake.text)
+        assertEquals(listOf("See you soon. "), fake.committedTexts)
+    }
+
+    @Test
+    fun commitDictation_namedEntity_midSentence_keepsItsCapital() {
+        // "Sarah" is a name (score 152, below the common-word cutoff), so it
+        // is not lowercased mid-sentence even though it is not a sentence start.
+        service.swipeDictionary = SwipeDictionaryTest.loadedDictionary(tmp.root, "sarah\t152\n")
+        val fake = FakeInputConnection()
+        fake.seed("I met ")
+        val info = textFieldInfo(caret = 6)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+
+        service.commitDictation("Sarah today. ")
+
+        assertEquals("I met Sarah today. ", fake.text)
+    }
+
+    @Test
+    fun commitDictation_commonWord_midSentence_isLowercased() {
+        // "How" is a common lowercase word (score 210) with no display form,
+        // so Whisper's capital is brought back down mid-sentence.
+        service.swipeDictionary = SwipeDictionaryTest.loadedDictionary(tmp.root, "how\t210\n")
+        val fake = FakeInputConnection()
+        fake.seed("hello ")
+        val info = textFieldInfo(caret = 6)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+
+        service.commitDictation("How are you. ")
+
+        assertEquals("hello how are you. ", fake.text)
     }
 
     // ---------------------------------------------------------------------

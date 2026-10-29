@@ -926,7 +926,8 @@ class ComposeInputMethodService : InputMethodService(),
     /**
      * Whisper's capital first letter only makes sense at a sentence start; mid
      * sentence it comes back down, except for "I" and its contractions, which
-     * are capitalised wherever they sit.
+     * are capitalised wherever they sit, and except for names ("Sarah") that
+     * are common words only as lowercase entries — they keep their capital.
      */
     private fun dictationCase(text: String, atSentenceStart: Boolean): String {
         if (atSentenceStart) return text
@@ -936,7 +937,26 @@ class ComposeInputMethodService : InputMethodService(),
         if (firstWord.equals("I", ignoreCase = true) || firstWord.startsWith("I'", ignoreCase = true)) {
             return text
         }
-        return first.lowercaseChar() + text.substring(1)
+        // Only lowercase a common lowercase lexicon word with no learned or
+        // built-in display form, so a dictated name keeps its capital (M-2).
+        if (isCommonLowercaseWord(firstWord)) {
+            return first.lowercaseChar() + text.substring(1)
+        }
+        return text
+    }
+
+    /**
+     * True when [word] is a common lowercase lexicon word whose casing dictation
+     * may override: it ships with a high score and has no learned or built-in
+     * display form, so lowering it mid-sentence cannot erase a name. The cut-off
+     * sits above common names ("sarah" = 152) while including function words
+     * ("see" = 208, "how" = 210), chosen from swipe_words.txt.
+     */
+    private fun isCommonLowercaseWord(word: String): Boolean {
+        val lower = word.lowercase()
+        val score = swipeDictionary.scoreOf(lower)
+        return score >= COMMON_WORD_SCORE_CUTOFF &&
+            swipeDictionary.getDisplayForm(lower) == lower
     }
 
     /**
@@ -1009,6 +1029,16 @@ class ComposeInputMethodService : InputMethodService(),
      * not learn from are never read; there, and when the editor cannot say,
      * the answer is "yes", which only ever keeps a casing from being learned.
      */
+    /**
+     * True when [before] is empty or ends in sentence-terminating punctuation,
+     * so a dictated capital there begins a new sentence and keeps its case.
+     * Checked on the trimmed text so trailing spaces don't hide the period.
+     */
+    private fun textStartsASentence(before: CharSequence): Boolean {
+        val trimmed = before.toString().trimEnd()
+        return trimmed.isEmpty() || trimmed.last() in ".!?"
+    }
+
     private fun letterStartedASentence(): Boolean {
         if (!shouldLearnFromField(currentInputEditorInfo)) return true
         val before = try {
@@ -1198,15 +1228,17 @@ class ComposeInputMethodService : InputMethodService(),
         cursorStepsPending = 0
 
         val before = try {
-            ic.getTextBeforeCursor(1, 0)
+            ic.getTextBeforeCursor(SENTENCE_LOOKBACK, 0)
         } catch (e: Exception) {
             Log.w(TAG, "Could not read text before the caret", e)
             null
         }
-        val needsSpace = !before.isNullOrEmpty() && !opensAWord(before[0])
-        // Nothing before the caret is a sentence start, where Whisper's capital
-        // belongs even if the editor does not report a caps mode.
-        val atSentenceStart = cursorWantsShift || before.isNullOrEmpty()
+        val needsSpace = !before.isNullOrEmpty() && !opensAWord(before.lastOrNull() ?: ' ')
+        // Decide sentence start from the text before the caret, not from
+        // cursorWantsShift: a field without caps flags (or auto-caps off) still
+        // has sentence starts after ". ! ?", and a dictated capital there is
+        // ordinary sentence case (M-2).
+        val atSentenceStart = before.isNullOrEmpty() || textStartsASentence(before)
         val committed = (if (needsSpace) " " else "") + dictationCase(text, atSentenceStart)
 
         ic.beginBatchEdit()
@@ -1327,5 +1359,13 @@ class ComposeInputMethodService : InputMethodService(),
         /** Enough text before a word to find the end of the previous sentence. */
         private const val SENTENCE_LOOKBACK = 32
         private const val NEXT_WORD_SUGGESTIONS = 3
+
+        /**
+         * Score above which a shipped lexicon word counts as "common", so
+         * dictation may lowercase its first letter mid-sentence. Chosen from
+         * swipe_words.txt so that it stays above common names ("sarah" = 152)
+         * while including function words ("see" = 208, "how" = 210).
+         */
+        private const val COMMON_WORD_SCORE_CUTOFF = 160
     }
 }
