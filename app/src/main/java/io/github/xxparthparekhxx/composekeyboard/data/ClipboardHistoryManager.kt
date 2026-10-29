@@ -97,11 +97,14 @@ class ClipboardHistoryManager(private val context: Context) {
             .putInt(KEY_SEEN_BOOT, currentBoot)
             .apply()
 
-    /** Read once: a process never outlives the boot it started in. */
+    /**
+     * Read once: a process never outlives the boot it started in. Best effort:
+     * without a boot count the mark simply is not reset by a reboot, which is
+     * how it behaved before, so a failure is not worth reporting.
+     */
     private val currentBoot: Int = try {
         Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0)
-    } catch (e: Exception) {
-        Log.e(TAG, "Failed to read the boot count", e)
+    } catch (_: RuntimeException) {
         0
     }
 
