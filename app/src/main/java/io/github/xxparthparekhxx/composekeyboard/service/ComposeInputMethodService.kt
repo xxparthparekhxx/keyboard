@@ -1031,8 +1031,9 @@ class ComposeInputMethodService : InputMethodService(),
     /**
      * Whisper's capital first letter only makes sense at a sentence start; mid
      * sentence it comes back down, except for "I" and its contractions, which
-     * are capitalised wherever they sit, and except for names ("Sarah") that
-     * are common words only as lowercase entries — they keep their capital.
+     * are capitalised wherever they sit, and except for names ("John", "Sarah")
+     * and learned names, which keep their capital. Mid-sentence, only a closed
+     * class of function words is lowercased (R2-M1).
      */
     private fun dictationCase(text: String, atSentenceStart: Boolean): String {
         if (atSentenceStart) return text
@@ -1042,27 +1043,47 @@ class ComposeInputMethodService : InputMethodService(),
         if (firstWord.equals("I", ignoreCase = true) || firstWord.startsWith("I'", ignoreCase = true)) {
             return text
         }
-        // Only lowercase a common lowercase lexicon word with no learned or
-        // built-in display form, so a dictated name keeps its capital (M-2).
-        if (isCommonLowercaseWord(firstWord)) {
+        // Only lowercase a closed class of function words mid-sentence, so a
+        // dictated name keeps its capital even if it is also a common word.
+        if (firstWord.lowercase() in FUNCTION_WORDS) {
             return first.lowercaseChar() + text.substring(1)
         }
         return text
     }
 
     /**
-     * True when [word] is a common lowercase lexicon word whose casing dictation
-     * may override: it ships with a high score and has no learned or built-in
-     * display form, so lowering it mid-sentence cannot erase a name. The cut-off
-     * sits above common names ("sarah" = 152) while including function words
-     * ("see" = 208, "how" = 210), chosen from swipe_words.txt.
+     * Closed class of English function words whose casing dictation may override
+     * mid-sentence: articles, pronouns other than "I", prepositions,
+     * conjunctions, auxiliary and modal verbs, and common adverbs. Names are
+     * never in this list, so a dictated "John", "David" or "Sarah" keeps its
+     * capital whatever its lexicon score (R2-M1). About 150 words.
      */
-    private fun isCommonLowercaseWord(word: String): Boolean {
-        val lower = word.lowercase()
-        val score = swipeDictionary.scoreOf(lower)
-        return score >= COMMON_WORD_SCORE_CUTOFF &&
-            swipeDictionary.getDisplayForm(lower) == lower
-    }
+    private val FUNCTION_WORDS = setOf(
+        // articles
+        "a", "an", "the",
+        // pronouns (except "I")
+        "me", "you", "he", "she", "it", "we", "they", "him", "her", "us", "them",
+        "my", "your", "his", "its", "our", "their", "mine", "yours", "hers", "ours", "theirs",
+        // prepositions
+        "in", "on", "at", "to", "for", "of", "with", "by", "from", "as", "into",
+        "through", "during", "before", "after", "above", "below", "between",
+        "under", "over", "near", "upon", "against", "among", "across", "behind",
+        "beyond", "except", "per", "via", "within", "without",
+        // conjunctions
+        "and", "but", "or", "nor", "yet", "so", "for", "because", "although",
+        "though", "since", "unless", "until", "while", "whereas", "either",
+        "neither", "whether",
+        // auxiliaries and modals
+        "am", "is", "are", "was", "were", "be", "been", "being", "have", "has",
+        "had", "having", "do", "does", "did", "doing", "will", "would", "shall",
+        "should", "can", "could", "may", "might", "must", "ought", "need", "dare",
+        // common adverbs
+        "not", "very", "too", "quite", "rather", "just", "also", "only", "even",
+        "still", "then", "now", "today", "here", "there", "when", "where", "why",
+        "how", "yes", "once", "always", "never", "often", "sometimes", "usually",
+        "already", "again", "soon", "well", "much", "down", "up", "out", "off",
+        "back", "away", "together", "alone"
+    )
 
     /**
      * Updates the word tracking for committed [text]: letters extend
@@ -1129,13 +1150,14 @@ class ComposeInputMethodService : InputMethodService(),
     }
 
     /**
-     * True when [before] is empty or ends in sentence-terminating punctuation,
-     * so a dictated capital there begins a new sentence and keeps its case.
-     * Checked on the trimmed text so trailing spaces don't hide the period.
+     * True when [before] ends at a sentence start, so a dictated capital there
+     * begins a new sentence and keeps its case. Uses Android's own sentence
+     * rules: ". ! ?", a newline, closing quotes or brackets, and an empty field
+     * all count (the trailing space lets Android recognise a trailing
+     * terminator).
      */
     private fun textStartsASentence(before: CharSequence): Boolean {
-        val trimmed = before.toString().trimEnd()
-        return trimmed.isEmpty() || trimmed.last() in ".!?"
+        return TextUtils.getCapsMode(before.toString() + " ", before.length + 1, TextUtils.CAP_MODE_SENTENCES) != 0
     }
 
     /**
@@ -1471,13 +1493,5 @@ class ComposeInputMethodService : InputMethodService(),
         /** Enough text before a word to find the end of the previous sentence. */
         private const val SENTENCE_LOOKBACK = 32
         private const val NEXT_WORD_SUGGESTIONS = 3
-
-        /**
-         * Score above which a shipped lexicon word counts as "common", so
-         * dictation may lowercase its first letter mid-sentence. Chosen from
-         * swipe_words.txt so that it stays above common names ("sarah" = 152)
-         * while including function words ("see" = 208, "how" = 210).
-         */
-        private const val COMMON_WORD_SCORE_CUTOFF = 160
     }
 }
