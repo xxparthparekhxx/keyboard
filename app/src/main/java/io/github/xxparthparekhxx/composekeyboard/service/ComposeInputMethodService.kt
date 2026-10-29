@@ -13,6 +13,7 @@ import android.view.KeyEvent
 import android.view.View
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.Size
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InlineSuggestion
@@ -162,6 +163,20 @@ class ComposeInputMethodService : InputMethodService(),
      */
     internal var forgottenEvent by mutableIntStateOf(0)
         private set
+
+    /**
+     * The word most recently removed from the lexicon by a long-press forget,
+     * offered for undo for [UNDO_WINDOW_MS]. Null when there is nothing to
+     * undo (M-5).
+     */
+    internal var undoForgetWord by mutableStateOf<String?>(null)
+        private set
+
+    /** The word that preceded [undoForgetWord], to restore its pair on undo. */
+    internal var undoForgetPrevious by mutableStateOf<String?>(null)
+        private set
+
+    private var undoExpiryJob: Job? = null
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var dictionarySaveJob: Job? = null
@@ -348,6 +363,8 @@ class ComposeInputMethodService : InputMethodService(),
                 suggestionRevision = suggestionsRevision,
                 forgottenSuggestion = forgottenSuggestion,
                 forgottenEvent = forgottenEvent,
+                undoForgetWord = undoForgetWord,
+                onUndoForget = { undoForget() },
                 onSuggestionPicked = { word ->
                     playKeySound(AudioManager.FX_KEYPRESS_SPACEBAR)
                     commitSuggestion(word)
@@ -730,22 +747,70 @@ class ComposeInputMethodService : InputMethodService(),
      * so it runs on IO; the decoder's trie is rebuilt there too, and the UI is
      * told on the main thread afterwards.
      */
+    /**
+     * Takes [word] back out of what this keyboard learned from the user (B3),
+     * along with the pair that predicted it from [previousWord]. Only a word
+     * the user taught can be taken back: for anything else the strip is left
+     * exactly as it was, with no haptic and no announcement.
+     *
+     * When the word actually left the lexicon (a promoted, learned word), the
+     * strip offers an undo for [UNDO_WINDOW_MS]; tapping Undo re-learns it via
+     * [learnWord] with deliberateCasing = false. For a shipped word, forget
+     * only lowers its score and the word stays offered, so there is nothing to
+     * announce or undo (M-5).
+     *
+     * [SwipeDictionary.forget] writes the learned-word file before it returns,
+     * so it runs on IO; the decoder's trie is rebuilt there too, and the UI is
+     * told on the main thread afterwards.
+     */
     internal fun forgetSuggestion(word: String) {
         val previous = previousWord
         forgottenSuggestion = null
+        cancelUndo()
         serviceScope.launch {
-            val forgotten = withContext(Dispatchers.IO) {
-                val removed = swipeDictionary.forget(word)
-                if (!removed) return@withContext false
-                if (previous != null) nextWordPredictor.unlearn(previous, word)
-                neuralDecoder.value?.updateBeam(swipeDictionary)
-                nextWordPredictor.persist()
-                true
+            val removed = withContext(Dispatchers.IO) {
+                val forgot = swipeDictionary.forget(word)
+                if (!forgot) return@withContext false
+                // Only a promoted (learned) word leaves the lexicon; a shipped
+                // word keeps its base score and is merely de-boosted.
+                swipeDictionary.scoreOf(word) == 0
             }
-            if (!forgotten) return@launch
+            if (!removed) return@launch
             forgottenSuggestion = word
+            undoForgetWord = word
+            undoForgetPrevious = previous
+            if (previous != null) nextWordPredictor.unlearn(previous, word)
             forgottenEvent++
             suggestionsRevision++
+            scheduleUndoExpiry()
+        }
+    }
+
+    /** Re-learns the last forgotten word and clears the undo offer (M-5). */
+    internal fun undoForget() {
+        val word = undoForgetWord ?: return
+        val previous = undoForgetPrevious
+        cancelUndo()
+        if (shouldLearnFromField(currentInputEditorInfo)) {
+            learnWord(word, deliberateCasing = false)
+            if (previous != null) learnPair(previous, word)
+        }
+        previousWord = word
+    }
+
+    private fun cancelUndo() {
+        undoExpiryJob?.cancel()
+        undoExpiryJob = null
+        undoForgetWord = null
+        undoForgetPrevious = null
+    }
+
+    private fun scheduleUndoExpiry() {
+        undoExpiryJob?.cancel()
+        undoExpiryJob = serviceScope.launch {
+            delay(UNDO_WINDOW_MS)
+            undoForgetWord = null
+            undoForgetPrevious = null
         }
     }
 
@@ -1384,6 +1449,8 @@ class ComposeInputMethodService : InputMethodService(),
     private companion object {
         private const val TAG = "ComposeKeyboard"
         const val SAVE_DEBOUNCE_MS = SwipeConstants.SAVE_DEBOUNCE_MS
+        /** How long an undo offer for a forgotten word stays on the strip. */
+        private const val UNDO_WINDOW_MS = 4000L
         /** Long enough for family ZWJ sequences and subdivision-flag tags. */
         private const val GRAPHEME_LOOKBACK = 64
         /** Enough text before the caret to hold the current and the previous word. */

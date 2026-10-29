@@ -113,6 +113,8 @@ fun KeyboardScreen(
     suggestionRevision: Int = 0,
     forgottenSuggestion: String? = null,
     forgottenEvent: Int = 0,
+    undoForgetWord: String? = null,
+    onUndoForget: () -> Unit = {},
     onSuggestionPicked: (String) -> Unit = {},
     onSuggestionForgotten: (String) -> Unit = {},
     onDoubleSpacePeriod: () -> Unit = {},
@@ -303,7 +305,8 @@ fun KeyboardScreen(
             // The suggestion strip stands in for the toolbar rather than adding a
             // row, so suggestions never shift the keys under the finger.
             if (swipeController.isSwiping || suggestions.isNotEmpty() ||
-                !otpCode.isNullOrEmpty() || inlineSuggestions.isNotEmpty()
+                !otpCode.isNullOrEmpty() || inlineSuggestions.isNotEmpty() ||
+                undoForgetWord != null
             ) {
                 SuggestionBar(
                     suggestions = suggestions,
@@ -316,6 +319,8 @@ fun KeyboardScreen(
                     fontScale = settings.fontScale,
                     otpCode = otpCode,
                     inlineSuggestions = inlineSuggestions,
+                    undoWord = undoForgetWord,
+                    onUndo = onUndoForget,
                     onOtpSelected = { code ->
                         // Gate the OTP paste behind any pending swipe decode so the
                         // code can't land before a word the user swiped earlier (L-8).

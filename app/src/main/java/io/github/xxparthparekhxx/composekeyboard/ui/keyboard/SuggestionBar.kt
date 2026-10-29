@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -65,7 +66,10 @@ fun SuggestionBar(
     fontScale: Float = 1.0f,
     otpCode: String? = null,
     inlineSuggestions: List<InlineSuggestion> = emptyList(),
-    onOtpSelected: (String) -> Unit = {}
+    onOtpSelected: (String) -> Unit = {},
+    /** The word most recently forgotten, offered with an Undo action (M-5). */
+    undoWord: String? = null,
+    onUndo: () -> Unit = {}
 ) {
     val colors = LocalKeyboardColors.current
     val view = androidx.compose.ui.platform.LocalView.current
@@ -94,6 +98,48 @@ fun SuggestionBar(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+            }
+            return@Row
+        }
+
+        undoWord?.let { word ->
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .fillMaxHeight(),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.suggestion_removed, word),
+                        color = colors.keyTextColor,
+                        fontSize = (14 * fontScale).sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Box(
+                        modifier = Modifier
+                            .clickable {
+                                if (hapticEnabled) {
+                                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                }
+                                onUndo()
+                            }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = stringResource(R.string.action_undo),
+                            color = colors.indicator,
+                            fontSize = (14 * fontScale).sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
             }
             return@Row
         }

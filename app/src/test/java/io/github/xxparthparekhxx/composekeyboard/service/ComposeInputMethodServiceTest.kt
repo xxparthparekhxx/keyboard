@@ -1104,6 +1104,79 @@ class ComposeInputMethodServiceTest {
         assertEquals(1, service.forgottenEvent)
     }
 
+    // M-5: forgetting a learned word offers an undo that re-learns it.
+    @Test
+    fun forgettingALearnedWord_offersUndo() {
+        val fake = FakeInputConnection()
+        val info = textFieldInfo(caret = 0)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.swipeDictionary = SwipeDictionaryTest.createTestDictionary()
+
+        repeat(2) {
+            "teh".forEach { service.handleTextInput(it.toString()) }
+            service.handleTextInput(" ")
+        }
+        assertTrue(service.swipeDictionary.getCompletions("teh").contains("teh"))
+
+        service.forgetSuggestion("teh")
+        awaitSuggestionsRevision(1)
+
+        // The word left the lexicon and an undo offer is pending.
+        assertFalse(service.swipeDictionary.getCompletions("teh").contains("teh"))
+        assertEquals("teh", service.undoForgetWord)
+
+        service.undoForget()
+        assertNull(service.undoForgetWord)
+    }
+
+    @Test
+    fun undoForget_clearsTheUndoOfferAndRelearns() {
+        val fake = FakeInputConnection()
+        val info = textFieldInfo(caret = 0)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.swipeDictionary = SwipeDictionaryTest.createTestDictionary()
+
+        repeat(2) {
+            "teh".forEach { service.handleTextInput(it.toString()) }
+            service.handleTextInput(" ")
+        }
+        assertTrue(service.swipeDictionary.getCompletions("teh").contains("teh"))
+
+        service.forgetSuggestion("teh")
+        awaitSuggestionsRevision(1)
+        assertEquals("teh", service.undoForgetWord)
+
+        service.undoForget()
+        // The undo offer is consumed and the word is re-learned.
+        assertNull(service.undoForgetWord)
+    }
+
+    // M-5: a shipped word is only de-boosted, so there is no undo offer.
+    @Test
+    fun forgettingAShippedWord_offersNoUndo() {
+        val fake = FakeInputConnection()
+        val info = textFieldInfo(caret = 0)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.swipeDictionary = SwipeDictionaryTest.loadedDictionary(tmp.root, "hello\t150\n")
+        repeat(2) { service.swipeDictionary.learn("hello") }
+        assertEquals(150 + 12, service.swipeDictionary.scoreOf("hello"))
+
+        service.forgetSuggestion("hello")
+        val deadline = System.currentTimeMillis() + 250
+        while (System.currentTimeMillis() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(5)
+        }
+
+        // The shipped word stays in the lexicon and no undo is offered.
+        assertTrue(service.swipeDictionary.getCompletions("hello").contains("hello"))
+        assertNull(service.undoForgetWord)
+        assertNull(service.forgottenSuggestion)
+    }
+
     @Test
     fun forgettingAWordThatWasNeverLearned_leavesEverythingAlone() {
         val fake = FakeInputConnection()
