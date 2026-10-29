@@ -593,6 +593,107 @@ class ComposeInputMethodServiceTest {
     }
 
     // ---------------------------------------------------------------------
+    // 9. Picking a suggestion inside a word (A4)
+    // ---------------------------------------------------------------------
+
+    @Test
+    fun commitSuggestion_insideWord_replacesTheRestOfTheWordToo() {
+        val fake = FakeInputConnection()
+        fake.seed("helo world")
+        fake.caret = 2 // "he|lo world"
+        val info = textFieldInfo(caret = 2)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        assertEquals("he", service.currentWord)
+
+        service.commitSuggestion("hello")
+
+        // Both halves of the old word go in one batched edit, and no second
+        // space is added: the space after "helo" is already there, and the
+        // caret steps over it.
+        assertEquals("hello world", fake.text)
+        assertEquals(listOf(2 to 2), fake.deletions)
+        assertEquals(listOf("hello"), fake.committedTexts)
+        assertEquals(6, fake.caret)
+        assertEquals(1, fake.batchBegins)
+        assertEquals(1, fake.batchEnds)
+        assertEquals("", service.currentWord)
+        assertEquals("hello", service.previousWord)
+    }
+
+    @Test
+    fun commitSuggestion_beforeClosingPunctuation_addsNoSpace() {
+        val fake = FakeInputConnection()
+        fake.seed("helo.")
+        fake.caret = 4
+        val info = textFieldInfo(caret = 4)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+
+        service.commitSuggestion("hello")
+
+        assertEquals("hello.", fake.text)
+        assertEquals(listOf("hello"), fake.committedTexts)
+        assertEquals(5, fake.caret)
+    }
+
+    // ---------------------------------------------------------------------
+    // 10. The space after a picked suggestion is an automatic space (A5)
+    // ---------------------------------------------------------------------
+
+    @Test
+    fun punctuationAfterSuggestion_takesBackTheAutomaticSpace() {
+        val fake = FakeInputConnection()
+        fake.seed("hel")
+        val info = textFieldInfo(caret = 3)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+
+        service.commitSuggestion("hello")
+        assertEquals("hello ", fake.text)
+
+        service.handleTextInput(".")
+
+        assertEquals("hello.", fake.text)
+        assertEquals(listOf(3 to 0, 1 to 0), fake.deletions)
+        assertEquals(listOf("hello ", "."), fake.committedTexts)
+        assertEquals(2, fake.batchBegins)
+        assertEquals(2, fake.batchEnds)
+    }
+
+    @Test
+    fun spaceAfterSuggestion_isReplacedByTheSentenceBreak() {
+        val fake = FakeInputConnection()
+        fake.seed("hel")
+        val info = textFieldInfo(caret = 3)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.commitSuggestion("hello")
+
+        service.handleDoubleSpacePeriod()
+
+        assertEquals("hello. ", fake.text)
+        assertEquals(listOf(3 to 0, 1 to 0), fake.deletions)
+        assertEquals(listOf("hello ", ". "), fake.committedTexts)
+        assertEquals(2, fake.batchBegins)
+        assertEquals(2, fake.batchEnds)
+    }
+
+    @Test
+    fun sentenceBreak_withoutASpaceBeforeTheCaret_deletesNothing() {
+        val fake = FakeInputConnection()
+        fake.seed("hello")
+        val info = textFieldInfo(caret = 5)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+
+        service.handleDoubleSpacePeriod()
+
+        assertEquals("hello. ", fake.text)
+        assertTrue("No space to take back", fake.deletions.isEmpty())
+    }
+
+    // ---------------------------------------------------------------------
     // Helpers
     // ---------------------------------------------------------------------
 
@@ -646,6 +747,11 @@ class ComposeInputMethodServiceTest {
             committedTexts.add(t)
             buffer.replace(caret, caret, t)
             caret += t.length
+            // As in a real editor: a position above 1 is relative to the end of
+            // the committed text, so 2 steps the caret over the next character.
+            if (newCursorPosition > 1) {
+                caret = (caret + newCursorPosition - 1).coerceAtMost(buffer.length)
+            }
             return true
         }
 
@@ -674,7 +780,8 @@ class ComposeInputMethodServiceTest {
             return buffer.substring((caret - n).coerceAtLeast(0), caret)
         }
 
-        override fun getTextAfterCursor(n: Int, flags: Int): CharSequence? = ""
+        override fun getTextAfterCursor(n: Int, flags: Int): CharSequence? =
+            buffer.substring(caret, (caret + n).coerceAtMost(buffer.length))
 
         override fun getSelectedText(flags: Int): CharSequence? = null
 

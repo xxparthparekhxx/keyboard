@@ -24,6 +24,12 @@ interface TypingActions {
 
     /** Commits a suggestion-strip word in place of the word being typed (if any). */
     fun pickSuggestion(word: String)
+
+    /**
+     * Replaces the space before the caret with ". " (double-space period), as
+     * one batched edit so the delete and the commit cannot be split (A9).
+     */
+    fun doubleSpacePeriod()
 }
 
 /**
@@ -51,6 +57,9 @@ class TypingState(
 
     /** Kept current by the composable; read when a key is handled. */
     var autoCapitalization: Boolean = true
+
+    /** Whether the focused field's input type allows auto-caps (A9 gate). */
+    var fieldAllowsCaps: Boolean = true
     var cursorWantsShift: Boolean = initialCursorWantsShift
     var imeAction: Int = EditorInfo.IME_ACTION_UNSPECIFIED
 
@@ -70,6 +79,29 @@ class TypingState(
 
     private var lastShiftTapTime = 0L
     private var lastSpaceTapTime = 0L
+
+    /**
+     * Field kind of the focused field: the sentence shortcuts only apply to
+     * prose, never to password, PIN, phone, terminal, e-mail or URL fields (A9).
+     */
+    private var fieldKind: FieldInputKind = FieldInputKind.TEXT
+
+    /**
+     * True while the caret sits after the automatic space committed with a
+     * picked suggestion. A space tapped then is the second tap of the
+     * double-space period, not a second space (A5).
+     */
+    private var autoSpaceAtCaret = false
+
+    /**
+     * Sentence shortcuts — the double-space period and capitalising after a
+     * full stop — need a field that takes prose: plain text that allows
+     * auto-caps. Every other kind is ruled out, so password, PIN, phone,
+     * terminal, e-mail and URL fields never get a cap or a period they did not
+     * ask for (A9).
+     */
+    private val allowsSentenceShortcuts: Boolean
+        get() = fieldAllowsCaps && fieldKind == FieldInputKind.TEXT
 
     /** Last character this keyboard committed, for the double-space period shortcut. */
     private var lastCommitted = ' '
@@ -109,6 +141,8 @@ class TypingState(
 
     /** A new field, or this field's layout changed. */
     fun onFieldStart(kind: FieldInputKind) {
+        fieldKind = kind
+        autoSpaceAtCaret = false
         mode = if (kind.opensAsNumpad) {
             KeyboardMode.NUMPAD
         } else {
@@ -136,6 +170,7 @@ class TypingState(
         clearSwipeAlternatives()
         lastCommitted = ' '
         lastSpaceTapTime = 0L
+        autoSpaceAtCaret = false
     }
 
     fun clearSwipeAlternatives() {
@@ -174,6 +209,7 @@ class TypingState(
         lastCommitted = 'a'
         lastNonSpaceChar = 'a'
         lastSpaceTapTime = 0L
+        autoSpaceAtCaret = false
         if (mode == KeyboardMode.UPPERCASE) mode = KeyboardMode.LOWERCASE
     }
 
@@ -187,6 +223,7 @@ class TypingState(
                 selectedSuggestion = index
                 actions.replaceSwipeWord(word)
             }
+            autoSpaceAtCaret = false
             return
         }
         actions.pickSuggestion(word)
@@ -194,6 +231,7 @@ class TypingState(
         lastNonSpaceChar = word.lastOrNull() ?: lastNonSpaceChar
         lastCommitted = ' '
         lastSpaceTapTime = 0L
+        autoSpaceAtCaret = true
         if (mode == KeyboardMode.UPPERCASE) mode = KeyboardMode.LOWERCASE
     }
 
@@ -212,6 +250,7 @@ class TypingState(
         lastCommitted = alt.firstOrNull() ?: lastCommitted
         lastNonSpaceChar = lastCommitted
         lastSpaceTapTime = 0L
+        autoSpaceAtCaret = false
         clearSwipeAlternatives()
         if (autoCapitalization && isAlphaMode && mode == KeyboardMode.UPPERCASE) {
             mode = KeyboardMode.LOWERCASE
@@ -230,6 +269,7 @@ class TypingState(
             is KeyType.Backspace -> {
                 actions.deleteBackward()
                 lastSpaceTapTime = 0L
+                autoSpaceAtCaret = false
                 clearSwipeAlternatives()
             }
             is KeyType.Space -> onSpace()
@@ -237,6 +277,7 @@ class TypingState(
                 actions.performAction(imeAction)
                 clearSwipeAlternatives()
                 lastSpaceTapTime = 0L
+                autoSpaceAtCaret = false
                 lastCommitted = '\n'
                 lastNonSpaceChar = '\n'
             }
@@ -284,6 +325,7 @@ class TypingState(
         lastCommitted = char[0]
         lastNonSpaceChar = char[0]
         lastSpaceTapTime = 0L
+        autoSpaceAtCaret = false
         clearSwipeAlternatives()
         // Re-apply the caret's caps mode after every committed key, not only
         // when it changes, so a CAP_CHARACTERS field stays uppercase letter
@@ -296,21 +338,33 @@ class TypingState(
 
     private fun onSpace() {
         val now = clock()
-        if (now - lastSpaceTapTime < DOUBLE_TAP_MS && lastCommitted == ' ' &&
-            lastNonSpaceChar !in ".!?\n\t"
-        ) {
-            // Double-tap spacebar shortcut: replace trailing space with ". "
-            actions.deleteBackward()
-            actions.commitText(". ")
+        // A picked suggestion already committed a space, so this tap is the
+        // second one of the shortcut whatever the timing (A5).
+        val afterPick = autoSpaceAtCaret
+        autoSpaceAtCaret = false
+        val doubleTap = afterPick ||
+            (now - lastSpaceTapTime < DOUBLE_TAP_MS && lastCommitted == ' ' &&
+                lastNonSpaceChar !in ".!?\n\t")
+        if (doubleTap && allowsSentenceShortcuts) {
+            // One action, so the service takes the space back and types ". "
+            // as a single batched edit (A9).
+            actions.doubleSpacePeriod()
             lastCommitted = '.'
             lastNonSpaceChar = '.'
             if (autoCapitalization && isAlphaMode) mode = KeyboardMode.UPPERCASE
             lastSpaceTapTime = 0L
+        } else if (afterPick) {
+            // Outside prose there is no period to type, and the pick already
+            // left a space at the caret: a second one would just be a double space.
+            lastCommitted = ' '
+            lastSpaceTapTime = now
         } else {
             actions.commitText(" ")
             // A space after . ! ? ends the sentence; the next word starts
-            // with a capital.
-            if (autoCapitalization && isAlphaMode && lastCommitted in ".!?") {
+            // with a capital, where the field allows one (A9).
+            if (allowsSentenceShortcuts && autoCapitalization && isAlphaMode &&
+                lastCommitted in ".!?"
+            ) {
                 mode = KeyboardMode.UPPERCASE
             }
             lastCommitted = ' '
@@ -323,6 +377,7 @@ class TypingState(
         mode = target
         clearSwipeAlternatives()
         lastSpaceTapTime = 0L
+        autoSpaceAtCaret = false
     }
 
     companion object {
