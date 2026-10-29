@@ -134,6 +134,12 @@ class ComposeInputMethodService : InputMethodService(),
     private var dictionarySaveJob: Job? = null
 
     /**
+     * The Compose view currently in the input window. Kept so a configuration
+     * change can dispose the composition it is about to replace (H1).
+     */
+    private var keyboardView: ComposeView? = null
+
+    /**
      * The word the last gesture put in, while it is still the text at the
      * caret, and the word before it (so taking the word back restores the
      * prediction context and the learned pair).
@@ -217,7 +223,14 @@ class ComposeInputMethodService : InputMethodService(),
     }
 
     override fun onCreateInputView(): View {
+        // The framework calls this again on every configuration change while
+        // the keyboard is open (rotation, dark mode, font size). The strategy
+        // below only frees a composition when the service itself is destroyed,
+        // so the previous view's has to be disposed here (H1).
+        keyboardView?.disposeComposition()
+
         val composeView = ComposeView(this)
+        keyboardView = composeView
 
         window?.window?.decorView?.let { decorView ->
             decorView.setViewTreeLifecycleOwner(this)
