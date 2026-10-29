@@ -3,6 +3,8 @@
 <full-backup-content>
     <exclude domain="file" path="clipboard_history.json" />
     <exclude domain="file" path="clipboard_history.json.tmp" />
+    <exclude domain="file" path="clipboard_history.json.corrupt" />
+    <exclude domain="file" path="tmp/" />
     <exclude domain="file" path="swipe_user_words.txt" />
     <exclude domain="file" path="swipe_user_words.txt.tmp" />
     <exclude domain="file" path="next_words_user.txt" />

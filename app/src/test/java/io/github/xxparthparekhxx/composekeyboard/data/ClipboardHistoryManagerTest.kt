@@ -136,4 +136,40 @@ class ClipboardHistoryManagerTest {
         val kept = ClipboardHistoryManager.dropExpired(items, now).map { it.id }
         org.junit.Assert.assertEquals(listOf("fresh", "edge", "pinned", "future"), kept)
     }
+
+    /**
+     * Keyboard hides trigger saves from several places at once; two writers
+     * hitting the same target must leave one complete value behind, and never
+     * leave a temp file (or delete another writer's temp file) behind.
+     */
+    @Test
+    fun writeAtomically_survivesConcurrentWriters_toTheSameTarget() {
+        val tempDir = java.io.File(System.getProperty("java.io.tmpdir"), "clipboard_conc_${System.currentTimeMillis()}")
+        tempDir.mkdirs()
+        try {
+            val target = java.io.File(tempDir, "history.json")
+            val payloads = ('A'..'H').map { char -> char.toString().repeat(50_000) }
+            val start = java.util.concurrent.CountDownLatch(1)
+            val threads = payloads.map { payload ->
+                Thread {
+                    start.await()
+                    repeat(25) { ClipboardHistoryManager.writeAtomically(target, payload) }
+                }.apply { start() }
+            }
+            start.countDown()
+            threads.forEach { it.join() }
+
+            val content = target.readText()
+            assertTrue(
+                "target must hold one complete written value, actual length ${content.length}",
+                payloads.contains(content)
+            )
+            val leftovers = tempDir.walkTopDown()
+                .filter { file -> file.isFile && file.name.endsWith(".tmp") }
+                .toList()
+            assertTrue("no temp files may remain: $leftovers", leftovers.isEmpty())
+        } finally {
+            tempDir.deleteRecursively()
+        }
+    }
 }

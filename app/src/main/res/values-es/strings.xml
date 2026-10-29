@@ -134,7 +134,7 @@
     <string name="clip_empty_search_title">Sin coincidencias</string>
     <string name="clip_empty_search_body">Prueba otra búsqueda</string>
     <string name="clip_empty_title_ime">Portapapeles vacío</string>
-    <string name="clip_empty_body_ime">Lo que copies aparecerá aquí durante una hora. Fija un clip para conservarlo.</string>
+    <string name="clip_empty_body_ime">Lo que copies aparecerá aquí y se eliminará una hora después de copiarlo. Fija un clip para conservarlo.</string>
     <string name="desc_pin_clip">Fijar recorte</string>
     <string name="desc_unpin_clip">Soltar recorte</string>
 
@@ -238,7 +238,7 @@
     <string name="action_pin">Fijar</string>
     <string name="action_unpin">Soltar</string>
     <string name="clip_empty_title">Nada copiado aún</string>
-    <string name="clip_empty_body">Copia texto en cualquier app y aparecerá aquí durante una hora. Fija lo que quieras guardar.</string>
+    <string name="clip_empty_body">Copia texto en cualquier app y aparecerá aquí; se eliminará una hora después de copiarlo. Fija lo que quieras guardar.</string>
     <string name="clip_no_matches_title">Sin resultados</string>
     <string name="clip_no_matches_body">Nada coincide con «%1$s».</string>
     <plurals name="clips_saved">

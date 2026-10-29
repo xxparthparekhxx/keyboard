@@ -108,7 +108,7 @@ fun ClipboardView(
                 Icon(
                     imageVector = Icons.Default.Search,
                     contentDescription = stringResource(R.string.desc_search),
-                    tint = colors.actionKeyBackground,
+                    tint = colors.indicator,
                     modifier = Modifier.size(20.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
@@ -128,7 +128,7 @@ fun ClipboardView(
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Medium
                         ),
-                        cursorBrush = SolidColor(colors.actionKeyBackground),
+                        cursorBrush = SolidColor(colors.indicator),
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -350,7 +350,7 @@ private fun ClipboardItemCard(
             .clip(RoundedCornerShape(8.dp))
             .border(
                 width = if (item.isPinned) 1.5.dp else 1.dp,
-                color = if (item.isPinned) colors.actionKeyBackground else colors.accentKeyBackground.copy(alpha = 0.6f),
+                color = if (item.isPinned) colors.indicator else colors.accentKeyBackground.copy(alpha = 0.6f),
                 shape = RoundedCornerShape(8.dp)
             )
             .background(colors.keyBackground)
@@ -375,7 +375,7 @@ private fun ClipboardItemCard(
                 if (item.isPinned) {
                     Text(
                         text = stringResource(R.string.clip_pinned_prefix),
-                        color = colors.actionKeyBackground,
+                        color = colors.indicator,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -405,7 +405,7 @@ private fun ClipboardItemCard(
             Icon(
                 imageVector = if (item.isPinned) Icons.Default.PushPin else Icons.Outlined.PushPin,
                 contentDescription = null,
-                tint = if (item.isPinned) colors.actionKeyBackground else colors.accentKeyTextColor.copy(alpha = 0.6f),
+                tint = if (item.isPinned) colors.indicator else colors.accentKeyTextColor.copy(alpha = 0.6f),
                 modifier = Modifier.size(16.dp)
             )
         }
