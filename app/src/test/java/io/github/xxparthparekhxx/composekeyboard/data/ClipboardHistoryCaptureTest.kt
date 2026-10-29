@@ -272,6 +272,27 @@ class ClipboardHistoryCaptureTest {
         assertEquals("beta", manager.history.value.first().text)
     }
 
+    @Test
+    fun capture_afterAReboot_recordsANewCopyBelowTheOldMark() {
+        // A mark written in an earlier boot must not hide copies made after
+        // the reboot, whatever time base the clip stamps use.
+        setPrimaryText("before reboot")
+        captureAndAwait(freshManager())
+        val prefs = context.getSharedPreferences("clipboard_history", Context.MODE_PRIVATE)
+        prefs.edit().putLong("lastClipboardSeenAt", Long.MAX_VALUE).apply()
+        Settings.Global.putInt(
+            context.contentResolver,
+            Settings.Global.BOOT_COUNT,
+            Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0) + 1
+        )
+
+        setPrimaryText("after reboot")
+        val manager = freshManager()
+        captureAndAwait(manager)
+
+        assertEquals("after reboot", manager.history.value.first().text)
+    }
+
     private fun setPrimaryText(text: String) {
         clipboard.setPrimaryClip(ClipData.newPlainText("text", text))
         // The Robolectric clock (clip timestamps are uptime-based) does not

@@ -77,9 +77,27 @@ class ClipboardHistoryManager(private val context: Context) {
      * apply within a process only.
      */
     private val prefs by lazy { context.getSharedPreferences(PREFS_FILE, Context.MODE_PRIVATE) }
+
+    /**
+     * The mark only holds for the boot it was written in. The system
+     * clipboard does not survive a reboot, so nothing before it can come back,
+     * and a clip timestamp from a new boot must never be compared with an old
+     * mark: if a device stamped clips in a time base that restarts at boot,
+     * every new copy would sit below it and never be recorded.
+     */
     internal var lastClipboardSeenAt: Long
-        get() = prefs.getLong(KEY_LAST_CLIPBOARD_SEEN_AT, 0L)
-        set(value) = prefs.edit().putLong(KEY_LAST_CLIPBOARD_SEEN_AT, value).apply()
+        get() = if (prefs.getInt(KEY_SEEN_BOOT, -1) == bootCount()) {
+            prefs.getLong(KEY_LAST_CLIPBOARD_SEEN_AT, 0L)
+        } else {
+            0L
+        }
+        set(value) = prefs.edit()
+            .putLong(KEY_LAST_CLIPBOARD_SEEN_AT, value)
+            .putInt(KEY_SEEN_BOOT, bootCount())
+            .apply()
+
+    private fun bootCount(): Int =
+        Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0)
 
     /**
      * Test hook: invoked after every capture coroutine finishes, whether the
@@ -502,6 +520,8 @@ class ClipboardHistoryManager(private val context: Context) {
         private const val PREFS_FILE = "clipboard_history"
         /** Key for the wall-clock time up to which the clipboard has been seen. */
         private const val KEY_LAST_CLIPBOARD_SEEN_AT = "lastClipboardSeenAt"
+        /** Boot count the mark was written in; see [lastClipboardSeenAt]. */
+        private const val KEY_SEEN_BOOT = "lastClipboardSeenBoot"
 
         const val MAX_ITEMS = 50
         const val MAX_PINNED = 20
