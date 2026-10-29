@@ -6,6 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.PI
 import kotlin.math.sin
+import java.io.File
 
 /**
  * D5: the recorder has to tell speech from room noise, otherwise Whisper
@@ -54,5 +55,30 @@ class VoiceRecorderTest {
     fun `the threshold sits between a quiet room and quiet speech`() {
         assertFalse(MIN_SPEECH_RMS <= 10.0)
         assertTrue(MIN_SPEECH_RMS < 250.0)
+    }
+
+    @Test
+    fun `a single 100 ms spike in silence is not speech`() {
+        // One 100 ms knock at 200 RMS in an otherwise quiet room: the median
+        // window RMS stays at the room noise, so the threshold is 60 and only
+        // one window clears it — fewer than the required 3.
+        val recorder = VoiceRecorder(File(System.getProperty("java.io.tmpdir")))
+        val samples = ShortArray(WavPcm.SAMPLE_RATE) { 10 }
+        val spike = tone(WavPcm.SAMPLE_RATE / 10, 200.0)
+        System.arraycopy(spike, 0, samples, 0, spike.size)
+        recorder.injectSamples(samples)
+        assertFalse(recorder.hasSpeech())
+    }
+
+    @Test
+    fun `400 ms of speech is detected as speech`() {
+        // 400 ms of 250 RMS speech in a quiet room: four windows clear the
+        // 60 RMS threshold, meeting the required 3.
+        val recorder = VoiceRecorder(File(System.getProperty("java.io.tmpdir")))
+        val samples = ShortArray(WavPcm.SAMPLE_RATE) { 10 }
+        val speech = tone(WavPcm.SAMPLE_RATE * 4 / 10, 250.0)
+        System.arraycopy(speech, 0, samples, 0, speech.size)
+        recorder.injectSamples(samples)
+        assertTrue(recorder.hasSpeech())
     }
 }
