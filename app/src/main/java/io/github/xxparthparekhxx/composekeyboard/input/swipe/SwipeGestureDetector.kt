@@ -21,7 +21,13 @@ interface SwipeGestureHandler {
 
     /** The finger has travelled far enough that this is definitely a gesture. */
     fun onSwipeRecognized()
-    fun onTouchUp()
+
+    /**
+     * The tracked finger lifted. The position and time ride along so the
+     * controller can close the trace with the lift-off point: a pause on the
+     * final key is real signal, and it is invisible without the up event.
+     */
+    fun onTouchUp(position: Offset, timeMillis: Long)
     fun onTouchCancel()
 }
 
@@ -56,14 +62,39 @@ fun Modifier.swipeTypingGestures(
         if (!enabled) return@pointerInput
 
         awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            var down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             if (!geometry.isReady) return@awaitEachGesture
 
-            // A gesture has to begin on a letter. Anything else — space, shift,
-            // the symbol keys — keeps its existing behaviour untouched, which is
-            // what leaves the spacebar cursor drag working.
+            // The first press of a session frequently lands on Shift or Space —
+            // a thumb resting there while the other one starts the glide.
+            // Returning on any non-letter start told awaitEachGesture to wait
+            // for *all* pointers to lift, so a swipe that began one press
+            // later (B7) never reached us. Instead, sit through those presses
+            // and take whichever pointer eventually lands on a letter. Nothing
+            // here is consumed and no key sees a difference: space, shift and
+            // the symbol keys keep their own behaviour, which is what leaves
+            // the spacebar cursor drag working. A *new* press is what
+            // qualifies — an ongoing press only slides across the letters when
+            // the spacebar drag wanders, and that is not a glide.
+            if (geometry.letterAt(down.position) < 0) {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val press = event.changes.fastFirstOrNull { change ->
+                        change.pressed &&
+                            !change.previousPressed &&
+                            geometry.letterAt(change.position) >= 0
+                    }
+                    if (press != null) {
+                        down = press
+                        break
+                    }
+                    if (event.changes.none { it.pressed }) return@awaitEachGesture
+                }
+            }
+
+            // A gesture has to begin on a letter — the session above guarantees
+            // this one does.
             val startKey = geometry.letterAt(down.position)
-            if (startKey < 0) return@awaitEachGesture
 
             val threshold = max(
                 viewConfiguration.touchSlop * SwipeConstants.SWIPE_THRESHOLD_MULTIPLIER,
@@ -80,14 +111,25 @@ fun Modifier.swipeTypingGestures(
                     val event = awaitPointerEvent(PointerEventPass.Initial)
                     val change = event.changes.fastFirstOrNull { it.id == down.id } ?: break
 
-                    // A second finger before recognition means fast two-thumb
-                    // tapping, not a glide. Bow out and leave the keys to it.
-                    if (!recognized && event.changes.size > 1) break
+                    if (!recognized) {
+                        // A second pointer pressed on a *letter* before
+                        // recognition means fast two-thumb tapping, not a
+                        // glide. Bow out and leave the keys to it. But a
+                        // pointer still resting on Shift or Space is not a
+                        // second thumb — the glide keeps running, pinned to
+                        // its own pointer id.
+                        val secondThumb = event.changes.fastFirstOrNull { other ->
+                            other.id != down.id &&
+                                other.pressed &&
+                                geometry.letterAt(other.position) >= 0
+                        }
+                        if (secondThumb != null) break
+                    }
 
                     if (!change.pressed) {
                         if (recognized) {
                             change.consume()
-                            currentHandler.onTouchUp()
+                            currentHandler.onTouchUp(change.position, change.uptimeMillis)
                             completed = true
                         }
                         break
