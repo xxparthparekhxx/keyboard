@@ -45,6 +45,16 @@ class ClipboardHistoryLoadTest {
                 (1..5).map { "old clip $it" }.toSet(),
                 history.drop(1).map { it.text }.toSet()
             )
+            // The in-memory list updates before the save lands. Wait for the
+            // file too, or this round's write races the next round's reset.
+            awaitFileContains(file, "new clip $round")
+        }
+    }
+
+    private fun awaitFileContains(file: File, text: String) {
+        val deadline = System.currentTimeMillis() + 5_000L
+        while (!(file.exists() && file.readText().contains(text)) && System.currentTimeMillis() < deadline) {
+            Thread.sleep(5)
         }
     }
 

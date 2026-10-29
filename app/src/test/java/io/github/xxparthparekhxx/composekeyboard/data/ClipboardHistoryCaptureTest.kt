@@ -185,6 +185,31 @@ class ClipboardHistoryCaptureTest {
         assertEquals(original, corruptFile.readText())
     }
 
+    @Test
+    fun capture_afterProcessRestart_keepsAStoredClipsAge() {
+        // A clip copied 50 minutes ago is still on the clipboard when the
+        // keyboard process restarts. Its first sighting in the new process
+        // must not restart its one-hour expiry.
+        val copiedAt = System.currentTimeMillis() - 50 * 60 * 1000L
+        historyFile.writeText(
+            org.json.JSONArray().put(
+                org.json.JSONObject()
+                    .put("id", "stored")
+                    .put("text", "still on the clipboard")
+                    .put("timestamp", copiedAt)
+                    .put("isPinned", false)
+            ).toString()
+        )
+        setPrimaryText("still on the clipboard")
+        val manager = ClipboardHistoryManager(context)
+        awaitHistory(manager) { history -> history.size == 1 }
+
+        manager.captureCurrentClip()
+        settle()
+
+        assertEquals(copiedAt, manager.history.value.single().timestamp)
+    }
+
     private fun setPrimaryText(text: String) {
         clipboard.setPrimaryClip(ClipData.newPlainText("text", text))
         // The Robolectric clock (clip timestamps are uptime-based) does not

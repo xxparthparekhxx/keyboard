@@ -162,6 +162,10 @@ class ClipboardHistoryManager(private val context: Context) {
 
     /** Caller must hold [mutex]. Applies one captured clip if it is new. */
     private fun recordClipLocked(read: PrimaryClipRead) {
+        // Nothing is known about the clipboard before this process's first
+        // capture, so that one cannot tell a fresh copy from a clip that was
+        // already recorded before a restart.
+        val firstSighting = lastSeenClipIdentity == null
         val changed = read.identity != lastSeenClipIdentity
         lastSeenClipIdentity = read.identity
         if (!changed) return
@@ -169,11 +173,15 @@ class ClipboardHistoryManager(private val context: Context) {
         // clipboard content changes, however many times focus returns.
         if (forgottenClipIdentities.contains(read.identity)) return
         val text = read.text ?: return
-        addClipLocked(text, read.identity)
+        addClipLocked(text, read.identity, keepStoredAge = firstSighting)
     }
 
-    /** Caller must hold [mutex]. */
-    private fun addClipLocked(text: String, identity: String? = null) {
+    /**
+     * Caller must hold [mutex]. With [keepStoredAge], a clip already in the
+     * history keeps its timestamp and place, so its one-hour expiry is not
+     * restarted by merely seeing it again.
+     */
+    private fun addClipLocked(text: String, identity: String? = null, keepStoredAge: Boolean = false) {
         if (text.isBlank()) return
         if (OtpCodes.isBareOtpCode(text)) return
         // Clips have no size limit otherwise; a password manager payload could
@@ -182,6 +190,10 @@ class ClipboardHistoryManager(private val context: Context) {
         val current = _history.value.toMutableList()
         // Check if already present
         val existingIndex = current.indexOfFirst { it.text == stored }
+        if (keepStoredAge && existingIndex >= 0) {
+            if (identity != null) identityByItemId[current[existingIndex].id] = identity
+            return
+        }
         val item =
             if (existingIndex >= 0) {
                 val existing = current.removeAt(existingIndex)
