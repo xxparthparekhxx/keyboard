@@ -1,5 +1,6 @@
 package io.github.xxparthparekhxx.composekeyboard.input.swipe.nn
 
+import io.github.xxparthparekhxx.composekeyboard.input.swipe.SwipeConstants
 import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.pow
@@ -287,14 +288,14 @@ class SwipeBeam(
         const val STRIDE = ALPHABET + 1
         const val NEG_INF = -1e30f
         private const val NEG_INF_HALF = -1e29f
-        private const val MAX_FRONTIER = 8192
+        private const val MAX_FRONTIER = SwipeConstants.MAX_FRONTIER
 
         // Tuned on the dev split by ml/tools/tune_scoring.py.
-        const val GAMMA_PRUNE = 0.2582f
-        const val BETA_PRUNE = 0.9722f
-        const val GAMMA_SCORE = 0.3499f
-        const val LAMBDA_FREQ = 0.0351f
-        const val BETA_LEN = 0.6065f
+        const val GAMMA_PRUNE = SwipeConstants.GAMMA_PRUNE
+        const val BETA_PRUNE = SwipeConstants.BETA_PRUNE
+        const val GAMMA_SCORE = SwipeConstants.GAMMA_SCORE
+        const val LAMBDA_FREQ = SwipeConstants.LAMBDA_FREQ
+        const val BETA_LEN = SwipeConstants.BETA_LEN
 
         /**
          * Builds the compact trie. Children live in one flat array indexed by

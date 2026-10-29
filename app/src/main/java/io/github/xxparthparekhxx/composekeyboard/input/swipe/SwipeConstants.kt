@@ -106,12 +106,6 @@ object SwipeConstants {
     /** Resampling target Hz for uniform-time grid. */
     const val RESAMPLE_HZ = 60f
 
-    /** Input timesteps to encoder. */
-    const val T_IN = 64
-
-    /** Output timesteps from encoder (after 2x adapter). */
-    const val T_OUT = 32
-
     // --- Trail Rendering ----------------------------------------------------
 
     /** How much of the recent path stays visible behind the finger (ms). */

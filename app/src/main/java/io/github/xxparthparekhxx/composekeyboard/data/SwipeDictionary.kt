@@ -2,6 +2,7 @@ package io.github.xxparthparekhxx.composekeyboard.data
 
 import android.content.Context
 import android.util.Log
+import io.github.xxparthparekhxx.composekeyboard.input.swipe.SwipeConstants
 import java.io.File
 import java.io.InputStream
 
@@ -68,7 +69,7 @@ class SwipeDictionary internal constructor(
      *
      * Deliberately not moved by a score-only boost. A boost shifts a word's
      * ranking term by `LEARN_STEP * LAMBDA_FREQ` ~= 0.2 against a frequency
-     * term spanning ~0..9, which is not worth the ~70 MB a rebuild allocates.
+     * term spanning ~0..9, which is not worth rebuilding the whole trie for.
      * Those bumps ride along on the next word that does move this counter.
      */
     private var lexiconRevision = 0
@@ -476,15 +477,15 @@ class SwipeDictionary internal constructor(
         /** Longest word the decoder will consider; guards pathological input. */
         const val MAX_WORD_LENGTH = 22
 
-        private const val MAX_SCORE = 255
-        private const val USER_BASE_SCORE = 120
-        private const val LEARN_STEP = 6
-        private const val MAX_BOOST = 60
-        private const val MAX_LEARNED_WORDS = 5_000
+        private const val MAX_SCORE = SwipeConstants.MAX_SCORE
+        private const val USER_BASE_SCORE = SwipeConstants.USER_BASE_SCORE
+        private const val LEARN_STEP = SwipeConstants.LEARN_STEP
+        private const val MAX_BOOST = SwipeConstants.MAX_BOOST
+        private const val MAX_LEARNED_WORDS = SwipeConstants.MAX_LEARNED_WORDS
         private const val EVICT_TO = MAX_LEARNED_WORDS * 9 / 10
 
         /** Sightings needed before an unknown word becomes gesture-reachable. */
-        private const val NEW_WORD_THRESHOLD = LEARN_STEP * 2
+        private const val NEW_WORD_THRESHOLD = SwipeConstants.NEW_WORD_THRESHOLD
 
         /**
          * Words whose usual casing is not their lowercase form. The lexicon
