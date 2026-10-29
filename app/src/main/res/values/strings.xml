@@ -307,6 +307,7 @@
     <string name="set_section_keys">Keys</string>
     <string name="set_size_title">Keyboard size</string>
     <string name="set_size_summary">Height %1$d%% · Text %2$d%% · Emoji %3$d%%</string>
+    <string name="percent">%1$d%%</string>
     <string name="set_size_preview">Preview</string>
     <string name="set_size_reset">Reset to default</string>
     <string name="set_voice_summary_ready">Ready · English, on-device</string>

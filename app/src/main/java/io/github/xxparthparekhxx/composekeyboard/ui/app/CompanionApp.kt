@@ -50,6 +50,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -111,6 +112,9 @@ fun CompanionApp(
     val snackbarHostState = remember { SnackbarHostState() }
     var destination by rememberSaveable { mutableStateOf(CompanionDestination.HOME.name) }
     var pageName by rememberSaveable { mutableStateOf<String?>(null) }
+    // Each tab and page keeps its scroll position and inputs while another one
+    // is showing, instead of starting over every time it comes back.
+    val screenStates = rememberSaveableStateHolder()
     val current = CompanionDestination.entries.firstOrNull { it.name == destination }
         ?: CompanionDestination.HOME
     val page = CompanionPage.entries.firstOrNull { it.name == pageName }
@@ -123,7 +127,15 @@ fun CompanionApp(
         pageName = target.name
     }
 
-    BackHandler(enabled = page != null) { pageName = null }
+    BackHandler(
+        enabled = page != null || current != CompanionDestination.HOME
+    ) {
+        if (page != null) {
+            pageName = null
+        } else {
+            destination = CompanionDestination.HOME.name
+        }
+    }
 
     LaunchedEffect(openVoiceSetup) {
         if (openVoiceSetup) {
@@ -238,7 +250,7 @@ fun CompanionApp(
                 }
             },
             label = "companion-screen"
-        ) { (dest, openPage) ->
+        ) { (dest, openPage) -> screenStates.SaveableStateProvider("${dest.name}/${openPage?.name}") {
             when (openPage) {
                 CompanionPage.KEYBOARD_SIZE -> KeyboardSizeScreen(
                     settings = settings,
@@ -296,6 +308,6 @@ fun CompanionApp(
                     )
                 }
             }
-        }
+        } }
     }
 }
