@@ -249,9 +249,14 @@ fun KeyboardScreen(
             )
         }
 
-        val stableKeyPress = remember(typing) { { type: KeyType -> typing.onKey(type) } }
-        val stableKeyLongPress = remember(typing) { { type: KeyType -> typing.onLongPress(type) } }
-        val stablePopup = remember(typing) { { alt: String -> typing.onPopup(alt) } }
+        // Every tap goes through the dispatcher so it cannot overtake a swipe
+        // decode that is still running (A7).
+        val dispatcher = remember(typing, swipeController) {
+            TypingDispatcher(swipeController, typing)
+        }
+        val stableKeyPress = remember(dispatcher) { { type: KeyType -> dispatcher.onKeyPress(type) } }
+        val stableKeyLongPress = remember(dispatcher) { { type: KeyType -> dispatcher.onKeyLongPress(type) } }
+        val stablePopup = remember(dispatcher) { { alt: String -> dispatcher.onPopupSelected(alt) } }
 
         Column(
             modifier = modifier
@@ -279,7 +284,7 @@ fun KeyboardScreen(
                         typing.clearSwipeAlternatives()
                     },
                     onSuggestionSelected = { index ->
-                        typing.onSuggestionTapped(index, suggestions)
+                        dispatcher.onSuggestionSelected(index, suggestions)
                     }
                 )
             } else {
