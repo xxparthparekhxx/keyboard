@@ -1,5 +1,8 @@
 package io.github.xxparthparekhxx.composekeyboard.service
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -939,6 +942,55 @@ class ComposeInputMethodServiceTest {
     }
 
     // ---------------------------------------------------------------------
+    // 16. OTP clipboard read off the main thread
+    // ---------------------------------------------------------------------
+
+    @Test
+    fun otpField_offersTheCopiedCodeOnlyAfterTheBackgroundRead() {
+        setClipboard("123456")
+        val fake = FakeInputConnection()
+        val info = otpFieldInfo()
+        attachInput(fake, info)
+
+        service.onStartInputView(info, false)
+
+        // The field is usable before the clipboard answers: reading it can wait
+        // on another app's clipboard service.
+        assertNull(service.otpCode)
+        awaitOtpCode("123456")
+    }
+
+    @Test
+    fun leavingTheOtpFieldBeforeTheReadFinishes_dropsTheCode() {
+        setClipboard("123456")
+        val fake = FakeInputConnection()
+        val otp = otpFieldInfo()
+        attachInput(fake, otp)
+        service.onStartInputView(otp, false)
+
+        // The user moved on before the clipboard answered.
+        val text = textFieldInfo(caret = 0)
+        attachInput(fake, text)
+        service.onStartInputView(text, false)
+        pumpMainFor(250)
+
+        assertNull(service.otpCode)
+    }
+
+    @Test
+    fun textField_neverOffersACopiedCode() {
+        setClipboard("123456")
+        val fake = FakeInputConnection()
+        val info = textFieldInfo(caret = 0)
+        attachInput(fake, info)
+
+        service.onStartInputView(info, false)
+        pumpMainFor(250)
+
+        assertNull(service.otpCode)
+    }
+
+    // ---------------------------------------------------------------------
     // Helpers
     // ---------------------------------------------------------------------
 
@@ -946,6 +998,36 @@ class ComposeInputMethodServiceTest {
      * Mirrors what `InputMethodService.doStartInput` does internally, which is
      * package-private and unreachable from a test package.
      */
+    private fun setClipboard(text: String) {
+        val manager = service.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        manager.setPrimaryClip(ClipData.newPlainText("code", text))
+    }
+
+    private fun otpFieldInfo(): EditorInfo = EditorInfo().apply {
+        inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        privateImeOptions = "otp"
+        initialSelStart = 0
+        initialSelEnd = 0
+    }
+
+    /** The code read runs on IO and comes back on the main thread; pump until it lands. */
+    private fun awaitOtpCode(expected: String) {
+        val deadline = System.currentTimeMillis() + 2_000
+        while (service.otpCode == null && System.currentTimeMillis() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(5)
+        }
+        assertEquals(expected, service.otpCode)
+    }
+
+    private fun pumpMainFor(millis: Long) {
+        val deadline = System.currentTimeMillis() + millis
+        while (System.currentTimeMillis() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(5)
+        }
+    }
+
     /**
      * Forgetting writes on IO and comes back on the main thread, and
      * Robolectric's main looper is paused, so pump it until the result lands.

@@ -118,7 +118,7 @@ class ComposeInputMethodService : InputMethodService(),
     private var fieldAllowsSuggestions by mutableStateOf(true)
     private var isOtpField by mutableStateOf(false)
     private var isIncognito by mutableStateOf(false)
-    private var otpCode by mutableStateOf<String?>(null)
+    internal var otpCode by mutableStateOf<String?>(null)
     private var inlineSuggestions by mutableStateOf<List<InlineSuggestion>>(emptyList())
     private var showLanguageSwitch by mutableStateOf(false)
 
@@ -404,11 +404,9 @@ class ComposeInputMethodService : InputMethodService(),
             fieldAllowsCaps = Capitalization.fieldAllowsAutoCaps(it)
             fieldInputKind = FieldInputKind.from(it.inputType, isOtp = isOtpField)
             fieldAllowsSuggestions = FieldInputKind.allowsWordSuggestions(it.inputType, fieldInputKind)
-            otpCode = if (isOtpField) {
-                OtpCodes.fromClipboardText(clipboardHistoryManager.peekPlainText())
-            } else {
-                null
-            }
+            // The clipboard may be held by another app, so it is read off the
+            // main thread below; until then there is no code to offer.
+            otpCode = null
         } ?: run {
             fieldAllowsCaps = false
             fieldInputKind = FieldInputKind.TEXT
@@ -428,6 +426,25 @@ class ComposeInputMethodService : InputMethodService(),
         syncWordFromEditor()
         refreshCursorCaps()
         inputSession++
+        requestOtpCodeFromClipboard(inputSession)
+    }
+
+    /**
+     * Reads the clipboard for a code to offer above an OTP field. The read can
+     * block behind another app's clipboard service, so it runs on IO; the
+     * result is dropped unless the same field is still open, since the user
+     * may have moved on while it was in flight.
+     */
+    private fun requestOtpCodeFromClipboard(session: Int) {
+        if (!isOtpField) return
+        serviceScope.launch {
+            val code = withContext(Dispatchers.IO) {
+                OtpCodes.fromClipboardText(clipboardHistoryManager.peekPlainText())
+            }
+            if (session == inputSession && isOtpField && inputViewVisible) {
+                otpCode = code
+            }
+        }
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
