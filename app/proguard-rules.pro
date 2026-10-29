@@ -30,7 +30,7 @@
 # emoji2 ships no consumer rules, so R8 may strip or rename it in a release build;
 # keep it so the reflective call keeps working (the version filter stays the gate).
 -keep class androidx.emoji2.text.EmojiCompat {
-    public static void init(android.content.Context);
+    public static androidx.emoji2.text.EmojiCompat init(android.content.Context);
 }
 
 -dontwarn com.google.android.gms.**

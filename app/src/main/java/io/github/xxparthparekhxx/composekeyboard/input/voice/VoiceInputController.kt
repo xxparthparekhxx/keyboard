@@ -141,11 +141,12 @@ class VoiceInputController internal constructor(
         ) {
             return
         }
-        if (supported == null) {
+        val known = supported
+        if (known == null) {
             // Neutral until the probe runs off the main thread.
             startProbe()
         } else {
-            _state.value = stateFromSupported(supported!!)
+            _state.value = stateFromSupported(known)
         }
     }
 
@@ -220,7 +221,8 @@ class VoiceInputController internal constructor(
 
     fun startRecording(onText: (String) -> Unit) {
         if (recordJob?.isActive == true) return
-        if (supported == null) {
+        val known = supported
+        if (known == null) {
             // Probe first, off the main thread; once we know we're supported,
             // startRecordingNow is invoked from the probe's completion. Until then
             // the controller stays neutral (Idle) and never touches the native lib
@@ -229,7 +231,7 @@ class VoiceInputController internal constructor(
             startProbe()
             return
         }
-        if (!supported!!) {
+        if (!known) {
             _state.value = VoiceUiState.UnsupportedDevice
             return
         }
@@ -372,7 +374,7 @@ class VoiceInputController internal constructor(
         pendingOnText = null
         val current = _state.value
         if (current is VoiceUiState.Recording || current is VoiceUiState.Transcribing) {
-            _state.value = if (supported == null) VoiceUiState.Idle else stateFromSupported(supported!!)
+            _state.value = supported?.let { stateFromSupported(it) } ?: VoiceUiState.Idle
         }
     }
 
