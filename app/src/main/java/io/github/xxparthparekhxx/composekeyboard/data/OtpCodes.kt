@@ -1,6 +1,5 @@
 package io.github.xxparthparekhxx.composekeyboard.data
 
-import android.os.Build
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
 
@@ -78,21 +77,14 @@ object OtpCodes {
     fun isOtpField(info: EditorInfo): Boolean =
         matchesField(
             inputType = info.inputType,
-            autofillHints = autofillHintsOf(info),
+            // EditorInfo.autofillHints does not exist on the platform, so the
+            // reflection that used to read it is gone: autofill hints are no
+            // longer a signal here. matchesField's other signals (hint text,
+            // and number-with-no-suggestions) are kept.
+            autofillHints = null,
             hintText = info.hintText,
             variationExtra = info.privateImeOptions
         )
-
-    private fun autofillHintsOf(info: EditorInfo): Array<String>? {
-        if (Build.VERSION.SDK_INT < 26) return null
-        return try {
-            val field = EditorInfo::class.java.getField("autofillHints")
-            @Suppress("UNCHECKED_CAST")
-            field.get(info) as? Array<String>
-        } catch (_: Exception) {
-            null
-        }
-    }
 
     /** True when [text] itself is a 4–8 digit code, not a longer message. */
     fun isBareOtpCode(text: String): Boolean = STANDALONE_CODE.matches(text.trim())
