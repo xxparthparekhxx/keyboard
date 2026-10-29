@@ -216,8 +216,11 @@ fun KeyboardScreen(
             swipeController.onResult = { words -> typing.onSwipeResult(words) }
             // A recognised gesture too short to decode was a drifting tap, so
             // type the letter it began on — cased exactly as a tap would be,
-            // including caps lock (A12).
-            swipeController.onShortGesture = { startKey -> typing.onShortGestureLetter(startKey) }
+            // including caps lock (A12) — and, like a tap, behind any word a
+            // previous gesture is still decoding (A7).
+            swipeController.onShortGesture = { startKey ->
+                swipeController.runAfterPendingDecodes { typing.onShortGestureLetter(startKey) }
+            }
         }
 
         // A new field: a gesture decoded for the old one must not land here.
