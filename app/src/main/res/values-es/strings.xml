@@ -281,6 +281,7 @@
     <string name="set_section_keys">Teclas</string>
     <string name="set_size_title">Tamaño del teclado</string>
     <string name="set_size_summary">Altura %1$d%% · Texto %2$d%% · Emoji %3$d%%</string>
+    <string name="percent">%1$d%%</string>
     <string name="set_size_preview">Vista previa</string>
     <string name="set_size_reset">Restablecer</string>
     <string name="set_voice_summary_ready">Listo · inglés, en el dispositivo</string>
