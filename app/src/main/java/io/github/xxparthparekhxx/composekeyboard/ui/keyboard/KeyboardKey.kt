@@ -299,6 +299,9 @@ fun KeyboardKey(
                                     }
                                 }
                             }
+                            // A single alternate held for the full timeout, committed on
+                            // release instead of the base key.
+                            var heldAlternate: String? = null
                             val longPressTimeout = ViewConfiguration.getLongPressTimeout()
                             val longPressJob = scope.launch {
                                 delay(longPressTimeout.toLong())
@@ -306,14 +309,16 @@ fun KeyboardKey(
                                     isLongPressed = true
                                     triggerHaptic()
                                     val type = key.type
-                                    if (type is KeyType.Character && type.popup.size > 1) {
-                                        pickerVisible = true
-                                        longPressOpenedPicker = true
-                                    } else if (type !is KeyType.Character) {
-                                        // Non-letter keys (Shift, Enter, …) keep their long-press
-                                        // behaviour; a letter with zero or one alternate does not
-                                        // auto-commit — the base key commits on release instead.
-                                        currentOnKeyLongPress(type)
+                                    when {
+                                        type is KeyType.Character && type.popup.size > 1 -> {
+                                            pickerVisible = true
+                                            longPressOpenedPicker = true
+                                        }
+                                        // The digit on a top-row letter when the number row
+                                        // is hidden: a deliberate hold asks for it.
+                                        type is KeyType.Character && type.popup.size == 1 ->
+                                            heldAlternate = type.popup.first()
+                                        type !is KeyType.Character -> currentOnKeyLongPress(type)
                                     }
                                 }
                             }
@@ -321,15 +326,14 @@ fun KeyboardKey(
                             longPressJob.cancel()
                             repeatJob?.cancel()
                             if (released && !repeated) {
-                                if (isLongPressed && longPressOpenedPicker) {
-                                    // The long press opened the picker; the user picks an
-                                    // alternate from it, so the base key is not committed here.
-                                } else {
-                                    // Short press, or a long press that opened no picker (a
-                                    // letter with no alternates or a single one): the base key
-                                    // commits on release so a slow press still types something
-                                    // instead of typing nothing (A1).
-                                    currentOnKeyPress(key.type)
+                                val alternate = heldAlternate
+                                when {
+                                    // The user picks an alternate from the open picker.
+                                    longPressOpenedPicker -> Unit
+                                    alternate != null -> currentOnPopupSelected(alternate)
+                                    // A short press, or a slow one on a key with no
+                                    // alternates, still types the key (A1).
+                                    else -> currentOnKeyPress(key.type)
                                 }
                             }
                             isPressed = false
