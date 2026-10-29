@@ -152,7 +152,6 @@
     <string name="desc_paste_clip">Paste clip: %1$s</string>
     <string name="clip_pinned_prefix">Pinned • </string>
     <string name="desc_delete_clip">Delete clip</string>
-    <string name="action_delete">Delete</string>
     <string name="clip_empty_search_title">No matching clips found</string>
     <string name="clip_empty_search_body">Try a different search query</string>
     <string name="clip_empty_title_ime">Clipboard history is empty</string>
