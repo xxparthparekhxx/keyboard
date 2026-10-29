@@ -60,6 +60,13 @@ class TypingState(
 
     /** Whether the focused field's input type allows auto-caps (A9 gate). */
     var fieldAllowsCaps: Boolean = true
+
+    /**
+     * The field asks for every letter in capitals (TYPE_TEXT_FLAG_CAP_CHARACTERS).
+     * Its caret caps mode never changes, so the caret report that turns shift
+     * back on after each letter never comes; shift has to stay on instead (A3).
+     */
+    var fieldCapsCharacters: Boolean = false
     var cursorWantsShift: Boolean = initialCursorWantsShift
     var imeAction: Int = EditorInfo.IME_ACTION_UNSPECIFIED
 
@@ -93,14 +100,17 @@ class TypingState(
     private var fieldKind: FieldInputKind = FieldInputKind.TEXT
 
     /**
-     * Sentence shortcuts — the double-space period and capitalising after a
-     * full stop — need a field that takes prose: plain text that allows
-     * auto-caps. Every other kind is ruled out, so password, PIN, phone,
-     * terminal, e-mail and URL fields never get a cap or a period they did not
-     * ask for (A9).
+     * The double-space period needs a field that takes prose. Password, PIN,
+     * phone, terminal, e-mail and URL fields are other kinds, so they never get
+     * a period they did not ask for (A9). A plain text field without caps flags
+     * still gets it, as on other keyboards.
      */
-    private val allowsSentenceShortcuts: Boolean
-        get() = fieldAllowsCaps && fieldKind == FieldInputKind.TEXT
+    private val allowsDoubleSpacePeriod: Boolean
+        get() = fieldKind == FieldInputKind.TEXT
+
+    /** Capitalising after a full stop also needs a field that allows auto-caps. */
+    private val allowsSentenceCaps: Boolean
+        get() = fieldAllowsCaps && allowsDoubleSpacePeriod
 
     /** Last character this keyboard committed, for the double-space period shortcut. */
     private var lastCommitted = ' '
@@ -378,12 +388,13 @@ class TypingState(
         lastNonSpaceChar = char[0]
         lastSpaceTapTime = 0L
         clearSwipeAlternatives()
-        // Re-apply the caret's caps mode after every committed key, not only
-        // when it changes, so a CAP_CHARACTERS field stays uppercase letter
-        // after letter and a sentence-caps field only shifts the first letter
-        // (A2/A3). Caps lock is left alone.
-        if (mode == KeyboardMode.UPPERCASE) {
-            mode = Capitalization.applyCursorShift(mode, cursorWantsShift)
+        // One-shot shift drops after a letter, and the editor's next caret
+        // report decides whether the next letter is shifted. cursorWantsShift
+        // still holds the value from before this letter, so it can't decide
+        // that here: a fast second letter would come out capitalised too. Only
+        // an all-caps field keeps shift on (A3). Caps lock is left alone.
+        if (mode == KeyboardMode.UPPERCASE && !(fieldCapsCharacters && autoCapitalization)) {
+            mode = KeyboardMode.LOWERCASE
         }
     }
 
@@ -391,19 +402,19 @@ class TypingState(
         val now = clock()
         val doubleTap = now - lastSpaceTapTime < DOUBLE_TAP_MS && lastCommitted == ' ' &&
             lastNonSpaceChar !in ".!?\n\t"
-        if (doubleTap && allowsSentenceShortcuts) {
+        if (doubleTap && allowsDoubleSpacePeriod) {
             // One action, so the service takes the space back and types ". "
             // as a single batched edit (A9).
             actions.doubleSpacePeriod()
             lastCommitted = '.'
             lastNonSpaceChar = '.'
-            if (autoCapitalization && isAlphaMode) mode = KeyboardMode.UPPERCASE
+            if (allowsSentenceCaps && autoCapitalization && isAlphaMode) mode = KeyboardMode.UPPERCASE
             lastSpaceTapTime = 0L
         } else {
             actions.commitText(" ")
             // A space after . ! ? ends the sentence; the next word starts
             // with a capital, where the field allows one (A9).
-            if (allowsSentenceShortcuts && autoCapitalization && isAlphaMode &&
+            if (allowsSentenceCaps && autoCapitalization && isAlphaMode &&
                 lastCommitted in ".!?"
             ) {
                 mode = KeyboardMode.UPPERCASE

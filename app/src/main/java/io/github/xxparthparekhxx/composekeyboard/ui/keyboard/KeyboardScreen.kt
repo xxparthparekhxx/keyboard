@@ -100,6 +100,7 @@ fun KeyboardScreen(
     fieldInputKind: FieldInputKind = FieldInputKind.TEXT,
     fieldAllowsSuggestions: Boolean = true,
     fieldAllowsCaps: Boolean = true,
+    fieldCapsCharacters: Boolean = false,
     isOtpField: Boolean = false,
     isIncognito: Boolean = false,
     otpCode: String? = null,
@@ -175,6 +176,7 @@ fun KeyboardScreen(
         SideEffect {
             typing.autoCapitalization = settings.autoCapitalization
             typing.fieldAllowsCaps = fieldAllowsCaps
+            typing.fieldCapsCharacters = fieldCapsCharacters
             typing.imeAction = imeAction
         }
         val mode = typing.mode

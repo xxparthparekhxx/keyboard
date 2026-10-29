@@ -106,6 +106,9 @@ class ComposeInputMethodService : InputMethodService(),
     /** Whether the focused field's input type is allowed to auto-shift. */
     private var fieldAllowsCaps by mutableStateOf(false)
 
+    /** The focused field wants every letter capitalised (TYPE_TEXT_FLAG_CAP_CHARACTERS). */
+    private var fieldCapsCharacters by mutableStateOf(false)
+
     /**
      * Whether the caret is currently at a position that should auto-shift
      * (sentence start, word start, or characters mode). Derived from the
@@ -282,6 +285,7 @@ class ComposeInputMethodService : InputMethodService(),
                 fieldInputKind = fieldInputKind,
                 fieldAllowsSuggestions = fieldAllowsSuggestions,
                 fieldAllowsCaps = fieldAllowsCaps,
+                fieldCapsCharacters = fieldCapsCharacters,
                 isOtpField = isOtpField,
                 isIncognito = isIncognito,
                 otpCode = otpCode,
@@ -402,6 +406,8 @@ class ComposeInputMethodService : InputMethodService(),
             isOtpField = OtpCodes.isOtpField(it)
             isIncognito = it.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0
             fieldAllowsCaps = Capitalization.fieldAllowsAutoCaps(it)
+            fieldCapsCharacters = fieldAllowsCaps &&
+                it.inputType and InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS != 0
             fieldInputKind = FieldInputKind.from(it.inputType, isOtp = isOtpField)
             fieldAllowsSuggestions = FieldInputKind.allowsWordSuggestions(it.inputType, fieldInputKind)
             // The clipboard may be held by another app, so it is read off the
@@ -409,6 +415,7 @@ class ComposeInputMethodService : InputMethodService(),
             otpCode = null
         } ?: run {
             fieldAllowsCaps = false
+            fieldCapsCharacters = false
             fieldInputKind = FieldInputKind.TEXT
             fieldAllowsSuggestions = true
             isOtpField = false
