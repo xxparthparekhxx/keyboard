@@ -61,6 +61,8 @@ class SwipeDictionary internal constructor(
 
     private var userVersion = 0
     private var savedVersion = 0
+    private var casingVersion = 0
+    private var savedCasingVersion = 0
 
     /**
      * Bumped only when [byWord] gains an entry — the one change that alters what
@@ -113,8 +115,12 @@ class SwipeDictionary internal constructor(
         if (loadFailed) return
 
         val loadedUserWords = readUserWords()
+        val loadedCasing = readUserCasing()
         val loadedDisplayForms = HashMap<String, String>()
         val loadedPromoted = HashSet<String>()
+        // Legacy three-column learned-words file: migrate any display casing it
+        // recorded (this build may have written it). The dedicated casing file
+        // below takes precedence.
         for ((word, learned) in loadedUserWords) {
             val boost = learned.boost
             learned.display?.let { loadedDisplayForms[word] = it }
@@ -126,6 +132,8 @@ class SwipeDictionary internal constructor(
                 loadedPromoted.add(word)
             }
         }
+        // The dedicated casing file wins over any legacy third-column casing.
+        loadedCasing.forEach { (word, form) -> loadedDisplayForms[word] = form }
 
         for (i in staging.indices) {
             staging[i].sortByDescending { it.score }
@@ -174,9 +182,10 @@ class SwipeDictionary internal constructor(
             val boost = (previousBoost + LEARN_STEP).coerceAtMost(MAX_BOOST)
             userBoosts[word] = boost
             if (deliberateCasing) {
+                val previous = displayForms[word]
                 when {
-                    shown != word -> displayForms[word] = shown
-                    word !in BUILT_IN_DISPLAY_FORMS -> displayForms.remove(word)
+                    shown != word -> if (previous != shown) { displayForms[word] = shown; casingVersion++ }
+                    word !in BUILT_IN_DISPLAY_FORMS -> if (previous != null) { displayForms.remove(word); casingVersion++ }
                 }
             }
             evictLearnedIfNeeded(keep = word)
@@ -264,7 +273,13 @@ class SwipeDictionary internal constructor(
             }
 
             val builtIn = BUILT_IN_DISPLAY_FORMS[word]
-            if (builtIn != null) displayForms[word] = builtIn else displayForms.remove(word)
+            val previous = displayForms[word]
+            if (builtIn != null) {
+                if (previous != builtIn) { displayForms[word] = builtIn; casingVersion++ }
+            } else if (previous != null) {
+                displayForms.remove(word)
+                casingVersion++
+            }
         }
         persistLearnedWords()
         return true
@@ -344,26 +359,39 @@ class SwipeDictionary internal constructor(
         val snapshot: Map<String, Int>
         val snapshotVersion: Int
         val displays: Map<String, String>
+        val displaysVersion: Int
         synchronized(lock) {
-            if (userVersion == savedVersion) return
+            if (userVersion == savedVersion && casingVersion == savedCasingVersion) return
             snapshotVersion = userVersion
+            displaysVersion = casingVersion
             snapshot = HashMap(userBoosts)
             displays = HashMap(displayForms)
         }
         try {
-            val text = buildString {
+            // The learned-words file stays in the old two-column format
+            // (word<TAB>boost) so an older build that reads it never chokes on
+            // a third column. Display forms live in a separate file.
+            val wordsText = buildString {
                 for ((word, boost) in snapshot) {
-                    // word<TAB>boost, plus the casing the user typed when it was
-                    // not lowercase. Files written before the third column
-                    // existed still load (see readUserWords).
-                    append(word).append('\t').append(boost)
-                    displays[word]?.let { append('\t').append(it) }
-                    append('\n')
+                    append(word).append('\t').append(boost).append('\n')
                 }
             }
-            ClipboardHistoryManager.writeAtomically(File(appContext.filesDir, USER_FILE), text)
+            ClipboardHistoryManager.writeAtomically(File(appContext.filesDir, USER_FILE), wordsText)
+            val casingText = buildString {
+                // Only persist display forms the user actually chose that differ
+                // from the built-in defaults (i→I, i'm→I'm, …), which are always
+                // present in code and never need to be written to disk.
+                for ((word, form) in displays) {
+                    val builtIn = BUILT_IN_DISPLAY_FORMS[word]
+                    if (builtIn == null || builtIn != form) {
+                        append(word).append('\t').append(form).append('\n')
+                    }
+                }
+            }
+            ClipboardHistoryManager.writeAtomically(File(appContext.filesDir, CASING_FILE), casingText)
             synchronized(lock) {
                 savedVersion = maxOf(savedVersion, snapshotVersion)
+                savedCasingVersion = maxOf(savedCasingVersion, displaysVersion)
             }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to persist learned words", e)
@@ -415,6 +443,25 @@ class SwipeDictionary internal constructor(
             }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to read learned words", e)
+        }
+        return loaded
+    }
+
+    /** User-chosen display casing from the dedicated casing file (word<TAB>form). */
+    private fun readUserCasing(): Map<String, String> {
+        val file = File(appContext.filesDir, CASING_FILE)
+        if (!file.exists()) return emptyMap()
+        val loaded = HashMap<String, String>()
+        try {
+            file.forEachLine { line ->
+                val tab = line.indexOf('\t')
+                if (tab <= 0) return@forEachLine
+                val word = line.substring(0, tab)
+                val form = line.substring(tab + 1).trim()
+                if (word.isNotEmpty() && form.isNotEmpty() && form != word) loaded[word] = form
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to read user casing", e)
         }
         return loaded
     }
@@ -479,6 +526,7 @@ class SwipeDictionary internal constructor(
         private const val ASSET_NAME = "swipe_words.txt"
         private const val BLOCKLIST_ASSET = "blocked_words.txt"
         private const val USER_FILE = "swipe_user_words.txt"
+        private const val CASING_FILE = "swipe_user_casing.txt"
 
         const val ALPHABET = 26
 
