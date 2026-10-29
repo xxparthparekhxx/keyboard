@@ -13,6 +13,7 @@ import io.github.xxparthparekhxx.composekeyboard.input.swipe.nn.SwipeNet
 import java.io.File
 import java.io.FileInputStream
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -103,6 +104,30 @@ class TypingDispatcherTest {
     }
 
     /**
+     * Pins a decode in flight deterministically: the blocker thread grabs the
+     * decoder's monitor (its decode entry point is `@Synchronized`) and reports
+     * via [acquired] before waiting on [gate]. The test waits for [acquired]
+     * before gesturing, so it knows the monitor is held before the decode can
+     * start — no timing race between the blocker and the decode coroutine.
+     * Releasing [gate] lets the decode finish.
+     *
+     * Returns the release latch and the blocker thread, which the caller joins
+     * once the decode has drained.
+     */
+    private fun pinDecode(decoder: SwipeNeuralDecoder): Pair<CountDownLatch, Thread> {
+        val gate = CountDownLatch(1)
+        val acquired = CountDownLatch(1)
+        val blocker = thread(start = true, name = "decode-pinner") {
+            synchronized(decoder) {
+                acquired.countDown()
+                gate.await()
+            }
+        }
+        assertTrue("decoder monitor not acquired by the pinner", acquired.await(5, TimeUnit.SECONDS))
+        return gate to blocker
+    }
+
+    /**
      * Leaves a decode parked in flight: the gesture is long enough to decode,
      * but no keys are placed, so the decode produces no word. That is enough to
      * keep the queue busy — which is all the ordering guarantee depends on.
@@ -124,10 +149,7 @@ class TypingDispatcherTest {
         val recorder = Recorder()
         val dispatcher = TypingDispatcher(controller, TypingState(KeyboardMode.LOWERCASE, recorder), clock)
 
-        val gate = CountDownLatch(1)
-        val blocker = thread(start = true) {
-            synchronized(decoder) { gate.await() }
-        }
+        val (gate, blocker) = pinDecode(decoder)
         try {
             startPendingDecode(controller)
             assertTrue(controller.hasPendingDecode)
@@ -155,10 +177,7 @@ class TypingDispatcherTest {
         val recorder = Recorder()
         val dispatcher = TypingDispatcher(controller, TypingState(KeyboardMode.LOWERCASE, recorder), clock)
 
-        val gate = CountDownLatch(1)
-        val blocker = thread(start = true) {
-            synchronized(decoder) { gate.await() }
-        }
+        val (gate, blocker) = pinDecode(decoder)
         try {
             startPendingDecode(controller)
             assertTrue(controller.hasPendingDecode)
@@ -188,10 +207,7 @@ class TypingDispatcherTest {
         val recorder = Recorder()
         val dispatcher = TypingDispatcher(controller, TypingState(KeyboardMode.LOWERCASE, recorder), clock)
 
-        val gate = CountDownLatch(1)
-        val blocker = thread(start = true) {
-            synchronized(decoder) { gate.await() }
-        }
+        val (gate, blocker) = pinDecode(decoder)
         try {
             startPendingDecode(controller)
             assertTrue(controller.hasPendingDecode)
@@ -229,10 +245,7 @@ class TypingDispatcherTest {
         val recorder = Recorder()
         val dispatcher = TypingDispatcher(controller, TypingState(KeyboardMode.LOWERCASE, recorder), clock)
 
-        val gate = CountDownLatch(1)
-        val blocker = thread(start = true) {
-            synchronized(decoder) { gate.await() }
-        }
+        val (gate, blocker) = pinDecode(decoder)
         try {
             startPendingDecode(controller)
             dispatcher.onSuggestionSelected(0, listOf("hello"))
