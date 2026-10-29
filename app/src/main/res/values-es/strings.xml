@@ -154,7 +154,15 @@
     <string name="key_abc">ABC</string>
     <string name="desc_shift">Mayús</string>
     <string name="desc_backspace">Retroceso</string>
-    <string name="desc_enter_key">Acción</string>
+    <string name="desc_enter_newline">Nueva línea</string>
+    <string name="desc_enter_search">Buscar</string>
+    <string name="desc_enter_send">Enviar</string>
+    <string name="desc_enter_go">Ir</string>
+    <string name="desc_enter_next">Siguiente</string>
+    <string name="desc_enter_done">Listo</string>
+    <string name="desc_enter_previous">Anterior</string>
+    <string name="state_shift_off">desactivado</string>
+    <string name="state_shift_on">activado</string>
     <string name="desc_delete">Borrar</string>
     <string name="desc_recent">Recientes</string>
 
