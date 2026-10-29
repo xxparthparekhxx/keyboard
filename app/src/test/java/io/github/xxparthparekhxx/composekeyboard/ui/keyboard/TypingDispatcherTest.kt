@@ -36,6 +36,10 @@ class TypingDispatcherTest {
 
     private val jobs = mutableListOf<Job>()
 
+    /** Fake tap clock shared by the dispatcher under test. */
+    private var now = 10_000L
+    private val clock: () -> Long = { now }
+
     @After
     fun tearDown() {
         for (job in jobs) job.cancel()
@@ -118,7 +122,7 @@ class TypingDispatcherTest {
         val controller = newController(dictionary)
         controller.neural = decoder
         val recorder = Recorder()
-        val dispatcher = TypingDispatcher(controller, TypingState(KeyboardMode.LOWERCASE, recorder))
+        val dispatcher = TypingDispatcher(controller, TypingState(KeyboardMode.LOWERCASE, recorder), clock)
 
         val gate = CountDownLatch(1)
         val blocker = thread(start = true) {
@@ -149,7 +153,7 @@ class TypingDispatcherTest {
         val controller = newController(dictionary)
         controller.neural = decoder
         val recorder = Recorder()
-        val dispatcher = TypingDispatcher(controller, TypingState(KeyboardMode.LOWERCASE, recorder))
+        val dispatcher = TypingDispatcher(controller, TypingState(KeyboardMode.LOWERCASE, recorder), clock)
 
         val gate = CountDownLatch(1)
         val blocker = thread(start = true) {
@@ -182,7 +186,7 @@ class TypingDispatcherTest {
         val controller = newController(dictionary)
         controller.neural = decoder
         val recorder = Recorder()
-        val dispatcher = TypingDispatcher(controller, TypingState(KeyboardMode.LOWERCASE, recorder))
+        val dispatcher = TypingDispatcher(controller, TypingState(KeyboardMode.LOWERCASE, recorder), clock)
 
         val gate = CountDownLatch(1)
         val blocker = thread(start = true) {
@@ -209,7 +213,7 @@ class TypingDispatcherTest {
         val dictionary = SwipeDictionaryTest.createTestDictionary()
         val controller = newController(dictionary)
         val recorder = Recorder()
-        val dispatcher = TypingDispatcher(controller, TypingState(KeyboardMode.LOWERCASE, recorder))
+        val dispatcher = TypingDispatcher(controller, TypingState(KeyboardMode.LOWERCASE, recorder), clock)
 
         assertFalse(controller.hasPendingDecode)
         dispatcher.onKeyPress(KeyType.Character("h"))
@@ -223,7 +227,7 @@ class TypingDispatcherTest {
         val controller = newController(dictionary)
         controller.neural = decoder
         val recorder = Recorder()
-        val dispatcher = TypingDispatcher(controller, TypingState(KeyboardMode.LOWERCASE, recorder))
+        val dispatcher = TypingDispatcher(controller, TypingState(KeyboardMode.LOWERCASE, recorder), clock)
 
         val gate = CountDownLatch(1)
         val blocker = thread(start = true) {

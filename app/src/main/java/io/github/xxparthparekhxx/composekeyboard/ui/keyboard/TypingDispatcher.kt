@@ -17,18 +17,21 @@ import io.github.xxparthparekhxx.composekeyboard.input.swipe.SwipeController
  * [SwipeController.runAfterPendingDecodes] keeps the text in the order it was
  * typed; with nothing pending the action runs immediately, so ordinary typing
  * costs nothing extra.
+ *
+ * The tap time is captured when the key is touched, not when a queued decode
+ * finally runs the action, so two Shift taps spaced by the user's real gap are
+ * not mistaken for a caps-lock double tap (S-double-shift). [clock] is
+ * injectable so tests can drive it without the Android SystemClock stub.
  */
 @Stable
 internal class TypingDispatcher(
     private val controller: SwipeController,
-    private val typing: TypingState
+    private val typing: TypingState,
+    private val clock: () -> Long = { SystemClock.uptimeMillis() }
 ) {
 
     fun onKeyPress(type: KeyType) {
-        // Capture the time of the tap itself, not when a queued decode finally
-        // runs this action, so two Shift taps spaced by the user's real gap
-        // are not mistaken for a caps-lock double tap (S-double-shift).
-        val atMillis = SystemClock.uptimeMillis()
+        val atMillis = clock()
         controller.runAfterPendingDecodes { typing.onKey(type, atMillis) }
     }
 
