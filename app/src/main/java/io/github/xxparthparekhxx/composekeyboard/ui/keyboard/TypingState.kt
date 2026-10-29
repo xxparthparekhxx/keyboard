@@ -24,6 +24,12 @@ interface TypingActions {
 
     /** Commits a suggestion-strip word in place of the word being typed (if any). */
     fun pickSuggestion(word: String)
+
+    /**
+     * Replaces the space before the caret with ". " (double-space period), as
+     * one batched edit so the delete and the commit cannot be split (A9).
+     */
+    fun doubleSpacePeriod()
 }
 
 /**
@@ -51,6 +57,9 @@ class TypingState(
 
     /** Kept current by the composable; read when a key is handled. */
     var autoCapitalization: Boolean = true
+
+    /** Whether the focused field's input type allows auto-caps (A9 gate). */
+    var fieldAllowsCaps: Boolean = true
     var cursorWantsShift: Boolean = initialCursorWantsShift
     var imeAction: Int = EditorInfo.IME_ACTION_UNSPECIFIED
 
@@ -70,6 +79,22 @@ class TypingState(
 
     private var lastShiftTapTime = 0L
     private var lastSpaceTapTime = 0L
+
+    /**
+     * Field kind of the focused field: the sentence shortcuts only apply to
+     * prose, never to password, PIN, phone, terminal, e-mail or URL fields (A9).
+     */
+    private var fieldKind: FieldInputKind = FieldInputKind.TEXT
+
+    /**
+     * Sentence shortcuts — the double-space period and capitalising after a
+     * full stop — need a field that takes prose: plain text that allows
+     * auto-caps. Every other kind is ruled out, so password, PIN, phone,
+     * terminal, e-mail and URL fields never get a cap or a period they did not
+     * ask for (A9).
+     */
+    private val allowsSentenceShortcuts: Boolean
+        get() = fieldAllowsCaps && fieldKind == FieldInputKind.TEXT
 
     /** Last character this keyboard committed, for the double-space period shortcut. */
     private var lastCommitted = ' '
@@ -109,6 +134,7 @@ class TypingState(
 
     /** A new field, or this field's layout changed. */
     fun onFieldStart(kind: FieldInputKind) {
+        fieldKind = kind
         mode = if (kind.opensAsNumpad) {
             KeyboardMode.NUMPAD
         } else {
@@ -193,7 +219,10 @@ class TypingState(
         // The pick ends with a space, like a typed word followed by space.
         lastNonSpaceChar = word.lastOrNull() ?: lastNonSpaceChar
         lastCommitted = ' '
-        lastSpaceTapTime = 0L
+        // The pick committed a space, so a space tapped right after it is the
+        // second tap of the double-space period (A5). Only right after: the
+        // usual timing window still applies.
+        lastSpaceTapTime = clock()
         if (mode == KeyboardMode.UPPERCASE) mode = KeyboardMode.LOWERCASE
     }
 
@@ -296,12 +325,12 @@ class TypingState(
 
     private fun onSpace() {
         val now = clock()
-        if (now - lastSpaceTapTime < DOUBLE_TAP_MS && lastCommitted == ' ' &&
+        val doubleTap = now - lastSpaceTapTime < DOUBLE_TAP_MS && lastCommitted == ' ' &&
             lastNonSpaceChar !in ".!?\n\t"
-        ) {
-            // Double-tap spacebar shortcut: replace trailing space with ". "
-            actions.deleteBackward()
-            actions.commitText(". ")
+        if (doubleTap && allowsSentenceShortcuts) {
+            // One action, so the service takes the space back and types ". "
+            // as a single batched edit (A9).
+            actions.doubleSpacePeriod()
             lastCommitted = '.'
             lastNonSpaceChar = '.'
             if (autoCapitalization && isAlphaMode) mode = KeyboardMode.UPPERCASE
@@ -309,8 +338,10 @@ class TypingState(
         } else {
             actions.commitText(" ")
             // A space after . ! ? ends the sentence; the next word starts
-            // with a capital.
-            if (autoCapitalization && isAlphaMode && lastCommitted in ".!?") {
+            // with a capital, where the field allows one (A9).
+            if (allowsSentenceShortcuts && autoCapitalization && isAlphaMode &&
+                lastCommitted in ".!?"
+            ) {
                 mode = KeyboardMode.UPPERCASE
             }
             lastCommitted = ' '

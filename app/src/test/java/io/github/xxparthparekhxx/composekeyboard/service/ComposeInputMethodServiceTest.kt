@@ -593,6 +593,228 @@ class ComposeInputMethodServiceTest {
     }
 
     // ---------------------------------------------------------------------
+    // 9. Picking a suggestion inside a word (A4)
+    // ---------------------------------------------------------------------
+
+    @Test
+    fun commitSuggestion_insideWord_replacesTheRestOfTheWordToo() {
+        val fake = FakeInputConnection()
+        fake.seed("helo world")
+        fake.caret = 2 // "he|lo world"
+        val info = textFieldInfo(caret = 2)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        assertEquals("he", service.currentWord)
+
+        service.commitSuggestion("hello")
+
+        // Both halves of the old word go in one batched edit, and no second
+        // space is added: the space after "helo" is already there, and the
+        // caret steps over it.
+        assertEquals("hello world", fake.text)
+        assertEquals(listOf(2 to 2), fake.deletions)
+        assertEquals(listOf("hello"), fake.committedTexts)
+        assertEquals(6, fake.caret)
+        assertEquals(1, fake.batchBegins)
+        assertEquals(1, fake.batchEnds)
+        assertEquals("", service.currentWord)
+        assertEquals("hello", service.previousWord)
+    }
+
+    @Test
+    fun commitSuggestion_beforeClosingPunctuation_addsNoSpace() {
+        val fake = FakeInputConnection()
+        fake.seed("helo.")
+        fake.caret = 4
+        val info = textFieldInfo(caret = 4)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+
+        service.commitSuggestion("hello")
+
+        assertEquals("hello.", fake.text)
+        assertEquals(listOf("hello"), fake.committedTexts)
+        assertEquals(5, fake.caret)
+    }
+
+    // ---------------------------------------------------------------------
+    // 10. The space after a picked suggestion is an automatic space (A5)
+    // ---------------------------------------------------------------------
+
+    @Test
+    fun punctuationAfterSuggestion_takesBackTheAutomaticSpace() {
+        val fake = FakeInputConnection()
+        fake.seed("hel")
+        val info = textFieldInfo(caret = 3)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+
+        service.commitSuggestion("hello")
+        assertEquals("hello ", fake.text)
+
+        service.handleTextInput(".")
+
+        assertEquals("hello.", fake.text)
+        assertEquals(listOf(3 to 0, 1 to 0), fake.deletions)
+        assertEquals(listOf("hello ", "."), fake.committedTexts)
+        assertEquals(2, fake.batchBegins)
+        assertEquals(2, fake.batchEnds)
+    }
+
+    @Test
+    fun spaceAfterSuggestion_isReplacedByTheSentenceBreak() {
+        val fake = FakeInputConnection()
+        fake.seed("hel")
+        val info = textFieldInfo(caret = 3)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.commitSuggestion("hello")
+
+        service.handleDoubleSpacePeriod()
+
+        assertEquals("hello. ", fake.text)
+        assertEquals(listOf(3 to 0, 1 to 0), fake.deletions)
+        assertEquals(listOf("hello ", ". "), fake.committedTexts)
+        assertEquals(2, fake.batchBegins)
+        assertEquals(2, fake.batchEnds)
+    }
+
+    @Test
+    fun sentenceBreak_withoutASpaceBeforeTheCaret_deletesNothing() {
+        val fake = FakeInputConnection()
+        fake.seed("hello")
+        val info = textFieldInfo(caret = 5)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+
+        service.handleDoubleSpacePeriod()
+
+        assertEquals("hello. ", fake.text)
+        assertTrue("No space to take back", fake.deletions.isEmpty())
+    }
+
+    // ---------------------------------------------------------------------
+    // 11. The space-bar trackpad re-reads the word (A8)
+    // ---------------------------------------------------------------------
+
+    @Test
+    fun trackpadMove_rereadsTheWordWhereTheCaretLanded() {
+        val fake = FakeInputConnection()
+        fake.seed("helo")
+        val info = textFieldInfo(caret = 4)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        assertEquals("helo", service.currentWord)
+
+        service.moveCursor(-1)
+        assertEquals(3, fake.caret)
+
+        // The editor reports where the DPAD key left the caret a beat later.
+        service.onUpdateSelection(4, 4, 3, 3, -1, -1)
+        assertEquals("hel", service.currentWord)
+
+        // Typing continues the word that is really at the caret, so the strip
+        // offers completions of "hell", not of "l".
+        service.handleTextInput("l")
+        assertEquals("hell", service.currentWord)
+    }
+
+    @Test
+    fun trackpadMove_isReportedAsACaretMove() {
+        val fake = FakeInputConnection()
+        fake.seed("helo")
+        val info = textFieldInfo(caret = 4)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+
+        service.moveCursor(-1)
+        service.onUpdateSelection(4, 4, 3, 3, -1, -1)
+
+        // The caret moved without any text being typed: the keyboard UI resets
+        // what it remembers committing (swipe alternatives, last character) the
+        // same way it does for a tap elsewhere in the field.
+        assertEquals(1, service.externalCaretMoves)
+    }
+
+    // ---------------------------------------------------------------------
+    // 12. Dictation (D4)
+    // ---------------------------------------------------------------------
+
+    @Test
+    fun commitDictation_midSentence_addsTheSpaceAndLowercasesTheFirstLetter() {
+        val fake = FakeInputConnection()
+        val info = textFieldInfo(caret = 0)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        "hello".forEach { service.handleTextInput(it.toString()) }
+
+        service.commitDictation("How are you. ")
+
+        assertEquals("hello how are you. ", fake.text)
+        assertEquals(listOf("h", "e", "l", "l", "o", " how are you. "), fake.committedTexts)
+    }
+
+    @Test
+    fun commitDictation_atSentenceStart_keepsWhispersCapital() {
+        val fake = FakeInputConnection()
+        val info = textFieldInfo(caret = 0)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+
+        service.commitDictation("How are you. ")
+
+        assertEquals("How are you. ", fake.text)
+        assertEquals(listOf("How are you. "), fake.committedTexts)
+    }
+
+    @Test
+    fun commitDictation_keepsThePronounI() {
+        val fake = FakeInputConnection()
+        val info = textFieldInfo(caret = 0)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        "hello".forEach { service.handleTextInput(it.toString()) }
+
+        service.commitDictation("I'm here. ")
+
+        assertEquals("hello I'm here. ", fake.text)
+    }
+
+    @Test
+    fun commitDictation_afterAnOpeningBracket_addsNoSpace() {
+        val fake = FakeInputConnection()
+        fake.seed("(")
+        val info = textFieldInfo(caret = 1)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+
+        service.commitDictation("Yes. ")
+
+        assertEquals("(yes. ", fake.text)
+    }
+
+    // ---------------------------------------------------------------------
+    // 13. Trim-memory hook (D3)
+    // ---------------------------------------------------------------------
+
+    @Test
+    fun onTrimMemory_lowMemoryLevelsLeaveTheKeyboardUsable() {
+        val fake = FakeInputConnection()
+        val info = textFieldInfo(caret = 0)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+
+        // The controller holds no model under JVM tests, but the path must run
+        // (and free nothing) at every level the framework sends.
+        service.onTrimMemory(android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE)
+        service.onTrimMemory(android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
+        service.onTrimMemory(android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE)
+
+        service.handleTextInput("a")
+        assertEquals("a", fake.text)
+    }
+
+    // ---------------------------------------------------------------------
     // Helpers
     // ---------------------------------------------------------------------
 
@@ -646,6 +868,11 @@ class ComposeInputMethodServiceTest {
             committedTexts.add(t)
             buffer.replace(caret, caret, t)
             caret += t.length
+            // As in a real editor: a position above 1 is relative to the end of
+            // the committed text, so 2 steps the caret over the next character.
+            if (newCursorPosition > 1) {
+                caret = (caret + newCursorPosition - 1).coerceAtMost(buffer.length)
+            }
             return true
         }
 
@@ -674,12 +901,23 @@ class ComposeInputMethodServiceTest {
             return buffer.substring((caret - n).coerceAtLeast(0), caret)
         }
 
-        override fun getTextAfterCursor(n: Int, flags: Int): CharSequence? = ""
+        override fun getTextAfterCursor(n: Int, flags: Int): CharSequence? =
+            buffer.substring(caret, (caret + n).coerceAtMost(buffer.length))
 
         override fun getSelectedText(flags: Int): CharSequence? = null
 
         override fun sendKeyEvent(event: KeyEvent?): Boolean {
-            if (event != null) sentKeyCodes.add(event.keyCode)
+            if (event != null) {
+                sentKeyCodes.add(event.keyCode)
+                // A real editor applies DPAD asynchronously; moving on the down
+                // event lets a test report the selection update that follows.
+                if (event.action == KeyEvent.ACTION_DOWN) {
+                    when (event.keyCode) {
+                        KeyEvent.KEYCODE_DPAD_LEFT -> if (caret > 0) caret--
+                        KeyEvent.KEYCODE_DPAD_RIGHT -> if (caret < buffer.length) caret++
+                    }
+                }
+            }
             return true
         }
 

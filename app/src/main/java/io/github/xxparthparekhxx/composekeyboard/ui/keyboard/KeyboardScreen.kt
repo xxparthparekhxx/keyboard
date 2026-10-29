@@ -97,6 +97,7 @@ fun KeyboardScreen(
     cursorWantsShift: Boolean = false,
     fieldInputKind: FieldInputKind = FieldInputKind.TEXT,
     fieldAllowsSuggestions: Boolean = true,
+    fieldAllowsCaps: Boolean = true,
     isOtpField: Boolean = false,
     isIncognito: Boolean = false,
     otpCode: String? = null,
@@ -106,6 +107,8 @@ fun KeyboardScreen(
     previousWord: String? = null,
     predictNextWords: (previous: String) -> List<String> = { emptyList() },
     onSuggestionPicked: (String) -> Unit = {},
+    onDoubleSpacePeriod: () -> Unit = {},
+    onDictationCommitted: (String) -> Unit = onTextInput,
     onHeightMultiplierChanged: (Float) -> Unit = {},
     onFontScaleChanged: (Float) -> Unit = {},
     onEmojiScaleChanged: (Float) -> Unit = {},
@@ -130,6 +133,7 @@ fun KeyboardScreen(
         val currentOnSwipeWord by rememberUpdatedState(onSwipeWord)
         val currentOnSwipeWordReplaced by rememberUpdatedState(onSwipeWordReplaced)
         val currentOnSuggestionPicked by rememberUpdatedState(onSuggestionPicked)
+        val currentOnDoubleSpacePeriod by rememberUpdatedState(onDoubleSpacePeriod)
         val typing = remember(inputSession) {
             TypingState(
                 initialMode = Capitalization.initialMode(fieldInputKind.opensAsNumpad, cursorWantsShift),
@@ -148,6 +152,7 @@ fun KeyboardScreen(
                     override fun commitSwipeWord(word: String) = currentOnSwipeWord(word)
                     override fun replaceSwipeWord(word: String) = currentOnSwipeWordReplaced(word)
                     override fun pickSuggestion(word: String) = currentOnSuggestionPicked(word)
+                    override fun doubleSpacePeriod() = currentOnDoubleSpacePeriod()
                 }
             ).apply {
                 // Enter inserts the result EmojiPicker highlights first.
@@ -164,6 +169,7 @@ fun KeyboardScreen(
         }
         SideEffect {
             typing.autoCapitalization = settings.autoCapitalization
+            typing.fieldAllowsCaps = fieldAllowsCaps
             typing.imeAction = imeAction
         }
         val mode = typing.mode
@@ -340,7 +346,7 @@ fun KeyboardScreen(
                     VoiceInputView(
                         hapticEnabled = settings.hapticFeedback,
                         onTextCommitted = { text ->
-                            onTextInput(text)
+                            onDictationCommitted(text)
                         },
                         onRequestMicPermission = onRequestMicPermission,
                         onClose = { typing.showLetters() },

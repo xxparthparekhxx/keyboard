@@ -20,6 +20,7 @@ class TypingStateTest {
         override fun commitSwipeWord(word: String) { log += "swipe:$word" }
         override fun replaceSwipeWord(word: String) { log += "replace:$word" }
         override fun pickSuggestion(word: String) { log += "pick:$word" }
+        override fun doubleSpacePeriod() { log += "period" }
     }
 
     private var now = 10_000L
@@ -75,7 +76,9 @@ class TypingStateTest {
         s.type("ok ")
         now += 100
         s.onKey(KeyType.Space)
-        assertEquals(listOf("text:o", "text:k", "text: ", "delete", "text:. "), actions.log)
+        // One action, so the service can send the delete and the ". " as a
+        // single batched edit (A9).
+        assertEquals(listOf("text:o", "text:k", "text: ", "period"), actions.log)
         assertEquals(KeyboardMode.UPPERCASE, s.mode)
     }
 
@@ -93,7 +96,90 @@ class TypingStateTest {
         s.type("so ")
         now += TypingState.DOUBLE_TAP_MS + 1
         s.onKey(KeyType.Space)
-        assertTrue("delete" !in actions.log)
+        assertTrue("period" !in actions.log)
+    }
+
+    // A9: the shortcuts are for prose. Password, PIN, phone, terminal, e-mail
+    // and URL fields get a plain space and no shift after a full stop.
+    @Test
+    fun doubleSpaceAndSentenceShift_areSkippedInNonProseFields() {
+        for (kind in listOf(
+            FieldInputKind.PASSWORD,
+            FieldInputKind.TERMINAL,
+            FieldInputKind.EMAIL,
+            FieldInputKind.URI
+        )) {
+            actions.log.clear()
+            val s = state().apply { onFieldStart(kind) }
+            s.type("ok")
+            s.onKey(KeyType.Character("."))
+            s.onKey(KeyType.Space)
+            assertEquals("$kind: no shift after a full stop", KeyboardMode.LOWERCASE, s.mode)
+
+            s.onKey(KeyType.Space)
+            now += 100
+            assertTrue("$kind: no period shortcut", "period" !in actions.log)
+        }
+    }
+
+    @Test
+    fun doubleSpace_isSkippedWhenTheFieldDoesNotAllowAutoCaps() {
+        // A plain text field without CAP_SENTENCES: no sentence shortcuts.
+        val s = state().apply { fieldAllowsCaps = false }
+        s.type("ok ")
+        now += 100
+        s.onKey(KeyType.Space)
+        assertTrue("period" !in actions.log)
+        assertEquals("text: ", actions.log.last())
+    }
+
+    // A5: picking a suggestion commits a space, so the next space tap is the
+    // second one of the double-space period — not a second space.
+    @Test
+    fun spaceAfterPickedSuggestion_becomesPeriod() {
+        val s = state()
+        val shown = s.suggestions("hel", null, true, { listOf("hello") }, { emptyList() })
+        s.onSuggestionTapped(0, shown)
+        assertEquals("pick:hello", actions.log.last())
+
+        s.onKey(KeyType.Space)
+        assertEquals("period", actions.log.last())
+        assertEquals(KeyboardMode.UPPERCASE, s.mode)
+    }
+
+    @Test
+    fun spaceAfterPickedSuggestion_isAPlainSpaceOnceTheCaretMoved() {
+        val s = state()
+        val shown = s.suggestions("hel", null, true, { listOf("hello") }, { emptyList() })
+        s.onSuggestionTapped(0, shown)
+        s.onExternalCaretMove()
+
+        s.onKey(KeyType.Space)
+        assertEquals("text: ", actions.log.last())
+    }
+
+    // A field without sentence shortcuts gets no period; the tap is a space.
+    @Test
+    fun spaceAfterPickedSuggestion_outsideProse_isAPlainSpace() {
+        val s = state().apply { onFieldStart(FieldInputKind.EMAIL) }
+        val shown = s.suggestions("hel", null, true, { listOf("hello") }, { emptyList() })
+        s.onSuggestionTapped(0, shown)
+
+        s.onKey(KeyType.Space)
+        assertEquals("text: ", actions.log.last())
+    }
+
+    // The pick only stands in for the first tap of a double-space: a space
+    // long after it is an ordinary space, not a full stop.
+    @Test
+    fun spaceLongAfterPickedSuggestion_isAPlainSpace() {
+        val s = state()
+        val shown = s.suggestions("hel", null, true, { listOf("hello") }, { emptyList() })
+        s.onSuggestionTapped(0, shown)
+        now += 10_000L
+
+        s.onKey(KeyType.Space)
+        assertEquals("text: ", actions.log.last())
     }
 
     @Test

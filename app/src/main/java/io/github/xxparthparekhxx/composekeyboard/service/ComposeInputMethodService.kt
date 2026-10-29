@@ -1,6 +1,7 @@
 package io.github.xxparthparekhxx.composekeyboard.service
 
 import android.app.PendingIntent
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
 import android.inputmethodservice.InputMethodService
@@ -126,11 +127,17 @@ class ComposeInputMethodService : InputMethodService(),
      * The UI keys its typed prefix and suggestions off it: a completion picked
      * after the caret moved would otherwise delete text at the new position.
      */
-    private var externalCaretMoves by mutableIntStateOf(0)
+    internal var externalCaretMoves by mutableIntStateOf(0)
     private var inputViewVisible = false
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var dictionarySaveJob: Job? = null
+
+    /**
+     * The Compose view currently in the input window. Kept so a configuration
+     * change can dispose the composition it is about to replace (H1).
+     */
+    private var keyboardView: ComposeView? = null
 
     /**
      * The word the last gesture put in, while it is still the text at the
@@ -144,6 +151,22 @@ class ComposeInputMethodService : InputMethodService(),
     )
 
     private var lastSwipeCommit: SwipeCommit? = null
+
+    /**
+     * True while the caret sits right after the space this keyboard added when
+     * a suggestion was picked. Closing punctuation typed next takes that space
+     * back, the way it does after a swiped word (A5).
+     */
+    private var autoSpaceAtCaret = false
+
+    /**
+     * Selection updates still expected from space-bar trackpad key events.
+     * DPAD moves are applied by the editor asynchronously, so the caret can
+     * only be re-read once the update that carries them arrives (A8). Any
+     * edit of our own clears it: an editor that merges the updates would
+     * otherwise leave a count behind that turns typing echoes into caret moves.
+     */
+    private var cursorStepsPending = 0
 
     /**
      * Predicts where our own edits leave the caret, so `onUpdateSelection`
@@ -202,7 +225,14 @@ class ComposeInputMethodService : InputMethodService(),
     }
 
     override fun onCreateInputView(): View {
+        // The framework calls this again on every configuration change while
+        // the keyboard is open (rotation, dark mode, font size). The strategy
+        // below only frees a composition when the service itself is destroyed,
+        // so the previous view's has to be disposed here (H1).
+        keyboardView?.disposeComposition()
+
         val composeView = ComposeView(this)
+        keyboardView = composeView
 
         window?.window?.decorView?.let { decorView ->
             decorView.setViewTreeLifecycleOwner(this)
@@ -233,6 +263,7 @@ class ComposeInputMethodService : InputMethodService(),
                 cursorWantsShift = cursorWantsShift,
                 fieldInputKind = fieldInputKind,
                 fieldAllowsSuggestions = fieldAllowsSuggestions,
+                fieldAllowsCaps = fieldAllowsCaps,
                 isOtpField = isOtpField,
                 isIncognito = isIncognito,
                 otpCode = otpCode,
@@ -251,7 +282,6 @@ class ComposeInputMethodService : InputMethodService(),
                     handleAction(actionId)
                 },
                 onMoveCursor = { offset ->
-                    resetInputState()
                     moveCursor(offset)
                 },
                 onSwipeWord = { word ->
@@ -269,6 +299,13 @@ class ComposeInputMethodService : InputMethodService(),
                 onSuggestionPicked = { word ->
                     playKeySound(AudioManager.FX_KEYPRESS_SPACEBAR)
                     commitSuggestion(word)
+                },
+                onDoubleSpacePeriod = {
+                    playKeySound(AudioManager.FX_KEYPRESS_SPACEBAR)
+                    handleDoubleSpacePeriod()
+                },
+                onDictationCommitted = { text ->
+                    commitDictation(text)
                 },
                 onThemeChanged = { theme ->
                     preferences.setTheme(theme)
@@ -439,7 +476,19 @@ class ComposeInputMethodService : InputMethodService(),
         // Caps follows the caret, including after our own commits and after
         // the user taps into the middle of a sentence.
         refreshCursorCaps()
-        if (selection.onUpdate(oldSelStart, oldSelEnd, newSelStart, newSelEnd)) return
+        val ours = selection.onUpdate(oldSelStart, oldSelEnd, newSelStart, newSelEnd)
+        if (cursorStepsPending > 0) {
+            // A trackpad move: the key events we sent are applied asynchronously,
+            // and their echo is indistinguishable from the user moving the caret.
+            // The word state was reset before the move, so re-read it where the
+            // editor says the caret is now (A8). The UI is told the caret moved,
+            // because what it remembers committing is no longer at the cursor.
+            cursorStepsPending--
+            syncWordFromEditor()
+            externalCaretMoves++
+            return
+        }
+        if (ours) return
         // The caret moved on its own — the user tapped elsewhere, or the app
         // rewrote the field. Whatever the last gesture put in is no longer
         // guaranteed to be sitting at the cursor, so neither whole-word
@@ -464,6 +513,20 @@ class ComposeInputMethodService : InputMethodService(),
         store.clear()
     }
 
+    /**
+     * Hands the dictation model's ~77 MB back when the system is short of
+     * memory. RUNNING_LOW rather than UI_HIDDEN on purpose: the keyboard window
+     * is usually still visible when the service is trimmed, and waiting for
+     * UI_HIDDEN would mean the weights only go once the user has already left —
+     * which is when the system is most likely to be trimming everyone (D3).
+     */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            VoiceInputController.getInstance(this).trimMemory()
+        }
+    }
+
     // --- Swipe typing -------------------------------------------------------
 
     /**
@@ -479,6 +542,8 @@ class ComposeInputMethodService : InputMethodService(),
         // Letters tapped before the gesture are abandoned, not learned.
         currentWord = ""
         currentWordTypedHere = true
+        autoSpaceAtCaret = false
+        cursorStepsPending = 0
 
         val before = ic.getTextBeforeCursor(1, 0)
         val needsSpace = !before.isNullOrEmpty() && !opensAWord(before[0])
@@ -531,6 +596,8 @@ class ComposeInputMethodService : InputMethodService(),
         val ic = currentInputConnection ?: return
         val prefix = currentWord
         lastSwipeCommit = null
+        autoSpaceAtCaret = false
+        cursorStepsPending = 0
 
         // Only replace the prefix if it really is what sits before the caret.
         if (prefix.isNotEmpty() && !textBeforeCaretIs(ic, prefix, ignoreCase = true)) {
@@ -539,15 +606,31 @@ class ComposeInputMethodService : InputMethodService(),
             return
         }
 
+        // The caret can sit inside a word ("he|lo"), and the rest of it is what
+        // the suggestion replaces. Read what follows before touching the text.
+        val after = readTextAfterCaret(ic, WORD_CONTEXT_CHARS)
+        val afterWord = if (prefix.isEmpty()) 0 else wordCharactersIn(after)
+        val next = after.getOrNull(afterWord)
+
+        // A space is only this keyboard's to add when nothing at all follows.
+        val needsSpace = next == null || !(next.isWhitespace() || closesAWord(next))
+        val text = if (needsSpace) "$word " else word
+        // With a space already in the text, step over it: the word is finished,
+        // so the next key starts the next word rather than extending this one.
+        val caretStep = if (!needsSpace && next != null && next.isWhitespace()) 1 else 0
+
         ic.beginBatchEdit()
-        if (prefix.isNotEmpty()) {
-            ic.deleteSurroundingText(prefix.length, 0)
+        if (prefix.isNotEmpty() || afterWord > 0) {
+            ic.deleteSurroundingText(prefix.length, afterWord)
         }
-        ic.commitText("$word ", 1)
+        ic.commitText(text, 1 + caretStep)
         ic.endBatchEdit()
         selection.onDeleteBefore(prefix.length)
-        selection.onCommitText(word.length + 1)
+        // Deleting after the caret leaves it where it was, so only the commit
+        // (and the step over the space already there) moves it.
+        selection.onCommitText(text.length + caretStep)
 
+        autoSpaceAtCaret = needsSpace
         if (shouldLearnFromField(currentInputEditorInfo)) {
             learnWord(word)
         }
@@ -561,8 +644,24 @@ class ComposeInputMethodService : InputMethodService(),
         val ic = currentInputConnection ?: return
         val wasSwipe = lastSwipeCommit != null
         lastSwipeCommit = null
+        val wasAutoSpace = autoSpaceAtCaret
+        autoSpaceAtCaret = false
+        cursorStepsPending = 0
         val isPunctuation = text.length == 1 && text[0] in ".,!?:;)]}\"'-"
         val isSpace = text == " "
+
+        // Closing punctuation goes onto the word, not onto the space this
+        // keyboard added after it: "hello ." becomes "hello." (A5).
+        if (wasAutoSpace && text.length == 1 && closesAWord(text[0]) && textBeforeCaretIs(ic, " ")) {
+            ic.beginBatchEdit()
+            ic.deleteSurroundingText(1, 0)
+            ic.commitText(text, 1)
+            ic.endBatchEdit()
+            selection.onDeleteBefore(1)
+            selection.onCommitText(text.length)
+            trackInput(text)
+            return
+        }
 
         if (wasSwipe && !isPunctuation && !isSpace) {
             val before = ic.getTextBeforeCursor(1, 0)
@@ -586,6 +685,8 @@ class ComposeInputMethodService : InputMethodService(),
         finishCurrentWord()
         previousWord = null
         lastSwipeCommit = null
+        autoSpaceAtCaret = false
+        cursorStepsPending = 0
         handleEditorAction(actionId)
     }
 
@@ -593,6 +694,8 @@ class ComposeInputMethodService : InputMethodService(),
         val ic = currentInputConnection ?: return
         val swipe = lastSwipeCommit
         lastSwipeCommit = null
+        autoSpaceAtCaret = false
+        cursorStepsPending = 0
         if (swipe != null) {
             // The first backspace after a gesture takes the whole word, along
             // with the space that was inserted to separate it. Checked first:
@@ -701,6 +804,54 @@ class ComposeInputMethodService : InputMethodService(),
         c.isWhitespace() || c in "([{<\"'“‘–—-/@#*"
 
     /**
+     * True for characters that close a word: punctuation and quotes, which sit
+     * tight against the word before them.
+     */
+    private fun closesAWord(c: Char): Boolean = c in ".,!?:;)]}\"'"
+
+    /** The editor's text after the caret, or empty when it cannot say. */
+    private fun readTextAfterCaret(ic: InputConnection, maxChars: Int): CharSequence {
+        return try {
+            ic.getTextAfterCursor(maxChars, 0) ?: ""
+        } catch (e: Exception) {
+            // Terminals expose no text; the caller treats it as the end of the word.
+            Log.w(TAG, "Could not read text after the caret", e)
+            ""
+        }
+    }
+
+    /**
+     * How many characters at the start of [text] belong to the word at the
+     * caret. Wider than [WordContext.isWordChar], which tracks typed letters:
+     * a completed word can hold digits and hyphens too ("b2b", "e-mail").
+     */
+    private fun wordCharactersIn(text: CharSequence): Int {
+        var count = 0
+        while (count < text.length) {
+            val c = text[count]
+            if (!WordContext.isWordChar(c) && !c.isDigit() && c != '-') break
+            count++
+        }
+        return count
+    }
+
+    /**
+     * Whisper's capital first letter only makes sense at a sentence start; mid
+     * sentence it comes back down, except for "I" and its contractions, which
+     * are capitalised wherever they sit.
+     */
+    private fun dictationCase(text: String, atSentenceStart: Boolean): String {
+        if (atSentenceStart) return text
+        val first = text.firstOrNull() ?: return text
+        if (!first.isUpperCase()) return text
+        val firstWord = text.takeWhile { it.isLetter() || it == '\'' }
+        if (firstWord.equals("I", ignoreCase = true) || firstWord.startsWith("I'", ignoreCase = true)) {
+            return text
+        }
+        return first.lowercaseChar() + text.substring(1)
+    }
+
+    /**
      * Updates the word tracking for committed [text]: letters extend
      * [currentWord], a space finishes it and makes it the prediction context,
      * anything else (punctuation, emoji, pasted or dictated text) finishes it
@@ -797,6 +948,8 @@ class ComposeInputMethodService : InputMethodService(),
 
     private fun resetInputState() {
         lastSwipeCommit = null
+        autoSpaceAtCaret = false
+        cursorStepsPending = 0
         currentWord = ""
         currentWordTypedHere = true
         previousWord = null
@@ -838,17 +991,87 @@ class ComposeInputMethodService : InputMethodService(),
         }
     }
 
-    private fun moveCursor(offset: Int) {
+    /**
+     * Space-bar trackpad: moves the caret by one character per step. The DPAD
+     * key events land asynchronously and the editor reports them as a selection
+     * update, so the word at the caret is re-read there (see
+     * [onUpdateSelection]) rather than here, before the text has moved.
+     */
+    internal fun moveCursor(offset: Int) {
+        if (offset == 0) return
         val ic = currentInputConnection ?: return
+        resetInputState()
+        cursorStepsPending = if (offset > 0) offset else -offset
         if (offset > 0) {
             for (i in 0 until offset) {
                 sendKeyEdit(KeyEvent.KEYCODE_DPAD_RIGHT)
             }
-        } else if (offset < 0) {
+        } else {
             for (i in 0 until -offset) {
                 sendKeyEdit(KeyEvent.KEYCODE_DPAD_LEFT)
             }
         }
+    }
+
+    /**
+     * Double-space period: takes back the space before the caret and types
+     * ". " in its place, in one batch so an editor never sees the intermediate
+     * text. The space is only taken back when it is really there — the editor
+     * may have rewritten the text since it was committed (A9).
+     */
+    internal fun handleDoubleSpacePeriod() {
+        val ic = currentInputConnection ?: return
+        lastSwipeCommit = null
+        autoSpaceAtCaret = false
+        cursorStepsPending = 0
+        val hasSpace = textBeforeCaretIs(ic, " ")
+
+        ic.beginBatchEdit()
+        if (hasSpace) {
+            ic.deleteSurroundingText(1, 0)
+        }
+        ic.commitText(". ", 1)
+        ic.endBatchEdit()
+        if (hasSpace) {
+            selection.onDeleteBefore(1)
+        }
+        selection.onCommitText(2)
+
+        finishCurrentWord()
+        previousWord = null
+    }
+
+    /**
+     * Commits dictated text. The controller adds a trailing space but knows
+     * nothing about the field, so the two things that depend on the text
+     * before the caret are done here: the space that keeps the dictation off
+     * the previous word, and Whisper's capital first letter, which reads as a
+     * new sentence when it is typed mid-sentence (D4).
+     */
+    internal fun commitDictation(text: String) {
+        if (text.isEmpty()) return
+        val ic = currentInputConnection ?: return
+        lastSwipeCommit = null
+        autoSpaceAtCaret = false
+        cursorStepsPending = 0
+
+        val before = try {
+            ic.getTextBeforeCursor(1, 0)
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not read text before the caret", e)
+            null
+        }
+        val needsSpace = !before.isNullOrEmpty() && !opensAWord(before[0])
+        // Nothing before the caret is a sentence start, where Whisper's capital
+        // belongs even if the editor does not report a caps mode.
+        val atSentenceStart = cursorWantsShift || before.isNullOrEmpty()
+        val committed = (if (needsSpace) " " else "") + dictationCase(text, atSentenceStart)
+
+        ic.beginBatchEdit()
+        ic.commitText(committed, 1)
+        ic.endBatchEdit()
+        selection.onCommitText(committed.length)
+        trackInput(committed)
     }
 
     private fun launchSettingsActivity(requestMic: Boolean = false) {
