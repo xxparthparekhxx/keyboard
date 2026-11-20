@@ -141,12 +141,12 @@ class SwipeControllerTest {
     /** The encoder weights, found the same way the neural decoder's own test does. */
     private fun loadSwipeNet(): SwipeNet {
         val candidates = listOf(
-            File("src/main/assets/swipe_encoder.bin"),
-            File("app/src/main/assets/swipe_encoder.bin"),
-            File("../app/src/main/assets/swipe_encoder.bin")
+            File("src/main/assets/swipe_encoder.castfile.bin"),
+            File("app/src/main/assets/swipe_encoder.castfile.bin"),
+            File("../app/src/main/assets/swipe_encoder.castfile.bin")
         )
         val file = candidates.firstOrNull { it.exists() }
-        assertNotNull("swipe_encoder.bin not found", file)
+        assertNotNull("swipe_encoder.castfile.bin not found", file)
         return FileInputStream(file!!).use { SwipeNet.load(it) }
     }
 

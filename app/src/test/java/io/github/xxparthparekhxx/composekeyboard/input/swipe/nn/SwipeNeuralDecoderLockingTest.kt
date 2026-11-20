@@ -22,11 +22,11 @@ class SwipeNeuralDecoderLockingTest {
 
     private fun loadNet(): SwipeNet {
         val file = listOf(
-            File("src/main/assets/swipe_encoder.bin"),
-            File("app/src/main/assets/swipe_encoder.bin"),
-            File("../app/src/main/assets/swipe_encoder.bin")
+            File("src/main/assets/swipe_encoder.castfile.bin"),
+            File("app/src/main/assets/swipe_encoder.castfile.bin"),
+            File("../app/src/main/assets/swipe_encoder.castfile.bin")
         ).firstOrNull { it.exists() }
-        assertNotNull("swipe_encoder.bin not found", file)
+        assertNotNull("swipe_encoder.castfile.bin not found", file)
         return FileInputStream(file!!).use { SwipeNet.load(it) }
     }
 

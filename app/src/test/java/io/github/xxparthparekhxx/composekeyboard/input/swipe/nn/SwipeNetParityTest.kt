@@ -30,7 +30,7 @@ class SwipeNetParityTest {
     private data class Fixture(
         val xyTorch: FloatArray,
         val keys: FloatArray,
-        val featsTorch: FloatArray,
+        val featsTorch: FloatArray, // read from the fixture, unused since the features live inside the compiled graph
         val logp: FloatArray,
         val gate: FloatArray
     )
@@ -76,12 +76,12 @@ class SwipeNetParityTest {
 
     private fun loadEncoder(): SwipeNet {
         val candidates = listOf(
-            File("src/main/assets/swipe_encoder.bin"),
-            File("app/src/main/assets/swipe_encoder.bin"),
-            File("../app/src/main/assets/swipe_encoder.bin")
+            File("src/main/assets/swipe_encoder.castfile.bin"),
+            File("app/src/main/assets/swipe_encoder.castfile.bin"),
+            File("../app/src/main/assets/swipe_encoder.castfile.bin")
         )
         val file = candidates.firstOrNull { it.exists() }
-        assertNotNull("swipe_encoder.bin not found", file)
+        assertNotNull("swipe_encoder.castfile.bin not found", file)
         return FileInputStream(file!!).use { SwipeNet.load(it) }
     }
 
@@ -120,10 +120,10 @@ class SwipeNetParityTest {
         println("parity: emissions maxErr=$maxErr meanErr=$meanErr")
         assertTrue("emissions drifted: maxErr=$maxErr (tolerance $EMISSION_TOL)", maxErr <= EMISSION_TOL)
 
-        // --- gate head, via reflection (private scratch buffer) ---
-        // Kotlin keeps raw gate *logits*; torch reference stores sigmoid(logits).
-        val gateField = SwipeNet::class.java.getDeclaredField("gate").apply { isAccessible = true }
-        val gateActual = gateField.get(net) as FloatArray
+        // --- gate head ---
+        // The compiled graph returns sigmoid(gate); the adapter's `gate` recovers the
+        // logit from it, so run it back through the sigmoid to compare with torch.
+        val gateActual = net.gate
         var maxGateErr = 0f
         for (i in ref.gate.indices) {
             val prob = 1f / (1f + kotlin.math.exp(-gateActual[i]))
@@ -133,19 +133,9 @@ class SwipeNetParityTest {
         println("parity: gate maxErr=$maxGateErr")
         assertTrue("gate drifted: maxErr=$maxGateErr", maxGateErr <= GATE_TOL)
 
-        // --- Savitzky-Golay features: torch channel-major -> Kotlin time-major ---
-        val featField = SwipeNet::class.java.getDeclaredField("feat").apply { isAccessible = true }
-        val featActual = featField.get(net) as FloatArray
-        var maxFeatErr = 0f
-        for (t in 0 until SwipeNet.T_IN) {
-            for (c in 0 until 8) {
-                val expected = ref.featsTorch[c * SwipeNet.T_IN + t]
-                val e = abs(featActual[t * 8 + c] - expected)
-                if (e > maxFeatErr) maxFeatErr = e
-            }
-        }
-        println("parity: feats maxErr=$maxFeatErr")
-        assertTrue("features drifted: maxErr=$maxFeatErr", maxFeatErr <= FEAT_TOL)
+        // The Savitzky-Golay features are no longer checked on their own: the compiled
+        // graph computes them internally (there is no feature buffer to read), and the
+        // emissions above depend on every one of them.
     }
 
     companion object {
@@ -156,6 +146,5 @@ class SwipeNetParityTest {
         // BN fold, loose enough to survive a JDK update.
         private const val EMISSION_TOL = 1e-3f
         private const val GATE_TOL = 5e-4f
-        private const val FEAT_TOL = 5e-4f
     }
 }

@@ -24,12 +24,12 @@ class SwipeNetTest {
     @Test
     fun load_and_forward_runsCleanlyOnModelAsset() {
         val assetCandidates = listOf(
-            File("src/main/assets/swipe_encoder.bin"),
-            File("app/src/main/assets/swipe_encoder.bin"),
-            File("../app/src/main/assets/swipe_encoder.bin")
+            File("src/main/assets/swipe_encoder.castfile.bin"),
+            File("app/src/main/assets/swipe_encoder.castfile.bin"),
+            File("../app/src/main/assets/swipe_encoder.castfile.bin")
         )
         val assetFile = assetCandidates.firstOrNull { it.exists() }
-        assertNotNull("swipe_encoder.bin not found in test search paths", assetFile)
+        assertNotNull("swipe_encoder.castfile.bin not found in test search paths", assetFile)
 
         val net = FileInputStream(assetFile!!).use { SwipeNet.load(it) }
         assertNotNull(net)
