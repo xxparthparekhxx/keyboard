@@ -11,9 +11,10 @@ import kotlin.math.ln
  * The swipe encoder, as compiled Kotlin.
  *
  * [GeneratedSwipeEncoder] is the output of castfile, a compiler from ONNX
- * models to plain source code, run on the encoder's ONNX export (default path:
- * f32 arithmetic in the reference's operation order). This class is a thin
- * adapter that keeps the API the decoder was written against.
+ * models to plain source code, run on the encoder's ONNX export with
+ * `--target kotlin --kt-float-madd` (plain Float multiply-then-add per step,
+ * the way this net was written by hand). This class is a thin adapter that
+ * keeps the API the decoder was written against.
  *
  * The compiled graph takes the raw trace (planar, [2, T_IN]) plus the 26 key
  * centres and does everything itself: Savitzky-Golay smoothing, curvature, the
