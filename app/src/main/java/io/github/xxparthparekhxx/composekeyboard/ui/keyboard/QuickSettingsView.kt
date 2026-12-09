@@ -308,7 +308,7 @@ private fun QuickSettingScaleRow(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = colors.accentKeyTextColor,
+                    tint = colors.secondaryOnKey,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(10.dp))
@@ -404,7 +404,7 @@ private fun QuickSettingToggleRow(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = colors.accentKeyTextColor,
+                tint = colors.secondaryOnKey,
                 modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.width(10.dp))
@@ -417,7 +417,7 @@ private fun QuickSettingToggleRow(
                 )
                 Text(
                     text = description,
-                    color = colors.accentKeyTextColor,
+                    color = colors.secondaryOnKey,
                     fontSize = 11.sp
                 )
             }

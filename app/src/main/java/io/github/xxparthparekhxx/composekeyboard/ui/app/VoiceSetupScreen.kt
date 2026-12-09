@@ -224,7 +224,12 @@ fun VoiceSetupScreen(modifier: Modifier = Modifier) {
                             }
                             VoiceMicAction.OpenAppSettings -> {
                                 {
-                                    Button(onClick = { context.startActivity(appSettingsIntent(context)) }) {
+                                    Button(
+                                        onClick = {
+                                            update(memory.afterOpeningSettings())
+                                            context.startActivity(appSettingsIntent(context))
+                                        }
+                                    ) {
                                         Text(stringResource(R.string.voice_settings_action))
                                     }
                                 }
@@ -327,33 +332,55 @@ internal enum class VoiceMicAction {
 
 /**
  * What the setup screen has learned from earlier permission requests.
- * [asked]: a request has been made (or a denial was seen). [blocked]: the
- * system has stopped showing the dialog, as far as the screen can tell.
+ * [ambiguousDenials]: denials without a rationale in a row since the last
+ * grant or rationale; one of them may be a dialog dismissed with Back.
+ * [rationaleSeen]: the last result was a denial that left a rationale, so the
+ * system will show the dialog once more and a denial without one after it is
+ * final. [blocked]: the system has stopped showing the dialog, as far as the
+ * screen can tell. [sentToSettings]: the screen opened the app's settings
+ * page and has not yet seen the user come back.
  */
-internal data class MicPermissionMemory(val asked: Boolean = false, val blocked: Boolean = false)
+internal data class MicPermissionMemory(
+    val ambiguousDenials: Int = 0,
+    val rationaleSeen: Boolean = false,
+    val blocked: Boolean = false,
+    val sentToSettings: Boolean = false
+)
 
 /**
  * The memory after a permission request returns. Denied with no rationale is
  * ambiguous: it is what a permanent denial returns, but also what a dialog
- * dismissed with Back returns on Android 11+. So only a second such result,
- * from a request made after an earlier one, counts as blocked (R1R-7).
+ * dismissed with Back returns on Android 11+, whether on a fresh install or
+ * after a one-time grant expired or was auto-reset. So only a second such
+ * result in a row counts as blocked (R1R-7, R2R-4). Right after a denial that
+ * left a rationale it is not ambiguous: Back keeps the rationale, so losing
+ * it means the user denied for good.
  */
 internal fun MicPermissionMemory.afterRequest(granted: Boolean, rationaleAvailable: Boolean): MicPermissionMemory =
     when {
-        granted || rationaleAvailable -> MicPermissionMemory(asked = true, blocked = false)
-        asked -> copy(blocked = true)
-        else -> copy(asked = true)
+        granted -> MicPermissionMemory()
+        rationaleAvailable -> MicPermissionMemory(rationaleSeen = true)
+        rationaleSeen -> MicPermissionMemory(blocked = true)
+        else -> (ambiguousDenials + 1).let { MicPermissionMemory(ambiguousDenials = it, blocked = it >= 2) }
     }
+
+/** The memory as the screen opens the app's settings page. */
+internal fun MicPermissionMemory.afterOpeningSettings(): MicPermissionMemory = copy(sentToSettings = true)
 
 /**
  * The memory when the screen resumes. A rationale means the system recorded a
  * denial and will still show the dialog; a grant (say, in system settings)
- * means any earlier block no longer applies.
+ * means any earlier block no longer applies. Coming back from the settings
+ * page without a grant, the user may have reset the permission to "Ask every
+ * time", which nothing here can see; so the block lifts with one ambiguous
+ * result already counted, and the next request decides with at most one
+ * dead tap (R2R-4).
  */
 internal fun MicPermissionMemory.onResume(granted: Boolean, rationaleAvailable: Boolean): MicPermissionMemory =
     when {
-        rationaleAvailable -> MicPermissionMemory(asked = true, blocked = false)
-        granted -> copy(blocked = false)
+        granted -> MicPermissionMemory()
+        rationaleAvailable -> MicPermissionMemory(rationaleSeen = true)
+        sentToSettings -> MicPermissionMemory(ambiguousDenials = 1)
         else -> this
     }
 
@@ -384,27 +411,42 @@ private fun shouldShowMicRationale(activity: Activity?): Boolean =
 
 /**
  * Persists [MicPermissionMemory] across visits. `shouldShowRequestPermissionRationale`
- * is also false before the first request, so without the asked flag a fresh
+ * is also false before the first request, so without this record a fresh
  * install would jump straight to "Open app settings" (U2); without the blocked
- * flag each visit after a permanent denial would need a dead tap first.
+ * flag each visit after a permanent denial would need a dead tap first. The
+ * settings jump is recorded too, since changing a permission there can end
+ * the process before the screen sees the user come back.
+ *
+ * Older versions stored a `mic_permission_asked` flag, set by any result
+ * including a grant. It can't tell an ambiguous denial from a grant, so it is
+ * read as no ambiguous denials (at worst one extra dead tap) and dropped on
+ * the next save; `mic_permission_blocked` keeps its key and meaning.
  */
 internal object MicPermissionRecord {
     private const val PREFS = "voice_setup_prefs"
-    private const val KEY_ASKED = "mic_permission_asked"
+    private const val KEY_LEGACY_ASKED = "mic_permission_asked"
+    private const val KEY_AMBIGUOUS = "mic_permission_ambiguous_denials"
+    private const val KEY_RATIONALE = "mic_permission_rationale_seen"
     private const val KEY_BLOCKED = "mic_permission_blocked"
+    private const val KEY_SENT_TO_SETTINGS = "mic_permission_sent_to_settings"
 
     fun load(context: Context): MicPermissionMemory {
         val prefs = prefs(context)
         return MicPermissionMemory(
-            asked = prefs.getBoolean(KEY_ASKED, false),
-            blocked = prefs.getBoolean(KEY_BLOCKED, false)
+            ambiguousDenials = prefs.getInt(KEY_AMBIGUOUS, 0),
+            rationaleSeen = prefs.getBoolean(KEY_RATIONALE, false),
+            blocked = prefs.getBoolean(KEY_BLOCKED, false),
+            sentToSettings = prefs.getBoolean(KEY_SENT_TO_SETTINGS, false)
         )
     }
 
     fun save(context: Context, memory: MicPermissionMemory) {
         prefs(context).edit {
-            putBoolean(KEY_ASKED, memory.asked)
+            remove(KEY_LEGACY_ASKED)
+            putInt(KEY_AMBIGUOUS, memory.ambiguousDenials)
+            putBoolean(KEY_RATIONALE, memory.rationaleSeen)
             putBoolean(KEY_BLOCKED, memory.blocked)
+            putBoolean(KEY_SENT_TO_SETTINGS, memory.sentToSettings)
         }
     }
 
