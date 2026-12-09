@@ -246,6 +246,8 @@ class TypingState(
     /** A tap on the strip's [index]th entry of [shown] (as returned by [suggestions]). */
     fun onSuggestionTapped(index: Int, shown: List<String>, atMillis: Long = clock()) {
         val word = shown.getOrNull(index) ?: return
+        // A pick ends the Shift double tap, whichever kind of word it is (T5).
+        lastShiftTapTime = 0L
         if (swipeAlternatives.isNotEmpty()) {
             if (index == selectedSuggestion) {
                 clearSwipeAlternatives()
@@ -264,7 +266,6 @@ class TypingState(
         // usual timing window still applies, timed from the tap itself so a
         // pick parked behind a decode keeps its real gap (R3-L4).
         lastSpaceTapTime = atMillis
-        lastShiftTapTime = 0L
         if (mode == KeyboardMode.UPPERCASE) mode = KeyboardMode.LOWERCASE
     }
 

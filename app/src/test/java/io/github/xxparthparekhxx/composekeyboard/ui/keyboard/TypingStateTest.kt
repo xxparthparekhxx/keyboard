@@ -151,6 +151,15 @@ class TypingStateTest {
         swipe.onSwipeResult(listOf("hello"))
         swipe.onKey(KeyType.Shift, 1_100L)
         assertEquals("swipe result", KeyboardMode.UPPERCASE, swipe.mode)
+
+        // Tapping an alternative of the last gesture is a pick too, even though
+        // it only swaps the word already in the text.
+        val alternative = state()
+        alternative.onSwipeResult(listOf("hello", "jello"))
+        alternative.onKey(KeyType.Shift, 1_000L)
+        alternative.onSuggestionTapped(1, alternative.swipeAlternatives, 1_050L)
+        alternative.onKey(KeyType.Shift, 1_100L)
+        assertEquals("swipe alternative", KeyboardMode.LOWERCASE, alternative.mode)
     }
 
     @Test
