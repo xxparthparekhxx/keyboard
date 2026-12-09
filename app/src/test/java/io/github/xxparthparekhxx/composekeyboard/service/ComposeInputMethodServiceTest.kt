@@ -1169,6 +1169,69 @@ class ComposeInputMethodServiceTest {
         assertTrue(service.nextWordPredictor.predict("skorp").contains("wombix"))
     }
 
+    // R3T-4: the usual correction is to backspace part of the word before and
+    // retype the rest. Letters typed onto a re-read word make it the user's
+    // own, so the corrected word and its pair are learned.
+    @Test
+    fun reReadWordPartlyDeletedAndRetyped_isLearned() {
+        val fake = FakeInputConnection()
+        val info = textFieldInfo(caret = 0)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.swipeDictionary = SwipeDictionaryTest.loadedDictionary(tmp.root, "their\t100\n")
+
+        service.commitSwipeWord("hi")
+        service.commitSwipeWord("there")
+        service.commitSwipeWord("yup")
+        service.handleDelete()
+        assertEquals("there", service.currentWord)
+        repeat(2) { service.handleDelete() }
+        assertEquals("hi the", fake.text)
+
+        // One sighting from before, so the corrected pair is the second (S4).
+        service.nextWordPredictor.learn("hi", "their")
+        "ir ".forEach { service.handleTextInput(it.toString()) }
+
+        assertEquals("hi their ", fake.text)
+        assertTrue(service.swipeDictionary.scoreOf("their") > 100)
+        assertTrue(service.nextWordPredictor.predict("hi").contains("their"))
+    }
+
+    // R3T-4: with the caret moved to the end of an existing word, letters
+    // typed there extend it, and the extended word is learned.
+    @Test
+    fun reReadWordExtendedAtTheCaret_isLearned() {
+        val fake = FakeInputConnection()
+        fake.seed("say hel")
+        val info = textFieldInfo(caret = 7)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.swipeDictionary = SwipeDictionaryTest.loadedDictionary(tmp.root, "hello\t100\n")
+        assertEquals("hel", service.currentWord)
+
+        "lo ".forEach { service.handleTextInput(it.toString()) }
+
+        assertEquals("say hello ", fake.text)
+        assertTrue(service.swipeDictionary.scoreOf("hello") > 100)
+    }
+
+    // R3T-4: how a re-read word's first letter was cased is unknown, so its
+    // leading capital is not learned as the word's display form.
+    @Test
+    fun reReadWordExtended_doesNotLearnItsLeadingCapital() {
+        val fake = FakeInputConnection()
+        fake.seed("Hi. Hel")
+        val info = textFieldInfo(caret = 7)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.swipeDictionary = SwipeDictionaryTest.loadedDictionary(tmp.root, "hello\t100\n")
+
+        "lo ".forEach { service.handleTextInput(it.toString()) }
+
+        assertTrue(service.swipeDictionary.scoreOf("hello") > 100)
+        assertEquals("hello", service.swipeDictionary.getDisplayForm("hello"))
+    }
+
     // R2T-3: with the caret inside a word, the re-read text before it is a
     // fragment. A gesture there must not learn the fragment as a context, nor
     // fall back to the word before it.

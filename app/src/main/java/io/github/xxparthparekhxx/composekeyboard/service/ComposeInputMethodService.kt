@@ -1198,6 +1198,14 @@ class ComposeInputMethodService : InputMethodService(),
             if (currentWord.isEmpty()) {
                 currentWordOpenedUnderShift = cursorWantsShift
                 currentWordAtSentenceStart = letterStartedASentence()
+            } else if (!currentWordTypedHere) {
+                // A letter typed onto a word re-read from the editor: the user
+                // is correcting or extending it, so it is theirs and is learned
+                // (R3T-4). How its first letter was cased is unknown, so its
+                // leading capital counts as sentence case, not as a name.
+                currentWordTypedHere = true
+                currentWordOpenedUnderShift = false
+                currentWordAtSentenceStart = true
             }
             currentWord += text
             return
