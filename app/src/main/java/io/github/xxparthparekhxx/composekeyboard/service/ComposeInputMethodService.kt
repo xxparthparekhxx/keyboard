@@ -193,9 +193,16 @@ class ComposeInputMethodService : InputMethodService(),
      */
     private data class SwipeCommit(
         val word: String,
+        /** Whether a space was inserted in front of it, to keep it off the previous word. */
         val precededBySpace: Boolean,
+        /** Whether a space was inserted after it, to keep the next word apart. */
+        val followedBySpace: Boolean,
         val previous: String?
-    )
+    ) {
+        /** Exactly what the gesture put in the editor, spaces included. */
+        val text: String
+            get() = (if (precededBySpace) " " else "") + word + if (followedBySpace) " " else ""
+    }
 
     private var lastSwipeCommit: SwipeCommit? = null
 
@@ -619,8 +626,9 @@ class ComposeInputMethodService : InputMethodService(),
 
     /**
      * Commits a decoded word, inserting the separating space itself when the
-     * caret is sitting right after other text. Whether that space was added is
-     * remembered, so backspacing the word takes the space with it.
+     * caret is sitting right after other text, or right before a word that
+     * follows it. Which spaces were added is remembered, so backspacing the
+     * word takes them with it.
      */
     internal fun commitSwipeWord(word: String) {
         // Decoding finishes a beat after lift-off; if the keyboard went away
@@ -637,14 +645,19 @@ class ComposeInputMethodService : InputMethodService(),
 
         val before = ic.getTextBeforeCursor(1, 0)
         val needsSpace = !before.isNullOrEmpty() && !opensAWord(before[0])
+        // A word already after the caret must not be glued on ("hello |world"
+        // + "big"), so the word commits with a space of its own (T7).
+        val next = readTextAfterCaret(ic, 1).firstOrNull()
+        val needsTrailingSpace = next != null && WordContext.isWordChar(next)
+        val committed = (if (needsSpace) " " else "") + word + if (needsTrailingSpace) " " else ""
 
         ic.beginBatchEdit()
-        ic.commitText(if (needsSpace) " $word" else word, 1)
+        ic.commitText(committed, 1)
         ic.endBatchEdit()
-        selection.onCommitText(word.length + if (needsSpace) 1 else 0)
+        selection.onCommitText(committed.length)
 
         val previous = previousWord
-        lastSwipeCommit = SwipeCommit(word, needsSpace, previous)
+        lastSwipeCommit = SwipeCommit(word, needsSpace, needsTrailingSpace, previous)
         learnPair(previous, word)
         previousWord = word
     }
@@ -653,18 +666,21 @@ class ComposeInputMethodService : InputMethodService(),
     internal fun replaceSwipeWord(word: String) {
         val ic = currentInputConnection ?: return
         val swiped = lastSwipeCommit ?: return
-        if (!textBeforeCaretIs(ic, swiped.word)) {
+        if (!textBeforeCaretIs(ic, swiped.text)) {
             Log.w(TAG, "Swiped word is no longer before the caret; ignoring replacement")
             lastSwipeCommit = null
             return
         }
 
+        // The replacement keeps the spaces the gesture added, so the next word
+        // is neither glued to it nor separated from it by a second space.
+        val replacement = swiped.copy(word = word).text
         ic.beginBatchEdit()
-        ic.deleteSurroundingText(swiped.word.length, 0)
-        ic.commitText(word, 1)
+        ic.deleteSurroundingText(swiped.text.length, 0)
+        ic.commitText(replacement, 1)
         ic.endBatchEdit()
-        selection.onDeleteBefore(swiped.word.length)
-        selection.onCommitText(word.length)
+        selection.onDeleteBefore(swiped.text.length)
+        selection.onCommitText(replacement.length)
 
         lastSwipeCommit = swiped.copy(word = word)
         unlearnPair(swiped.previous, swiped.word)
@@ -894,11 +910,11 @@ class ComposeInputMethodService : InputMethodService(),
         cursorStepsPending = 0
         if (swipe != null) {
             // The first backspace after a gesture takes the whole word, along
-            // with the space that was inserted to separate it. Checked first:
+            // with the spaces that were inserted to separate it. Checked first:
             // editors that never report selection changes give no other sign
             // that the caret has moved since the commit, and deleting blind
             // would take out whatever text sits there now.
-            val committed = if (swipe.precededBySpace) " ${swipe.word}" else swipe.word
+            val committed = swipe.text
             if (textBeforeCaretIs(ic, committed)) {
                 ic.deleteSurroundingText(committed.length, 0)
                 selection.onDeleteBefore(committed.length)

@@ -654,6 +654,61 @@ class ComposeInputMethodServiceTest {
         assertFalse(service.nextWordPredictor.predict("there").contains("s"))
     }
 
+    // T7: a gesture with the caret just before a word keeps the two apart, the
+    // way a picked suggestion already does.
+    @Test
+    fun commitSwipeWord_beforeAnExistingWord_insertsTheTrailingSpace() {
+        val fake = FakeInputConnection()
+        fake.seed("hello world")
+        fake.caret = 6
+        val info = textFieldInfo(caret = 6)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+
+        service.commitSwipeWord("big")
+
+        assertEquals("hello big world", fake.text)
+        assertEquals(listOf("big "), fake.committedTexts)
+        assertEquals(10, fake.caret)
+    }
+
+    // T7: the whole-word backspace must take back exactly what the gesture put
+    // in, the trailing space included.
+    @Test
+    fun backspace_afterSwipeBeforeAWord_removesTheTrailingSpaceToo() {
+        val fake = FakeInputConnection()
+        fake.seed("hello world")
+        fake.caret = 6
+        val info = textFieldInfo(caret = 6)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.commitSwipeWord("big")
+
+        service.handleDelete()
+
+        assertEquals("hello world", fake.text)
+        assertEquals(listOf(4 to 0), fake.deletions)
+    }
+
+    // T7: picking another alternative after such a swipe still swaps the word
+    // and its trailing space, not just the letters.
+    @Test
+    fun replaceSwipeWord_beforeAWord_keepsTheTrailingSpace() {
+        val fake = FakeInputConnection()
+        fake.seed("hello world")
+        fake.caret = 6
+        val info = textFieldInfo(caret = 6)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.commitSwipeWord("big")
+
+        service.replaceSwipeWord("huge")
+
+        assertEquals("hello huge world", fake.text)
+        assertEquals(listOf(4 to 0), fake.deletions)
+        assertEquals(listOf("big ", "huge "), fake.committedTexts)
+    }
+
     @Test
     fun backspace_afterSwipe_whenTextChangedUnreported_deletesOneGraphemeOnly() {
         val fake = FakeInputConnection()
