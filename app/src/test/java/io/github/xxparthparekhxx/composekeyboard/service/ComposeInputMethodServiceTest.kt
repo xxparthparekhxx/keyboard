@@ -976,6 +976,67 @@ class ComposeInputMethodServiceTest {
         assertEquals("vorpal", ReflectionHelpers.getField<String>(commit, "previous"))
     }
 
+    // R2T-5: an apostrophe right after a word closes it (a possessive or a
+    // closing quote), so the next word gets its space. Only one with no word
+    // before it opens a quotation and takes the word without one.
+    @Test
+    fun swipe_afterAnApostrophe_isSpacedOnlyWhenTheApostropheClosesAWord() {
+        val cases = listOf(
+            "my dogs'" to "my dogs' bowl",
+            "'hello'" to "'hello' bowl",
+            "say '" to "say 'bowl",
+            "'" to "'bowl",
+            "my dogs’" to "my dogs’ bowl",
+            "say ’" to "say ’bowl"
+        )
+        for ((start, expected) in cases) {
+            val fake = FakeInputConnection()
+            fake.seed(start)
+            val info = textFieldInfo(caret = start.length)
+            attachInput(fake, info)
+            service.onStartInputView(info, false)
+
+            service.commitSwipeWord("bowl")
+
+            assertEquals(expected, fake.text)
+        }
+    }
+
+    // R2T-5: dictation decides its leading space the same way.
+    @Test
+    fun commitDictation_afterAPossessive_addsTheSpace() {
+        val fake = FakeInputConnection()
+        fake.seed("my dogs'")
+        val info = textFieldInfo(caret = 8)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+
+        service.commitDictation("bowl")
+
+        assertEquals("my dogs' bowl", fake.text)
+    }
+
+    // R2T-5: with the space now inserted, the word re-read before the caret
+    // ("zorbs'") is what the swipe follows. The pair is stored under the
+    // normalized word, never under the one with the apostrophe.
+    @Test
+    fun swipe_afterAPossessive_pairsWithTheNormalizedWord() {
+        val fake = FakeInputConnection()
+        fake.seed("my zorbs'")
+        val info = textFieldInfo(caret = 9)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        assertEquals("zorbs'", service.currentWord)
+
+        // One sighting from before, so the gesture's pair is the second (S4).
+        service.nextWordPredictor.learn("zorbs", "bowlix")
+        service.commitSwipeWord("bowlix")
+
+        assertEquals("my zorbs' bowlix", fake.text)
+        assertEquals(listOf("bowlix"), service.nextWordPredictor.predict("zorbs"))
+        assertTrue(service.nextWordPredictor.predict("my").none { it == "bowlix" })
+    }
+
     // R2T-4: taking back a swiped word re-reads the word before it, which is
     // not the user's typing. Deleting that word and typing another in its
     // place is, so the new word and its pair are learned.

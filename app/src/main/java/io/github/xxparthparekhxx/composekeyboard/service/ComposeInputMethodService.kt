@@ -650,8 +650,8 @@ class ComposeInputMethodService : InputMethodService(),
         autoSpaceAtCaret = false
         cursorStepsPending = 0
 
-        val before = ic.getTextBeforeCursor(1, 0)
-        val needsSpace = !before.isNullOrEmpty() && !opensAWord(before[0])
+        val before = ic.getTextBeforeCursor(2, 0)
+        val needsSpace = !before.isNullOrEmpty() && !opensAWord(before)
         // A word already after the caret must not be glued on ("hello |world"
         // + "big"), so the word commits with a space of its own (T7).
         val next = readTextAfterCaret(ic, 1).firstOrNull()
@@ -914,8 +914,8 @@ class ComposeInputMethodService : InputMethodService(),
         }
 
         if (wasSwipe && !isPunctuation && !isSpace) {
-            val before = ic.getTextBeforeCursor(1, 0)
-            val needsSpace = !before.isNullOrEmpty() && !opensAWord(before[0])
+            val before = ic.getTextBeforeCursor(2, 0)
+            val needsSpace = !before.isNullOrEmpty() && !opensAWord(before)
             if (needsSpace) {
                 ic.beginBatchEdit()
                 ic.commitText(" $text", 1)
@@ -1064,9 +1064,20 @@ class ComposeInputMethodService : InputMethodService(),
         return before.toString().equals(expected, ignoreCase)
     }
 
-    /** True for characters a new word can follow without a space of its own. */
-    private fun opensAWord(c: Char): Boolean =
-        c.isWhitespace() || c in "([{<\"'“‘–—-/@#*"
+    /**
+     * True when the text [before] the caret ends in a character a new word can
+     * follow without a space of its own (or is empty). An apostrophe opens a
+     * quotation only where no word comes right before it: "say '|" does, but
+     * "my dogs'|" and "'hello'|" end in a closing one (R2T-5).
+     */
+    private fun opensAWord(before: CharSequence): Boolean {
+        val c = before.lastOrNull() ?: return true
+        if (c == '\'' || c == '’') {
+            val prior = before.getOrNull(before.length - 2)
+            return prior == null || !WordContext.isWordChar(prior)
+        }
+        return c.isWhitespace() || c in "([{<\"“‘–—-/@#*"
+    }
 
     /**
      * True when the character before the caret is part of a word, so whatever
@@ -1469,7 +1480,7 @@ class ComposeInputMethodService : InputMethodService(),
             Log.w(TAG, "Could not read text before the caret", e)
             null
         }
-        val needsSpace = !before.isNullOrEmpty() && !opensAWord(before.lastOrNull() ?: ' ')
+        val needsSpace = !before.isNullOrEmpty() && !opensAWord(before)
         // Decide sentence start from the text before the caret, not from
         // cursorWantsShift: a field without caps flags (or auto-caps off) still
         // has sentence starts after ". ! ?", and a dictated capital there is
