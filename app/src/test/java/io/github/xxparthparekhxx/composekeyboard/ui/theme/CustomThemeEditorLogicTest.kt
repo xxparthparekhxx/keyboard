@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.toArgb
 import io.github.xxparthparekhxx.composekeyboard.data.CustomThemeColors
 import io.github.xxparthparekhxx.composekeyboard.data.KeyboardThemeType
 import io.github.xxparthparekhxx.composekeyboard.theme.buildKeyboardColors
+import io.github.xxparthparekhxx.composekeyboard.theme.contrastRatio
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -44,9 +45,11 @@ class CustomThemeEditorLogicTest {
     }
 
     @Test
-    fun unreadableHeaderOnTheBoard_showsTheWarning() {
-        // U3: a mid-grey board where neither white nor near-black header icons
-        // reach 4.5:1, while key text and Enter are fine.
+    fun midGreyBoard_headerFallsBackToPureBlack_withoutAWarning() {
+        // U3 used this board to show the warning: neither white nor near-black
+        // header icons reach 4.5:1 on it. Since R2R-1 readableOn falls back to
+        // pure black (5.3:1), and pure black or white always reaches 4.5:1, so
+        // the derived header and Space colours never trigger the warning.
         val colors = buildKeyboardColors(
             KeyboardThemeType.CUSTOM,
             CustomThemeColors(
@@ -59,11 +62,12 @@ class CustomThemeEditorLogicTest {
                 actionKeyTextColor = 0xFFFFFFFF
             )
         )
-        assertTrue(showsContrastWarning(colors))
+        assertTrue(contrastRatio(colors.headerIconColor, colors.headerBackground) >= 4.5f)
+        assertFalse(showsContrastWarning(colors))
     }
 
     @Test
-    fun unreadableSpaceLabelOnTheKeys_showsTheWarning() {
+    fun midGreyKeys_spaceLabelFallsBackToPureBlack_withoutAWarning() {
         val colors = buildKeyboardColors(
             KeyboardThemeType.CUSTOM,
             CustomThemeColors(
@@ -76,6 +80,7 @@ class CustomThemeEditorLogicTest {
                 actionKeyTextColor = 0xFFFFFFFF
             )
         )
-        assertTrue(showsContrastWarning(colors))
+        assertTrue(contrastRatio(colors.spaceBarText, colors.keyBackground) >= 4.5f)
+        assertFalse(showsContrastWarning(colors))
     }
 }
