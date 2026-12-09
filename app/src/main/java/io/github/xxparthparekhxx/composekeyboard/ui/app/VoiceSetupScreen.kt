@@ -1,8 +1,14 @@
 package io.github.xxparthparekhxx.composekeyboard.ui.app
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
+import android.content.Intent
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -38,7 +44,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -109,13 +117,48 @@ fun VoiceSetupScreen(modifier: Modifier = Modifier) {
     // The native-library probe runs off the main thread; until it is known
     // whether this device supports Whisper, show nothing voice-specific.
     val supported = status.supported ?: return Unit
+    val activity = LocalActivity.current
+    // Whether the mic permission has been asked for before. Before the first
+    // request the rationale flag is false too, so a fresh install would
+    // otherwise look like a permanent denial (U2).
+    var hasAsked by remember { mutableStateOf(MicPermissionAsked.isSet(context)) }
+    var rationaleAvailable by remember(activity) {
+        mutableStateOf(shouldShowMicRationale(activity))
+    }
+    fun markAsked() {
+        hasAsked = true
+        MicPermissionAsked.mark(context)
+    }
+    fun refreshRationale() {
+        val rationale = shouldShowMicRationale(activity)
+        rationaleAvailable = rationale
+        // If Android offers a rationale, the system already recorded a denial
+        // (including via CompanionApp's own launcher when opened from the keyboard).
+        if (rationale) markAsked()
+    }
+    // An observer added to a resumed screen gets ON_RESUME at once, so this
+    // also records a denial made before the page was first shown.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, activity) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                refreshRationale()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
     // The permission dialog pauses the activity, so the resume re-read in
     // rememberVoiceStatus picks up the answer.
     val micLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { }
+    ) { _ ->
+        markAsked()
+        refreshRationale()
+    }
     val hasMic = status.hasMic
     val ready = status.ready
+    val permissionAction = micAction(hasMic, hasAsked, rationaleAvailable)
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -161,18 +204,31 @@ fun VoiceSetupScreen(modifier: Modifier = Modifier) {
                     SetupStepTile(
                         icon = Icons.Default.Mic,
                         title = stringResource(R.string.voice_permission_title),
-                        body = if (hasMic) {
-                            stringResource(R.string.set_mic_allowed)
-                        } else {
-                            stringResource(R.string.voice_permission_body)
+                        body = when {
+                            hasMic -> stringResource(R.string.set_mic_allowed)
+                            permissionAction == VoiceMicAction.OpenAppSettings ->
+                                stringResource(R.string.voice_permission_denied_body)
+                            else -> stringResource(R.string.voice_permission_body)
                         },
                         done = hasMic,
-                        action = if (hasMic) {
-                            null
-                        } else {
-                            {
-                                Button(onClick = { micLauncher.launch(Manifest.permission.RECORD_AUDIO) }) {
-                                    Text(stringResource(R.string.voice_allow_mic))
+                        action = when (permissionAction) {
+                            VoiceMicAction.Allowed -> null
+                            VoiceMicAction.AllowMic -> {
+                                {
+                                    Button(
+                                        onClick = {
+                                            micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                        }
+                                    ) {
+                                        Text(stringResource(R.string.voice_allow_mic))
+                                    }
+                                }
+                            }
+                            VoiceMicAction.OpenAppSettings -> {
+                                {
+                                    Button(onClick = { context.startActivity(appSettingsIntent(context)) }) {
+                                        Text(stringResource(R.string.voice_settings_action))
+                                    }
                                 }
                             }
                         }
@@ -259,4 +315,59 @@ private fun ModelStepTile(
             }
         )
     }
+}
+
+/** Which microphone action the voice setup screen should show. */
+internal enum class VoiceMicAction {
+    /** The mic permission is granted. */
+    Allowed,
+    /** Ask the user to grant it via the system dialog. */
+    AllowMic,
+    /** The dialog will no longer appear; send the user to system settings. */
+    OpenAppSettings
+}
+
+/**
+ * Pure decision logic for [VoiceMicAction], so it can be tested without the
+ * UI or a device (U2). A fresh install shows "Allow microphone"; once the
+ * request has been made and the system will no longer show the rationale
+ * dialog, requestPermission() returns denied without a dialog, so the screen
+ * offers "Open app settings" instead of a button that does nothing.
+ */
+internal fun micAction(hasMic: Boolean, hasAsked: Boolean, rationaleAvailable: Boolean): VoiceMicAction =
+    when {
+        hasMic -> VoiceMicAction.Allowed
+        hasAsked && !rationaleAvailable -> VoiceMicAction.OpenAppSettings
+        else -> VoiceMicAction.AllowMic
+    }
+
+/** This app's entry in system settings, where a denied permission can be granted. */
+internal fun appSettingsIntent(context: Context): Intent =
+    Intent(
+        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+        Uri.fromParts("package", context.packageName, null)
+    )
+
+private fun shouldShowMicRationale(activity: Activity?): Boolean =
+    activity != null &&
+        ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.RECORD_AUDIO)
+
+/**
+ * Remembers that the microphone permission has been asked for at least once.
+ * `shouldShowRequestPermissionRationale` is also false before the first
+ * request, so without this flag a fresh install would jump straight to "Open
+ * app settings" (U2).
+ */
+internal object MicPermissionAsked {
+    private const val PREFS = "voice_setup_prefs"
+    private const val KEY = "mic_permission_asked"
+
+    fun isSet(context: Context): Boolean = prefs(context).getBoolean(KEY, false)
+
+    fun mark(context: Context) {
+        prefs(context).edit { putBoolean(KEY, true) }
+    }
+
+    private fun prefs(context: Context): SharedPreferences =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 }
