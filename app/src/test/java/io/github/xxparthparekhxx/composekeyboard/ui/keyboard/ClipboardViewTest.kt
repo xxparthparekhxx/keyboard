@@ -1,6 +1,7 @@
 package io.github.xxparthparekhxx.composekeyboard.ui.keyboard
 
 import android.content.Context
+import android.provider.Settings
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -17,6 +18,7 @@ import io.github.xxparthparekhxx.composekeyboard.R
 import io.github.xxparthparekhxx.composekeyboard.data.ClipboardHistoryManager
 import io.github.xxparthparekhxx.composekeyboard.data.awaitHistory
 import io.github.xxparthparekhxx.composekeyboard.theme.ComposeKeyboardTheme
+import io.github.xxparthparekhxx.composekeyboard.ui.app.clipboardTimestampPattern
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -29,6 +31,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -249,6 +255,125 @@ class ClipboardViewTest {
         val cancelSearchButton = composeRule.onNodeWithText(context.getString(R.string.action_cancel))
         cancelSearchButton.assertWidthIsAtLeast(48.dp)
         cancelSearchButton.assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun clipTimestamp_honours12HourSettingAndLocale() {
+        val originalLocale = Locale.getDefault()
+        val originalTimeFormat = Settings.System.getString(
+            context.contentResolver,
+            Settings.System.TIME_12_24
+        )
+        try {
+            Locale.setDefault(Locale.US)
+            Settings.System.putString(
+                context.contentResolver,
+                Settings.System.TIME_12_24,
+                "12"
+            )
+            val timestamp = fixedAfternoonTimestamp()
+            val manager = seedSingleClip(timestamp)
+            val expected = SimpleDateFormat(
+                clipboardTimestampPattern(is24Hour = false, locale = Locale.US),
+                Locale.US
+            ).format(Date(timestamp))
+
+            composeRule.setContent {
+                ComposeKeyboardTheme {
+                    ClipboardView(
+                        clipboardManager = manager,
+                        hapticEnabled = false,
+                        isSearching = false,
+                        searchQuery = "",
+                        onStartSearch = {},
+                        onClearQuery = {},
+                        onEndSearch = {},
+                        onClipSelected = {},
+                        onClose = {}
+                    )
+                }
+            }
+
+            composeRule.onNodeWithText(expected).assertIsDisplayed()
+            composeRule.onNodeWithText("14:30").assertDoesNotExist()
+        } finally {
+            Locale.setDefault(originalLocale)
+            Settings.System.putString(
+                context.contentResolver,
+                Settings.System.TIME_12_24,
+                originalTimeFormat
+            )
+        }
+    }
+
+    @Test
+    fun clipTimestamp_honours24HourSettingAndLocale() {
+        val originalLocale = Locale.getDefault()
+        val originalTimeFormat = Settings.System.getString(
+            context.contentResolver,
+            Settings.System.TIME_12_24
+        )
+        try {
+            Locale.setDefault(Locale.US)
+            Settings.System.putString(
+                context.contentResolver,
+                Settings.System.TIME_12_24,
+                "24"
+            )
+            val timestamp = fixedAfternoonTimestamp()
+            val manager = seedSingleClip(timestamp)
+            val expected = SimpleDateFormat(
+                clipboardTimestampPattern(is24Hour = true, locale = Locale.US),
+                Locale.US
+            ).format(Date(timestamp))
+
+            composeRule.setContent {
+                ComposeKeyboardTheme {
+                    ClipboardView(
+                        clipboardManager = manager,
+                        hapticEnabled = false,
+                        isSearching = false,
+                        searchQuery = "",
+                        onStartSearch = {},
+                        onClearQuery = {},
+                        onEndSearch = {},
+                        onClipSelected = {},
+                        onClose = {}
+                    )
+                }
+            }
+
+            composeRule.onNodeWithText(expected).assertIsDisplayed()
+        } finally {
+            Locale.setDefault(originalLocale)
+            Settings.System.putString(
+                context.contentResolver,
+                Settings.System.TIME_12_24,
+                originalTimeFormat
+            )
+        }
+    }
+
+    private fun fixedAfternoonTimestamp(): Long =
+        Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 14)
+            set(Calendar.MINUTE, 30)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+
+    private fun seedSingleClip(timestamp: Long): ClipboardHistoryManager {
+        val persisted = JSONArray().put(
+            JSONObject()
+                .put("id", "c1")
+                .put("text", "sample clip")
+                .put("timestamp", timestamp)
+                .put("isPinned", false)
+        )
+        historyFile.writeText(persisted.toString())
+        return ClipboardHistoryManager(context).also { manager ->
+            awaitHistory(manager) { it.size == 1 }
+        }
     }
 
     private fun seedPinnedAndUnpinned(): ClipboardHistoryManager {

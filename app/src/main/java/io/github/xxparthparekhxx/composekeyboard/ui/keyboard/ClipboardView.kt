@@ -45,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -61,6 +62,7 @@ import io.github.xxparthparekhxx.composekeyboard.R
 import io.github.xxparthparekhxx.composekeyboard.data.ClipboardHistoryManager
 import io.github.xxparthparekhxx.composekeyboard.data.ClipboardItem
 import io.github.xxparthparekhxx.composekeyboard.theme.LocalKeyboardColors
+import io.github.xxparthparekhxx.composekeyboard.ui.app.clipboardTimestampPattern
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -444,8 +446,14 @@ private fun ClipboardItemCard(
     onDelete: () -> Unit
 ) {
     val colors = LocalKeyboardColors.current
-    val formattedTime = remember(item.timestamp) {
-        SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(item.timestamp))
+    val context = LocalContext.current
+    val is24Hour = android.text.format.DateFormat.is24HourFormat(context)
+    val locale = Locale.getDefault()
+    val timestampPattern = remember(is24Hour, locale) {
+        clipboardTimestampPattern(is24Hour = is24Hour, locale = locale)
+    }
+    val formattedTime = remember(item.timestamp, timestampPattern, locale) {
+        SimpleDateFormat(timestampPattern, locale).format(Date(item.timestamp))
     }
     val pasteDesc = stringResource(R.string.desc_paste_clip, item.text.take(40))
     val pinDesc = if (item.isPinned) stringResource(R.string.desc_unpin_clip)
