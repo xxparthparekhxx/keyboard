@@ -53,3 +53,27 @@ def test_eval_scripts_do_not_label_default_lexicon_app35k():
 def test_baseline_docstring_does_not_cite_missing_verify_parity():
     text = (ML_ROOT / "swipe" / "baseline.py").read_text(encoding="utf-8")
     assert "tools/verify_parity" not in text
+
+
+def test_tune_scoring_pool_works_under_spawn():
+    """Workers get their state from the pool initializer, not main-block globals.
+
+    Under spawn (and forkserver) a worker re-imports the script and never runs
+    its ``__main__`` block, so state set there is missing in the worker.
+    """
+    import multiprocessing
+
+    from swipe.beam import BLANK, beam_search, build_trie
+    from tools.tune_scoring import gather, make_pool
+
+    trie = build_trie(["ab", "ba", "abba"], [1.0, 0.5, 0.2])
+    rng = np.random.default_rng(0)
+    logp = np.log(rng.dirichlet(np.ones(BLANK + 1), size=(3, 8))).astype(np.float32)
+
+    with make_pool(2, logp, trie, 5, ctx=multiprocessing.get_context("spawn")) as pool:
+        got = gather(pool, len(logp), 0.2, 1.0)
+
+    want = [beam_search(lp, trie, beam_width=5, return_candidates=True,
+                        gamma_prune=0.2, beta_prune=1.0) for lp in logp]
+    assert got == want
+    assert any(got)
