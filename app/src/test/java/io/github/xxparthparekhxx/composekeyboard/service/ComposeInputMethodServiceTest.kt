@@ -767,6 +767,47 @@ class ComposeInputMethodServiceTest {
         assertEquals(listOf("big ", "huge "), fake.committedTexts)
     }
 
+    // R1T-4: the trailing space a gesture adds before a word is an automatic
+    // space like the one after a picked word: closing punctuation takes it
+    // back instead of landing in front of the next word ("big .world").
+    @Test
+    fun punctuationAfterSwipeBeforeAWord_takesBackTheTrailingSpace() {
+        val fake = FakeInputConnection()
+        fake.seed("hello world")
+        fake.caret = 6
+        val info = textFieldInfo(caret = 6)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.commitSwipeWord("big")
+
+        service.handleTextInput(".")
+
+        assertEquals("hello big.world", fake.text)
+        assertEquals(listOf(1 to 0), fake.deletions)
+        assertEquals(listOf("big ", "."), fake.committedTexts)
+        assertEquals(10, fake.caret)
+    }
+
+    // R1T-4: a Space tapped out of habit after such a swipe is already there,
+    // so it is not typed a second time.
+    @Test
+    fun spaceAfterSwipeBeforeAWord_isNotDoubled() {
+        val fake = FakeInputConnection()
+        fake.seed("hello world")
+        fake.caret = 6
+        val info = textFieldInfo(caret = 6)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.commitSwipeWord("big")
+
+        service.handleTextInput(" ")
+
+        assertEquals("hello big world", fake.text)
+        assertEquals(listOf("big "), fake.committedTexts)
+        assertEquals(10, fake.caret)
+        assertEquals("big", service.previousWord)
+    }
+
     // R1T-2: taking a swiped word back leaves the caret at the end of the word
     // before it. Swiping again must pair the new word with that word, not with
     // the one before it.

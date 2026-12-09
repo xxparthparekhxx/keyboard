@@ -662,6 +662,10 @@ class ComposeInputMethodService : InputMethodService(),
         ic.commitText(committed, 1)
         ic.endBatchEdit()
         selection.onCommitText(committed.length)
+        // The space before a following word is this keyboard's own, like the
+        // one after a picked word: closing punctuation takes it back, and a
+        // Space tapped next does not double it (R1T-4).
+        autoSpaceAtCaret = needsTrailingSpace
 
         val previous = if (needsSpace && !rereadWord.isNullOrEmpty()) rereadWord else previousWord
         lastSwipeCommit = SwipeCommit(word, needsSpace, needsTrailingSpace, previous)
@@ -877,6 +881,13 @@ class ComposeInputMethodService : InputMethodService(),
             ic.endBatchEdit()
             selection.onDeleteBefore(1)
             selection.onCommitText(text.length)
+            trackInput(text)
+            return
+        }
+
+        // A Space tapped out of habit after a gesture that already put one
+        // before the next word: the space is there, so nothing is typed (R1T-4).
+        if (wasSwipe && wasAutoSpace && isSpace && textBeforeCaretIs(ic, " ")) {
             trackInput(text)
             return
         }
