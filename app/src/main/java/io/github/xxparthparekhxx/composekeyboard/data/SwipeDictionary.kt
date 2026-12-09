@@ -186,8 +186,10 @@ class SwipeDictionary internal constructor(
     fun learn(rawWord: String, deliberateCasing: Boolean = false): Int? {
         val word = normalize(rawWord) ?: return null
         // The casing the user typed: the lexicon has no capitals, so this is
-        // the only record that a name is a name (A6).
-        val shown = rawWord.trim()
+        // the only record that a name is a name (A6). Taken from the same
+        // stripped word as the key, so dogs' or 'hello' never becomes how
+        // dogs or hello is shown (R1T-1).
+        val shown = trimWordEdges(rawWord.trim())
         synchronized(lock) {
             if (!isLoaded) return null
             val previousBoost = userBoosts[word] ?: 0
@@ -678,16 +680,10 @@ class SwipeDictionary internal constructor(
 
         /** Lower-cases and strips anything the keyboard cannot produce by gesture. */
         fun normalize(raw: String): String? {
-            var word = raw.trim().lowercase()
             // Strip leading and trailing apostrophes and hyphens: typed debris
             // like 'yes' or dogs' must not become their own junk spellings (S2).
             // Inner apostrophes and hyphens (don't, well-known) are kept.
-            while (word.isNotEmpty() && (word.first() == '\'' || word.first() == '-')) {
-                word = word.substring(1)
-            }
-            while (word.isNotEmpty() && (word.last() == '\'' || word.last() == '-')) {
-                word = word.substring(0, word.length - 1)
-            }
+            val word = trimWordEdges(raw.trim().lowercase())
             if (word.length < 2 || word.length > MAX_WORD_LENGTH) return null
             var letters = 0
             for (c in word) {
@@ -699,6 +695,10 @@ class SwipeDictionary internal constructor(
             }
             return if (letters >= 2) word else null
         }
+
+        /** [word] without its leading and trailing apostrophes and hyphens. */
+        private fun trimWordEdges(word: String): String =
+            word.trim { it == '\'' || it == '-' }
 
         /** Letter-key indices for a word, ignoring apostrophes and hyphens. */
         fun keySequenceOf(word: String): ByteArray? {

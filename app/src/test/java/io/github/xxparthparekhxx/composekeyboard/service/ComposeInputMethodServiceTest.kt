@@ -761,6 +761,28 @@ class ComposeInputMethodServiceTest {
         assertEquals(listOf("big ", "huge "), fake.committedTexts)
     }
 
+    // R1T-1: edge quotes and apostrophes are not part of a word's casing.
+    // Typed mid-sentence, where any casing counts as deliberate, they must
+    // not become the way the bare word is shown everywhere.
+    @Test
+    fun typedWordWithEdgePunctuation_midSentence_doesNotBecomeTheDisplayForm() {
+        val fake = FakeInputConnection()
+        fake.seed("my ")
+        val info = textFieldInfo(caret = 3)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.swipeDictionary = SwipeDictionaryTest.loadedDictionary(tmp.root, "dogs\t150\nhello\t140\n")
+
+        "dogs' bowl said 'hello' to 'Vexlon' ".forEach { service.handleTextInput(it.toString()) }
+
+        assertEquals("dogs", service.swipeDictionary.getDisplayForm("dogs"))
+        assertEquals(listOf("dogs"), service.swipeDictionary.getCompletions("dog"))
+        assertEquals("hello", service.swipeDictionary.getDisplayForm("hello"))
+        assertEquals(listOf("hello"), service.swipeDictionary.getCompletions("hel"))
+        // A deliberate capital still counts, without the quotes around it.
+        assertEquals("Vexlon", service.swipeDictionary.getDisplayForm("vexlon"))
+    }
+
     @Test
     fun backspace_afterSwipe_whenTextChangedUnreported_deletesOneGraphemeOnly() {
         val fake = FakeInputConnection()
