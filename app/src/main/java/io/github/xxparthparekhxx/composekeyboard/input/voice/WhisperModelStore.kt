@@ -91,7 +91,7 @@ class WhisperModelStore internal constructor(
     }
 
     fun refresh() {
-        // Don't stomp a live progress bar.
+        // Don't stomp a live progress bar: readState() sweeps stale temps.
         if (_state.value is WhisperModelState.Downloading) return
         _state.value = readState()
     }
@@ -103,7 +103,7 @@ class WhisperModelStore internal constructor(
                 _state.value = WhisperModelState.Ready
                 return
             }
-            val tmp = File(target.parentFile, "$FILE_NAME.tmp")
+            val tmp = tmpFile()
             _state.value = WhisperModelState.Downloading(0f)
             downloadJob = coroutineContext[Job]
             try {
@@ -203,14 +203,23 @@ class WhisperModelStore internal constructor(
                 val file = modelFile()
                 if (file.exists()) file.delete()
                 // A cancelled or killed download leaves the tmp behind.
-                File(file.parentFile, "$FILE_NAME.tmp").delete()
+                tmpFile().delete()
             }
             _state.value = WhisperModelState.Missing
         }
     }
 
-    private fun readState(): WhisperModelState =
-        if (isValid(modelFile())) WhisperModelState.Ready else WhisperModelState.Missing
+    private fun tmpFile(): File = File(modelFile().parentFile, "$FILE_NAME.tmp")
+
+    private fun readState(): WhisperModelState {
+        // A process killed mid-download leaves a .tmp behind that no screen can
+        // remove, so it is swept whenever the store is created or refreshed
+        // (V2). Safe against a live download: refresh() returns early while
+        // Downloading, construction precedes any download, and the failure
+        // path in download() has already dropped its own partial file.
+        deleteQuietly(tmpFile())
+        return if (isValid(modelFile())) WhisperModelState.Ready else WhisperModelState.Missing
+    }
 
     /**
      * Fails before a byte is fetched when the download could not possibly fit.

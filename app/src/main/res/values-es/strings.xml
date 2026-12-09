@@ -33,6 +33,8 @@
     <string name="voice_permission_title">Acceso al micrófono</string>
     <string name="voice_permission_body">Android solo concede el micrófono desde la app complementaria, no desde el teclado.</string>
     <string name="voice_allow_mic">Permitir micrófono</string>
+    <string name="voice_settings_action">Abrir ajustes de la app</string>
+    <string name="voice_permission_denied_body">Android ya no volverá a preguntar. Abre los ajustes de esta app para conceder el acceso al micrófono.</string>
     <string name="voice_download_title">Descargar Whisper Tiny</string>
     <string name="voice_download_body">Reconocimiento de voz en inglés en el dispositivo. Unos 77 MB, solo en este teléfono.</string>
     <string name="voice_download_body_metered">Reconocimiento de voz en inglés en el dispositivo. Unos 77 MB, solo en este teléfono. Parece que usas datos móviles: esta descarga los consumirá.</string>
