@@ -319,10 +319,8 @@ class TypingState(
         lastShiftTapTime = 0L
         clearSwipeAlternatives()
         // A pick types a letter, so it releases one-shot shift exactly as a
-        // letter tap does (T2), and an all-caps field keeps shift on.
-        if (mode == KeyboardMode.UPPERCASE && !(fieldCapsCharacters && autoCapitalization)) {
-            mode = KeyboardMode.LOWERCASE
-        }
+        // letter tap does (T2).
+        releaseOneShotShift()
     }
 
     /**
@@ -419,11 +417,17 @@ class TypingState(
         lastNonSpaceChar = char[0]
         lastSpaceTapTime = 0L
         clearSwipeAlternatives()
-        // One-shot shift drops after a letter, and the editor's next caret
-        // report decides whether the next letter is shifted. cursorWantsShift
-        // still holds the value from before this letter, so it can't decide
-        // that here: a fast second letter would come out capitalised too. Only
-        // an all-caps field keeps shift on (A3). Caps lock is left alone.
+        releaseOneShotShift()
+    }
+
+    /**
+     * One-shot shift drops after a letter, and the editor's next caret report
+     * decides whether the next letter is shifted. cursorWantsShift still holds
+     * the value from before this letter, so it can't decide that here: a fast
+     * second letter would come out capitalised too. Only an all-caps field
+     * keeps shift on (A3). Caps lock is left alone.
+     */
+    private fun releaseOneShotShift() {
         if (mode == KeyboardMode.UPPERCASE && !(fieldCapsCharacters && autoCapitalization)) {
             mode = KeyboardMode.LOWERCASE
         }
