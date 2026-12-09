@@ -118,6 +118,8 @@ class OtpCodesTest {
         assertTrue(OtpCodes.isOtpClip("482913 is your Google verification code"))
         assertTrue(OtpCodes.isOtpClip("G-482913 is your Google verification code."))
         assertTrue(OtpCodes.isOtpClip("Use 7731 as your one-time passcode for Acme."))
+        assertTrue(OtpCodes.isOtpClip("Your code is 4821"))
+        assertTrue(OtpCodes.isOtpClip("Your Uber code is 4821. Never share this code."))
         assertTrue(OtpCodes.isOtpClip(LONG_OTP_SMS))
     }
 
@@ -127,6 +129,8 @@ class OtpCodesTest {
         assertFalse(OtpCodes.isOtpClip("Error code 4031 on checkout"))
         assertFalse(OtpCodes.isOtpClip("Use promo code SAVE2024 by 2025"))
         assertFalse(OtpCodes.isOtpClip("Meet at 10, room 1234"))
+        assertFalse(OtpCodes.isOtpClip("The error code is 4031"))
+        assertFalse(OtpCodes.isOtpClip("The zip code is 94110"))
         assertFalse(OtpCodes.isOtpClip("Your verification code is 482913, ref 55512"))
         assertFalse(OtpCodes.isOtpClip("123"))
         assertFalse(OtpCodes.isOtpClip("   "))

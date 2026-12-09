@@ -39,11 +39,13 @@ object OtpCodes {
     /**
      * Phrases that only a one-time-code message uses. Stricter than
      * [HINT_TEXT]: a bare "code" also appears in "zip code 94110" or "error
-     * code 4031", which must still reach clipboard history.
+     * code 4031", which must still reach clipboard history, and so does
+     * "code is" ("the error code is 4031") unless it is "your … code is".
      */
     private val STRONG_OTP_TEXT = Regex(
         """\b(otp|2fa|2-fa|one[-\s]?time|pass ?code|verification code|security code|""" +
-            """auth(?:entication)? code|log[-\s]?in code|sign[-\s]?in code|code is|is your\b[^.\n]{0,40}?\bcode)\b""",
+            """auth(?:entication)? code|log[-\s]?in code|sign[-\s]?in code|""" +
+            """your\b[^.\n]{0,30}?\bcode is|is your\b[^.\n]{0,40}?\bcode)\b""",
         RegexOption.IGNORE_CASE
     )
 
