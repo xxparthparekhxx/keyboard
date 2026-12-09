@@ -39,13 +39,14 @@ object OtpCodes {
     /**
      * Phrases that only a one-time-code message uses. Stricter than
      * [HINT_TEXT]: a bare "code" also appears in "zip code 94110" or "error
-     * code 4031", which must still reach clipboard history, and so does
-     * "code is" ("the error code is 4031") unless it is "your … code is".
+     * code 4031", which must still reach clipboard history, and a bare "one
+     * time" is ordinary English ("we only met one time").
      */
     private val STRONG_OTP_TEXT = Regex(
-        """\b(otp|2fa|2-fa|one[-\s]?time|pass ?code|verification code|security code|""" +
-            """auth(?:entication)? code|log[-\s]?in code|sign[-\s]?in code|""" +
-            """your\b[^.\n]{0,30}?\bcode is|is your\b[^.\n]{0,40}?\bcode)\b""",
+        """\b(otp|2-?fa|one[-\s]?time[-\s]?(?:pass ?code|code|password|pin)|pass ?code|""" +
+            """verification code|security code|auth(?:entication)? code|log[-\s]?in code|""" +
+            """sign[-\s]?in code|confirmation code|""" +
+            """do not share|don[’']?t share|never share|not share this code)\b""",
         RegexOption.IGNORE_CASE
     )
 
@@ -54,6 +55,39 @@ object OtpCodes {
      * what keeps ordinary text out, so this only bounds the scan.
      */
     private const val MAX_OTP_CLIP_CHARS = 480
+
+    /** A code as messages write it: 4–8 digits, or two groups of three ("482-913"). */
+    private const val CODE_GROUP = """(?<!\d)(?:\d{4,8}|\d{3}-\d{3})(?!\d)"""
+
+    private val BARE_CLIP_CODE = Regex("""^(?:\d{4,8}|\d{3}[- ]\d{3})$""")
+    private val ANY_CODE_GROUP = Regex(CODE_GROUP)
+
+    /** "code" then a code group: "code 4821", "code: 5824", "code is 482-913". */
+    private val CODE_THEN_GROUP = Regex(
+        """\bcode\s*(?:is\b\s*)?[:=-]?\s*$CODE_GROUP""",
+        RegexOption.IGNORE_CASE
+    )
+
+    /** A code group, then "is your … code" ("4821 is your Acme.com code"). */
+    private val GROUP_IS_YOUR_CODE = Regex(
+        """$CODE_GROUP\s+is\s+your\b[^\n]{0,40}?\bcode\b""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val TRAILING_WORD = Regex("""([a-z]+)[\s-]*$""", RegexOption.IGNORE_CASE)
+
+    /**
+     * Words that, right before "code", name a code that is not a one-time code:
+     * addresses (zip, postal, the Indian postal "PIN code"), phone prefixes,
+     * shopping and bookings, and error or status codes. Keep them here only.
+     */
+    private val NON_OTP_CODE_QUALIFIERS = setOf(
+        "zip", "postal", "post", "area", "country", "dial",
+        "promo", "promotional", "discount", "coupon", "voucher", "gift",
+        "booking", "reference", "ref", "tracking",
+        "error", "status", "pin",
+        "product", "item", "order", "source"
+    )
 
     private val STANDALONE_CODE = Regex("""^\d{4,8}$""")
     private val EMBEDDED_CODE = Regex("""(?<!\d)(\d{4,8})(?!\d)""")
@@ -125,16 +159,29 @@ object OtpCodes {
 
     /**
      * True when a clip should be kept out of clipboard history as a one-time
-     * code: a bare 4–8 digit string, or a message with a strong one-time-code
-     * phrase ([STRONG_OTP_TEXT]) and exactly one 4–8 digit group. Stricter
-     * than [fromClipboardText], which only runs in a field already known to
-     * want a code.
+     * code. Stricter than [fromClipboardText], which only runs in a field
+     * already known to want a code:
+     *  - the whole clip is a code ("482913", "482-913");
+     *  - or it has a one-time-code phrase ([STRONG_OTP_TEXT]) and at least one
+     *    code group. Bank OTPs also carry amounts and card digits, so extra
+     *    numbers don't rescue it;
+     *  - or "code" sits right next to a code group ("Uber code: 5824", "4821
+     *    is your Acme.com code"), unless a [NON_OTP_CODE_QUALIFIERS] word
+     *    names it ("zip code 94110").
      */
     fun isOtpClip(text: String): Boolean {
         val trimmed = text.trim()
         if (trimmed.isEmpty() || trimmed.length > MAX_OTP_CLIP_CHARS) return false
-        if (STANDALONE_CODE.matches(trimmed)) return true
-        if (!STRONG_OTP_TEXT.containsMatchIn(trimmed)) return false
-        return EMBEDDED_CODE.findAll(trimmed).count() == 1
+        if (BARE_CLIP_CODE.matches(trimmed)) return true
+        if (STRONG_OTP_TEXT.containsMatchIn(trimmed) && ANY_CODE_GROUP.containsMatchIn(trimmed)) return true
+        val nextToCode = CODE_THEN_GROUP.findAll(trimmed).map { it.range.first } +
+            GROUP_IS_YOUR_CODE.findAll(trimmed).map { it.range.last + 1 - "code".length }
+        return nextToCode.any { codeAt -> !isQualifiedCode(trimmed, codeAt) }
+    }
+
+    /** True when the word right before the "code" at [codeAt] is a [NON_OTP_CODE_QUALIFIERS] word. */
+    private fun isQualifiedCode(text: String, codeAt: Int): Boolean {
+        val word = TRAILING_WORD.find(text.substring(0, codeAt))?.groupValues?.get(1)?.lowercase()
+        return word != null && word in NON_OTP_CODE_QUALIFIERS
     }
 }

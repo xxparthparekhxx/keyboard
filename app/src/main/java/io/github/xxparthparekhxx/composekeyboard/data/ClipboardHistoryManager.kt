@@ -288,9 +288,9 @@ class ClipboardHistoryManager(private val context: Context) {
      * so they stay comparable with [dropExpired]'s `now`; on real devices the
      * clip's copy time and the wall clock are effectively the same moment.
      *
-     * Clips recognized as one-time codes by [OtpCodes.isOtpClip] — bare 4–8
-     * digit codes, and messages with a strong one-time-code phrase and a
-     * single code — are never stored in history. The system clipboard still
+     * Clips recognized as one-time codes by [OtpCodes.isOtpClip] — bare
+     * codes, and messages that carry a code next to a one-time-code phrase
+     * or the word "code" — are never stored in history. The system clipboard still
      * holds them for pasting, and the empty-state text says so.
      */
     private fun addClipLocked(text: String, identity: String? = null, keepStoredAge: Boolean = false) {

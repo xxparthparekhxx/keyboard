@@ -131,9 +131,52 @@ class OtpCodesTest {
         assertFalse(OtpCodes.isOtpClip("Meet at 10, room 1234"))
         assertFalse(OtpCodes.isOtpClip("The error code is 4031"))
         assertFalse(OtpCodes.isOtpClip("The zip code is 94110"))
-        assertFalse(OtpCodes.isOtpClip("Your verification code is 482913, ref 55512"))
         assertFalse(OtpCodes.isOtpClip("123"))
         assertFalse(OtpCodes.isOtpClip("   "))
+    }
+
+    @Test
+    fun isOtpClip_excludesRealWorldOtpShapes() {
+        // R2R-2: "code:" without "is", hyphenated codes, a dotted brand name,
+        // and transaction OTPs that also carry amounts and card digits.
+        val otps = listOf(
+            "Your Uber code: 5824. Never share this code.",
+            "Telegram code: 51234. Do not give this code to anyone",
+            "Your WhatsApp code: 482-913",
+            "482-913",
+            "482 913",
+            "482913 is your OTP for txn of INR 2500.00 on card ending 4417",
+            "OTP for transaction of Rs. 1,499.00 on your SBI card XX1234 is 482913",
+            "Your Acme.com code is 4821",
+            "Use code 482913 to sign in to your account.",
+            "Your verification code is 482913, ref 55512",
+            "4821 is your Acme.com code",
+            "Code: 7731"
+        )
+        for (text in otps) assertTrue(text, OtpCodes.isOtpClip(text))
+    }
+
+    @Test
+    fun isOtpClip_keepsOrdinaryClipsThatLookLikeCodes() {
+        // R2R-3: "one time" in plain English, and codes that are not one-time
+        // codes (address, commerce, errors), must still reach history.
+        val ordinary = listOf(
+            "We only met one time, back in 2019.",
+            "One-time payment of \$1200 due Friday",
+            "Your zip code is 94110",
+            "Your postal code is 560001",
+            "Here is your promo code SAVE10, valid until 2026",
+            "Your booking code is 7782, table for 4 at 8pm",
+            "Zip code 94110",
+            "Error code 4031 on checkout",
+            "The error code is 4031",
+            "Use promo code SAVE2024 by 2025",
+            "Meet at 10, room 1234",
+            "Call me at 555-1234",
+            "Your PIN code is 400001",
+            "7782 is your booking code"
+        )
+        for (text in ordinary) assertFalse(text, OtpCodes.isOtpClip(text))
     }
 
     private companion object {
