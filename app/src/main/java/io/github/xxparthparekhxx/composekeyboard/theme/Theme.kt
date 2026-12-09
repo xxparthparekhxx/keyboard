@@ -124,7 +124,7 @@ internal fun readableOn(preferred: Color, surface: Color): Color {
  * opaque; faded to 60 % for body text on a mid-grey board they fell to about
  * 3:1 (R3R-4). A colour that already passes keeps the requested alpha.
  */
-fun fadedTextOn(color: Color, surface: Color, alpha: Float): Color {
+internal fun fadedTextOn(color: Color, surface: Color, alpha: Float): Color {
     var a = alpha
     while (a < 1f) {
         val faded = color.copy(alpha = a)
