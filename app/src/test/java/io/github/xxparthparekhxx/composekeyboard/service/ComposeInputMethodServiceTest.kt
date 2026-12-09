@@ -978,25 +978,34 @@ class ComposeInputMethodServiceTest {
 
     // R2T-5: an apostrophe right after a word closes it (a possessive or a
     // closing quote), so the next word gets its space. Only one with no word
-    // before it opens a quotation and takes the word without one.
+    // before it opens a quotation and takes the word without one. After a
+    // one-letter word it is an elision and takes the word too (R3T-1). A
+    // straight double quote opens and closes by the same rule (R3T-2).
     @Test
     fun swipe_afterAnApostrophe_isSpacedOnlyWhenTheApostropheClosesAWord() {
         val cases = listOf(
-            "my dogs'" to "my dogs' bowl",
-            "'hello'" to "'hello' bowl",
-            "say '" to "say 'bowl",
-            "'" to "'bowl",
-            "my dogs’" to "my dogs’ bowl",
-            "say ’" to "say ’bowl"
+            Triple("my dogs'", "bowl", "my dogs' bowl"),
+            Triple("'hello'", "bowl", "'hello' bowl"),
+            Triple("say '", "bowl", "say 'bowl"),
+            Triple("'", "bowl", "'bowl"),
+            Triple("my dogs’", "bowl", "my dogs’ bowl"),
+            Triple("say ’", "bowl", "say ’bowl"),
+            Triple("o'", "clock", "o'clock"),
+            Triple("at o'", "clock", "at o'clock"),
+            Triple("O'", "Brien", "O'Brien"),
+            Triple("y’", "all", "y’all"),
+            Triple("He said \"hi\"", "then", "He said \"hi\" then"),
+            Triple("say \"", "hi", "say \"hi"),
+            Triple("\"", "hi", "\"hi")
         )
-        for ((start, expected) in cases) {
+        for ((start, word, expected) in cases) {
             val fake = FakeInputConnection()
             fake.seed(start)
             val info = textFieldInfo(caret = start.length)
             attachInput(fake, info)
             service.onStartInputView(info, false)
 
-            service.commitSwipeWord("bowl")
+            service.commitSwipeWord(word)
 
             assertEquals(expected, fake.text)
         }
@@ -1014,6 +1023,23 @@ class ComposeInputMethodServiceTest {
         service.commitDictation("bowl")
 
         assertEquals("my dogs' bowl", fake.text)
+    }
+
+    // R3T-1, R3T-2: dictation after an elision is glued to it, and after a
+    // closing straight double quote it is spaced.
+    @Test
+    fun commitDictation_afterAnElisionOrAClosingDoubleQuote_spacesByTheSameRule() {
+        for ((start, expected) in listOf("o'" to "o'clock", "said \"hi\"" to "said \"hi\" clock")) {
+            val fake = FakeInputConnection()
+            fake.seed(start)
+            val info = textFieldInfo(caret = start.length)
+            attachInput(fake, info)
+            service.onStartInputView(info, false)
+
+            service.commitDictation("clock")
+
+            assertEquals(expected, fake.text)
+        }
     }
 
     // R2T-5: with the space now inserted, the word re-read before the caret

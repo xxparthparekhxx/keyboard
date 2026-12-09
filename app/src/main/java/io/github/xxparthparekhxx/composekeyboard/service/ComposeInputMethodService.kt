@@ -650,7 +650,7 @@ class ComposeInputMethodService : InputMethodService(),
         autoSpaceAtCaret = false
         cursorStepsPending = 0
 
-        val before = ic.getTextBeforeCursor(2, 0)
+        val before = ic.getTextBeforeCursor(OPENS_A_WORD_LOOKBACK, 0)
         val needsSpace = !before.isNullOrEmpty() && !opensAWord(before)
         // A word already after the caret must not be glued on ("hello |world"
         // + "big"), so the word commits with a space of its own (T7).
@@ -914,7 +914,7 @@ class ComposeInputMethodService : InputMethodService(),
         }
 
         if (wasSwipe && !isPunctuation && !isSpace) {
-            val before = ic.getTextBeforeCursor(2, 0)
+            val before = ic.getTextBeforeCursor(OPENS_A_WORD_LOOKBACK, 0)
             val needsSpace = !before.isNullOrEmpty() && !opensAWord(before)
             if (needsSpace) {
                 ic.beginBatchEdit()
@@ -1066,17 +1066,23 @@ class ComposeInputMethodService : InputMethodService(),
 
     /**
      * True when the text [before] the caret ends in a character a new word can
-     * follow without a space of its own (or is empty). An apostrophe opens a
-     * quotation only where no word comes right before it: "say '|" does, but
-     * "my dogs'|" and "'hello'|" end in a closing one (R2T-5).
+     * follow without a space of its own (or is empty). An apostrophe or a
+     * straight double quote opens a quotation only where no word comes right
+     * before it: "say '|" does, but "my dogs'|", "'hello'|" and "\"hi\"|" end
+     * in a closing one (R2T-5, R3T-2). After a one-letter word an apostrophe
+     * is an elision ("o'|clock", "O'|Brien"), so it takes the word too (R3T-1).
+     * [before] needs its last [OPENS_A_WORD_LOOKBACK] characters for that.
      */
     private fun opensAWord(before: CharSequence): Boolean {
         val c = before.lastOrNull() ?: return true
-        if (c == '\'' || c == '’') {
+        if (c == '\'' || c == '’' || c == '"') {
             val prior = before.getOrNull(before.length - 2)
-            return prior == null || !WordContext.isWordChar(prior)
+            if (prior == null || !WordContext.isWordChar(prior)) return true
+            if (c == '"') return false
+            val stemStart = before.getOrNull(before.length - 3)
+            return stemStart == null || !WordContext.isWordChar(stemStart)
         }
-        return c.isWhitespace() || c in "([{<\"“‘–—-/@#*"
+        return c.isWhitespace() || c in "([{<“‘–—-/@#*"
     }
 
     /**
@@ -1613,6 +1619,8 @@ class ComposeInputMethodService : InputMethodService(),
         private const val WORD_CONTEXT_CHARS = 64
         /** Enough text before a word to find the end of the previous sentence. */
         private const val SENTENCE_LOOKBACK = 32
+        /** Enough text before the caret to tell an elision from a closing apostrophe. */
+        private const val OPENS_A_WORD_LOOKBACK = 3
 
         /**
          * Closed class of English function words whose casing dictation may override
