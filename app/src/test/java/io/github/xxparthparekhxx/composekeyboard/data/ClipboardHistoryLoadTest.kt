@@ -3,6 +3,9 @@ package io.github.xxparthparekhxx.composekeyboard.data
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -16,6 +19,12 @@ import java.io.File
  */
 @RunWith(RobolectricTestRunner::class)
 class ClipboardHistoryLoadTest {
+
+    @Before
+    fun resetHistoryFile() {
+        val context = RuntimeEnvironment.getApplication()
+        File(context.filesDir, "clipboard_history.json").delete()
+    }
 
     @Test
     fun clipAddedDuringLoad_keepsPersistedHistory() {
@@ -51,11 +60,81 @@ class ClipboardHistoryLoadTest {
         }
     }
 
+    @Test
+    fun loadHistory_rewritesFileWithoutExpiredUnpinnedClips() {
+        val context = RuntimeEnvironment.getApplication()
+        val file = File(context.filesDir, "clipboard_history.json")
+        val now = System.currentTimeMillis()
+        val persisted = JSONArray()
+            .put(
+                JSONObject()
+                    .put("id", "fresh1")
+                    .put("text", "fresh clip")
+                    .put("timestamp", now - 1_000L)
+                    .put("isPinned", false)
+            )
+            .put(
+                JSONObject()
+                    .put("id", "expired1")
+                    .put("text", "expired secret")
+                    .put("timestamp", now - ClipboardHistoryManager.UNPINNED_TTL_MS - 60_000L)
+                    .put("isPinned", false)
+            )
+        file.writeText(persisted.toString())
+
+        val manager = ClipboardHistoryManager(context)
+        val history = awaitHistory(manager) { it.size == 1 }
+        assertEquals(listOf("fresh clip"), history.map { it.text })
+
+        assertTrue(
+            "expired clip must be removed from disk after load",
+            awaitFileDoesNotContain(file, "expired secret")
+        )
+        assertTrue(file.readText().contains("fresh clip"))
+    }
+
+    @Test
+    fun loadHistory_rewritesFileWhenOverflowIsTrimmed() {
+        val context = RuntimeEnvironment.getApplication()
+        val file = File(context.filesDir, "clipboard_history.json")
+        val now = System.currentTimeMillis()
+        val total = ClipboardHistoryManager.MAX_ITEMS + 5
+        val persisted = JSONArray()
+        for (i in 1..total) {
+            persisted.put(
+                JSONObject()
+                    .put("id", "clip$i")
+                    .put("text", "clip text $i")
+                    .put("timestamp", now - (total - i) * 1_000L)
+                    .put("isPinned", false)
+            )
+        }
+        file.writeText(persisted.toString())
+
+        val manager = ClipboardHistoryManager(context)
+        val history = awaitHistory(manager) { it.size == ClipboardHistoryManager.MAX_ITEMS }
+        assertEquals(ClipboardHistoryManager.MAX_ITEMS, history.size)
+
+        assertTrue(
+            "trimmed overflow clip must be removed from disk after load",
+            awaitFileDoesNotContain(file, "\"clip1\"")
+        )
+        assertFalse(file.readText().contains("\"clip text 1\""))
+    }
+
     private fun awaitFileContains(file: File, text: String) {
         val deadline = System.currentTimeMillis() + 5_000L
         while (!(file.exists() && file.readText().contains(text)) && System.currentTimeMillis() < deadline) {
             Thread.sleep(5)
         }
+    }
+
+    private fun awaitFileDoesNotContain(file: File, text: String, timeoutMs: Long = 1_500L): Boolean {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (file.exists() && file.readText().contains(text) && System.currentTimeMillis() < deadline) {
+            Thread.sleep(10)
+        }
+        return file.exists() && !file.readText().contains(text)
     }
 
     private fun awaitHistorySize(manager: ClipboardHistoryManager, expected: Int): List<ClipboardItem> =

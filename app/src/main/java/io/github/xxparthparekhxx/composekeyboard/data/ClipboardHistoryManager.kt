@@ -457,7 +457,15 @@ class ClipboardHistoryManager(private val context: Context) {
                     if (malformed > 0) {
                         Log.w(TAG, "Skipped $malformed malformed clipboard history entries")
                     }
-                    _history.value = trim(items).sortedByDescending { it.timestamp }
+                    val trimmed = trim(items).sortedByDescending { it.timestamp }
+                    _history.value = trimmed
+                    // Rewrite the file when load drops expired/overflow/malformed entries
+                    // so deleted plaintext does not linger on disk until the next edit.
+                    if (trimmed.size != items.size || malformed > 0 ||
+                        trimmed.count { it.isPinned } != items.count { it.isPinned }
+                    ) {
+                        saveHistoryLocked(trimmed)
+                    }
                 } catch (e: Exception) {
                     Log.e(TAG, "Failed to read clipboard history; starting fresh", e)
                     quarantineCorruptHistory()
