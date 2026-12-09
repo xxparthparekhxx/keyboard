@@ -202,14 +202,18 @@ class SwipeNeuralDecoder internal constructor(
         val n = trace.size
         if (n < 2) return false
         val t0 = trace.timeAt(0)
-        val duration = (trace.timeAt(n - 1) - t0).toFloat()
-        if (duration <= 0f) return false
+        val durationMs = (trace.timeAt(n - 1) - t0).toDouble()
+        if (durationMs <= 0.0) return false
+        val duration = durationMs.toFloat()
 
         val box = keys.letterBounds()
         val invW = 1f / box[2]
         val invH = 1f / box[3]
 
-        val n60 = ((duration / 1000f * RESAMPLE_HZ).toInt() + 1).coerceAtLeast(2)
+        // Grid size in double, as `ml/swipe/preprocess.py` computes it: in
+        // float32 a 1050 ms gesture lands at 62.999... intervals and loses a
+        // point, which shifts every output sample by ~0.3% of the keyboard.
+        val n60 = ((durationMs / 1000.0 * RESAMPLE_HZ).toInt() + 1).coerceAtLeast(2)
         if (x60.size < n60) {
             x60 = FloatArray(n60)
             y60 = FloatArray(n60)

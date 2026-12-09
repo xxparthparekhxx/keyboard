@@ -7,6 +7,7 @@ a second linear interpolation onto ``linspace(0, dur, T_IN=64)``. AGENTS.md
 calls any divergence between the two sides a silent failure (worse predictions,
 no crash), so the properties below pin the reference implementation.
 """
+import json
 import sys
 from pathlib import Path
 
@@ -14,6 +15,37 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from swipe.preprocess import T_IN, _resample  # noqa: E402
+
+FIXTURE = Path(__file__).resolve().parents[2] / "app/src/test/resources/swipe_resample_fixture.json"
+
+
+def test_resample_matches_the_shared_kotlin_fixture():
+    # ``swipe_resample_fixture.json`` is the cross-language guard: the Kotlin
+    # runtime (SwipeResampleParityTest) reads the same file, so a change to
+    # either resampler has to move the fixture -- and both sides -- together.
+    data = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    assert data["samples"] == T_IN
+    box = data["key_box"]
+    for case in data["traces"]:
+        pts = np.array(case["points"], dtype=np.float64)
+        x, y, dur = _resample(pts[:, 1], pts[:, 2], pts[:, 0])
+        assert abs(float(dur) - case["duration_ms"]) < 1e-6
+        # The 60 Hz grid size is the part that used to disagree with Kotlin.
+        # Python computes it from the float64 duration, before _resample casts
+        # it down for storage: 1050 ms is exactly 63 intervals there (so 64
+        # points), while float32 lands at 62.999... and drops to 63.
+        dur64 = pts[-1, 0] - pts[0, 0]
+        assert max(int(dur64 / 1000.0 * 60.0) + 1, 2) == case["n60"], case["name"]
+        exp = np.array(case["expected"], dtype=np.float64)
+        np.testing.assert_allclose(x / box[2], exp[:, 0], atol=1e-6, err_msg=case["name"])
+        np.testing.assert_allclose(y / box[3], exp[:, 1], atol=1e-6, err_msg=case["name"])
+
+
+def test_resample_fixture_pins_the_1050ms_grid_boundary():
+    data = json.loads(FIXTURE.read_text(encoding="utf-8"))
+    case = next(c for c in data["traces"] if c["name"] == "exactly_1050ms")
+    assert case["duration_ms"] == 1050.0
+    assert case["n60"] == 64
 
 
 def test_resample_well_formed_trace_returns_exactly_64_points():

@@ -138,7 +138,7 @@ keyboard/
 │   ├── dependabot.yml                               # Weekly Gradle/Actions, monthly pip bumps
 │   └── CODEOWNERS
 ├── tools/
-│   └── build_dict.py                                # Lexicon preprocessor & contraction handler
+│   └── build_dict.py                                # Legacy v1 lexicon script (superseded by ml/tools/build_lexicon.py)
 ├── .editorconfig                                  # Shared editor & code-style settings
 ├── .gitignore                                     # Keeps keystores, ML artifacts & build output out of git
 ├── CHANGELOG.md                                   # Keep-a-Changelog project history
@@ -265,11 +265,14 @@ adb logcat -s ComposeKeyboard:V AndroidRuntime:E
 ### Dictionary Generation Tool
 
 ```bash
-# Rebuild swipe lexicon from source word frequencies
-cd tools
-python3 build_dict.py
-# Output generated at tools/out/swipe_words.txt
+# Rebuild or filter the shipped swipe lexicon (from ml/)
+cd ml
+python tools/build_lexicon.py --out ../app/src/main/assets/swipe_words.txt
+# Or re-apply usable() filtering in place on the shipped list:
+python tools/build_lexicon.py --filter-existing ../app/src/main/assets/swipe_words.txt
 ```
+
+`tools/build_dict.py` is a legacy script that reads `en_50k.txt` / `g10k.txt` into `tools/out/swipe_words.txt`; it does not reproduce the shipped asset.
 
 ### ML Pipeline
 

@@ -148,8 +148,8 @@ object SwipeConstants {
     /** Minimum swipe threshold as fraction of key width. */
     const val SWIPE_MIN_KEY_WIDTH_FRACTION = 0.38f
 
-    /** Spacebar cursor drag threshold (px). */
-    const val DRAG_THRESHOLD_PX = 35f
+    /** Spacebar cursor drag threshold (dp, so one caret step is the same distance everywhere). */
+    const val DRAG_THRESHOLD_DP = 13f
 
     /** Initial capacity for the raw trace buffer. */
     const val INITIAL_CAPACITY = 256
