@@ -116,6 +116,19 @@ class FieldInputKindTest {
     }
 
     @Test
+    fun otpNumberPasswordField_staysNumberPassword() {
+        // T8: a PIN field whose hint says "code" is still secret. The OTP
+        // override must not take the password variation away, or the field
+        // loses its hidden text and gets a key preview for every digit.
+        val kind = FieldInputKind.from(
+            InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD,
+            isOtp = true
+        )
+        assertEquals(FieldInputKind.NUMBER_PASSWORD, kind)
+        assertFalse(kind.allowsSuggestions)
+    }
+
+    @Test
     fun noSuggestionsFlag_hidesWordCompletions() {
         val flagged = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         assertFalse(FieldInputKind.allowsWordSuggestions(flagged, FieldInputKind.TEXT))

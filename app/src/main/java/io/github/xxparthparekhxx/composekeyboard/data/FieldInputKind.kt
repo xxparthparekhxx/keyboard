@@ -78,7 +78,11 @@ enum class FieldInputKind {
                 // Only a number class field may become the OTP numpad from hint
                 // text alone. A phone class field (e.g. hint "Country code")
                 // stays PHONE so its dial symbols (* # +) remain reachable.
-                if (klass == InputType.TYPE_CLASS_NUMBER) {
+                // A number-password variation is a PIN and stays secret: OTP
+                // would show its digits and give each one a key preview (T8).
+                if (klass == InputType.TYPE_CLASS_NUMBER &&
+                    inputType and InputType.TYPE_MASK_VARIATION != InputType.TYPE_NUMBER_VARIATION_PASSWORD
+                ) {
                     return OTP
                 }
             }
