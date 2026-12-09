@@ -13,3 +13,7 @@ updates:
     directory: ml
     schedule:
       interval: monthly
+    # ci.yml installs the CPU wheel for torch before ml/requirements.txt so pip skips the ~2.5 GB CUDA wheel;
+    # a torch-only dependabot bump in requirements.txt would break that index-url pin.
+    ignore:
+      - dependency-name: "torch"
