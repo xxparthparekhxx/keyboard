@@ -393,7 +393,9 @@ private fun EmojiCategoryTabs(
                             selected = isSelected
                             contentDescription = tabDescription
                         }
-                        .padding(horizontal = 6.dp, vertical = 7.dp)
+                        // Keep the pill near-round on narrow screens: ten tabs share
+                        // the row, so side padding comes straight off the pill (R1R-2).
+                        .padding(horizontal = 1.dp, vertical = 7.dp)
                         .clip(CircleShape)
                         .background(pillColor),
                     contentAlignment = Alignment.Center

@@ -204,7 +204,7 @@ Post-training: beam search scoring constants are tuned on the dev set via Bayesi
 | Neural | Shipped 150K + missing test words | 92.00% | 97.07% | 98.16% |
 | Geometric (SHARK²) | Shipped 150K | 73.50% | 82.90% | 87.19% |
 
-*Evaluated on all 47,552 test gestures from the FUTO Swipe Dataset (checkpoint step 92,500, beam 100), re-run on 30 Oct 2026 against the 150,289-word dictionary shipped at the time. "+ missing test words" adds every test word the dictionary lacks at a neutral prior (`--extend`), so it measures the decoder with no out-of-vocabulary misses; the first row is what the app does. The shipped lexicon has since been cleaned to 146,846 words (tokenizer debris removed, blocked words filtered at load); re-run `ml/tools/eval_neural.py` to refresh these figures.*
+*Evaluated on all 47,552 test gestures from the FUTO Swipe Dataset (checkpoint step 92,500, beam width 100), re-run on 30 Oct 2026 against the 150,289-word dictionary shipped at the time. "+ missing test words" adds every test word the dictionary lacks at a neutral prior (`--extend`), so it measures the decoder with no out-of-vocabulary misses; the first row uses the dictionary the app ships. The app itself decodes at beam width 50 (`SwipeConstants.BEAM_WIDTH`), so its accuracy can differ slightly from these beam-100 figures. The shipped lexicon has since been cleaned to 146,846 words (tokenizer debris removed, blocked words filtered at load); re-run `ml/tools/eval_neural.py` to refresh these figures.*
 
 ## Citation
 

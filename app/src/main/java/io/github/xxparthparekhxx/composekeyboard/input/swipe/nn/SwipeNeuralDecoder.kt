@@ -219,13 +219,18 @@ class SwipeNeuralDecoder internal constructor(
             y60 = FloatArray(n60)
         }
 
+        // Samples sharing a millisecond resolve as np.interp does: a target on
+        // that time takes the last of them, so the scan steps past every
+        // sample at or before the target. The segment only has zero length
+        // when the last two samples share the final time, and np.interp
+        // returns the last sample there.
         var src = 0
         for (i in 0 until n60) {
             val target = duration * i / (n60 - 1)
-            while (src < n - 2 && (trace.timeAt(src + 1) - t0).toFloat() < target) src++
+            while (src < n - 2 && (trace.timeAt(src + 1) - t0).toFloat() <= target) src++
             val ta = (trace.timeAt(src) - t0).toFloat()
             val tb = (trace.timeAt(src + 1) - t0).toFloat()
-            val f = if (tb > ta) ((target - ta) / (tb - ta)).coerceIn(0f, 1f) else 0f
+            val f = if (tb > ta) ((target - ta) / (tb - ta)).coerceIn(0f, 1f) else 1f
             x60[i] = trace.x(src) + (trace.x(src + 1) - trace.x(src)) * f
             y60[i] = trace.y(src) + (trace.y(src + 1) - trace.y(src)) * f
         }

@@ -64,6 +64,13 @@ def greedy_word_acc(model, split: Split, keys, batch: int = 2048, limit: int = 2
 
 
 def seed_everything(seed: int) -> None:
+    """Seed Python, NumPy and torch (CPU and every GPU).
+
+    With the same seed, weight initialisation and the data order repeat. A GPU
+    run is still not bit-exact: main() enables cudnn.benchmark and TF32, which
+    pick kernels at run time, so losses and final weights drift slightly
+    between runs.
+    """
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)

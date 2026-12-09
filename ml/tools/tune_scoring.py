@@ -8,8 +8,7 @@ The paper's published constants were fit against a 162k AOSP lexicon; this app
 ships ~147k words with a different frequency scale, so they do not transfer and
 have to be refit here.
 """
-import argparse, pickle, sys, time
-from multiprocessing import Pool
+import argparse, multiprocessing, pickle, sys, time
 import numpy as np, optuna, torch
 sys.path.insert(0, ".")
 optuna.logging.set_verbosity(optuna.logging.WARNING)
@@ -19,21 +18,27 @@ from swipe.layout import Layout
 from swipe.lexicon import Lexicon
 from swipe.model import SwipeEncoder
 
-_GP = [0.186, 1.139]
+# Worker state. It arrives through the pool initializer rather than as globals
+# set in the main block: under the spawn and forkserver start methods (macOS,
+# and Linux from Python 3.14) a worker re-imports this file and never runs
+# that block.
+_W = {}
 
-def _cands(j):
-    return beam_search(LOGP[j], TRIE, beam_width=A.beam, return_candidates=True,
-                       gamma_prune=_GP[0], beta_prune=_GP[1])
+def _init_worker(logp, trie, beam):
+    _W.update(logp=logp, trie=trie, beam=beam)
 
-def gather(gp, bp, procs):
-    global _GP
-    _GP = [gp, bp]
-    with Pool(procs, initializer=_init, initargs=(gp, bp)) as p:
-        return p.map(_cands, range(len(keep)), chunksize=32)
+def _cands(job):
+    j, gp, bp = job
+    return beam_search(_W["logp"][j], _W["trie"], beam_width=_W["beam"],
+                       return_candidates=True, gamma_prune=gp, beta_prune=bp)
 
-def _init(gp, bp):
-    global _GP
-    _GP = [gp, bp]
+def make_pool(procs, logp, trie, beam, ctx=None):
+    """A pool whose workers hold the emissions, trie and beam width."""
+    ctx = ctx or multiprocessing.get_context()
+    return ctx.Pool(procs, initializer=_init_worker, initargs=(logp, trie, beam))
+
+def gather(pool, n, gp, bp):
+    return pool.map(_cands, [(j, gp, bp) for j in range(n)], chunksize=32)
 
 def recall(cands, k, targets=None):
     if targets is None:
@@ -49,7 +54,9 @@ if __name__ == "__main__":
     ap.add_argument("--ckpt", default="runs/encoder/best.pt")
     ap.add_argument("--split", default="dev")
     ap.add_argument("--n", type=int, default=12000)
-    ap.add_argument("--beam", type=int, default=100)
+    # The app decodes at SwipeConstants.BEAM_WIDTH (app/src/main/java/.../
+    # input/swipe/SwipeConstants.kt), so the constants are tuned at that width.
+    ap.add_argument("--beam", type=int, default=50)
     ap.add_argument("--extend", action="store_true")
     ap.add_argument("--prune-trials", type=int, default=40)
     ap.add_argument("--score-trials", type=int, default=3000)
@@ -80,6 +87,7 @@ if __name__ == "__main__":
                 lp, _ = m(xy, keys.unsqueeze(0).expand(len(sl), -1, -1))
             LOGP[s:s+len(sl)] = lp.float().cpu().numpy()
     print(f"emissions ready: {LOGP.shape}, step={ck.get('step')}")
+    pool = make_pool(A.procs, LOGP, TRIE, A.beam)
 
     # ---- stage 1: pruning, scored on beam recall ----
     t0 = time.time()
@@ -87,7 +95,7 @@ if __name__ == "__main__":
     def prune_obj(trial):
         gp = trial.suggest_float("gamma_prune", 0.0, 1.0)
         bp = trial.suggest_float("beta_prune", 0.0, 4.0)
-        c = gather(gp, bp, A.procs)
+        c = gather(pool, len(keep), gp, bp)
         r = recall(c, A.beam)
         return r
     st = optuna.create_study(direction="maximize",
@@ -98,7 +106,9 @@ if __name__ == "__main__":
           f"recall={st.best_value:.4f}  ({time.time()-t0:.0f}s)")
 
     # ---- stage 2: scoring, over cached candidates ----
-    cands = gather(gp, bp, A.procs)
+    cands = gather(pool, len(keep), gp, bp)
+    pool.close()
+    pool.join()
     with open("runs/dev_candidates.pkl", "wb") as f:
         pickle.dump({"cands": cands, "tgt": tgt, "gp": gp, "bp": bp}, f)
 

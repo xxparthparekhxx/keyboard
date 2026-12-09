@@ -12,8 +12,10 @@ import org.robolectric.RuntimeEnvironment
 /**
  * U2: after the system stops showing the mic permission dialog, the setup
  * screen has to offer system settings instead of a button that does nothing.
- * The decision is a pure function and the "asked before" record is a small
- * SharedPreferences entry, so both can be tested here; the dialog and the
+ * R1R-7: but one denied-without-rationale result can be a dialog dismissed
+ * with Back, so it must not switch on its own. The decisions are pure
+ * functions and the record is a small SharedPreferences entry, so all of it
+ * can be tested here; the dialog and the
  * settings jump themselves need a device (see the wave report).
  */
 @RunWith(RobolectricTestRunner::class)
@@ -23,40 +25,70 @@ class VoiceSetupScreenTest {
 
     @Test
     fun granted_showsNoPermissionButton() {
-        assertEquals(VoiceMicAction.Allowed, micAction(true, false, false))
-        assertEquals(VoiceMicAction.Allowed, micAction(true, true, false))
-        assertEquals(VoiceMicAction.Allowed, micAction(true, false, true))
-        assertEquals(VoiceMicAction.Allowed, micAction(true, true, true))
+        assertEquals(VoiceMicAction.Allowed, micAction(hasMic = true, blocked = false))
+        assertEquals(VoiceMicAction.Allowed, micAction(hasMic = true, blocked = true))
     }
 
     @Test
-    fun freshInstall_asksWithTheSystemDialog() {
-        // Before the first request the rationale flag is false as well, so only
-        // the "asked before" record separates a fresh install from a permanent
-        // denial (U2).
-        assertEquals(VoiceMicAction.AllowMic, micAction(false, false, false))
-        assertEquals(VoiceMicAction.AllowMic, micAction(false, false, true))
+    fun notBlocked_asksWithTheSystemDialog() {
+        assertEquals(VoiceMicAction.AllowMic, micAction(hasMic = false, blocked = false))
     }
 
     @Test
-    fun deniedOnce_stillAsksThroughTheDialog() {
-        assertEquals(VoiceMicAction.AllowMic, micAction(false, true, true))
+    fun blocked_opensAppSettings() {
+        assertEquals(VoiceMicAction.OpenAppSettings, micAction(hasMic = false, blocked = true))
     }
 
     @Test
-    fun deniedForGood_opensAppSettings() {
-        // Two denials on Android 11+, or "Don't ask again" before it: the
-        // request returns denied without showing anything.
-        assertEquals(VoiceMicAction.OpenAppSettings, micAction(false, true, false))
+    fun freshInstall_dialogDismissedWithBack_stillAsksThroughTheDialog() {
+        // Back on the first dialog returns denied with no rationale, the same
+        // signal as a permanent denial; one such result must not claim that
+        // Android won't ask again (R1R-7).
+        val after = MicPermissionMemory().afterRequest(granted = false, rationaleAvailable = false)
+
+        assertTrue(after.asked)
+        assertEquals(VoiceMicAction.AllowMic, micAction(hasMic = false, blocked = after.blocked))
     }
 
     @Test
-    fun askedFlag_startsUnsetAndStaysSet() {
-        assertFalse(MicPermissionAsked.isSet(context))
+    fun secondDenialWithoutRationaleInARow_opensAppSettings() {
+        val after = MicPermissionMemory()
+            .afterRequest(granted = false, rationaleAvailable = false)
+            .afterRequest(granted = false, rationaleAvailable = false)
 
-        MicPermissionAsked.mark(context)
+        assertEquals(VoiceMicAction.OpenAppSettings, micAction(hasMic = false, blocked = after.blocked))
+    }
 
-        assertTrue(MicPermissionAsked.isSet(context))
+    @Test
+    fun deniedOnceThenForGood_opensAppSettings() {
+        // A real denial leaves a rationale; the next denial without one is
+        // the permanent one (Android 11+, or "Don't ask again" before it).
+        val deniedOnce = MicPermissionMemory().afterRequest(granted = false, rationaleAvailable = true)
+        assertEquals(VoiceMicAction.AllowMic, micAction(hasMic = false, blocked = deniedOnce.blocked))
+
+        val deniedForGood = deniedOnce.afterRequest(granted = false, rationaleAvailable = false)
+        assertEquals(VoiceMicAction.OpenAppSettings, micAction(hasMic = false, blocked = deniedForGood.blocked))
+    }
+
+    @Test
+    fun rationaleOrGrantOnResume_clearsTheBlock() {
+        val blocked = MicPermissionMemory(asked = true, blocked = true)
+
+        assertFalse(blocked.onResume(granted = false, rationaleAvailable = true).blocked)
+        assertFalse(blocked.onResume(granted = true, rationaleAvailable = false).blocked)
+        assertTrue(blocked.onResume(granted = false, rationaleAvailable = false).blocked)
+        // A denial made elsewhere (CompanionApp's own launcher) counts as asked.
+        assertTrue(MicPermissionMemory().onResume(granted = false, rationaleAvailable = true).asked)
+    }
+
+    @Test
+    fun record_startsEmptyAndRoundTrips() {
+        assertEquals(MicPermissionMemory(), MicPermissionRecord.load(context))
+
+        val memory = MicPermissionMemory(asked = true, blocked = true)
+        MicPermissionRecord.save(context, memory)
+
+        assertEquals(memory, MicPermissionRecord.load(context))
     }
 
     @Test

@@ -20,7 +20,8 @@ import kotlin.math.abs
  * failure: no crash, just quietly worse predictions. The fixture
  * `swipe_resample_fixture.json` is read by this test and by
  * `ml/tests/test_preprocess_resampling.py`, so both sides are pinned to the
- * same hand-made traces and 64-point outputs.
+ * same hand-made traces and 64-point outputs. `ml/tools/make_resample_fixture.py`
+ * writes it from the Python resampler; add cases there, not by hand.
  *
  * The 60 Hz grid size is the fragile part: Python computes
  * `int(dur / 1000.0 * 60.0) + 1` in float64, and a float32 version rounds

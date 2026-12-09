@@ -36,6 +36,25 @@ object OtpCodes {
         RegexOption.IGNORE_CASE
     )
 
+    /**
+     * Phrases that only a one-time-code message uses. Stricter than
+     * [HINT_TEXT]: a bare "code" also appears in "zip code 94110" or "error
+     * code 4031", which must still reach clipboard history, and so does
+     * "code is" ("the error code is 4031") unless it is "your … code is".
+     */
+    private val STRONG_OTP_TEXT = Regex(
+        """\b(otp|2fa|2-fa|one[-\s]?time|pass ?code|verification code|security code|""" +
+            """auth(?:entication)? code|log[-\s]?in code|sign[-\s]?in code|""" +
+            """your\b[^.\n]{0,30}?\bcode is|is your\b[^.\n]{0,40}?\bcode)\b""",
+        RegexOption.IGNORE_CASE
+    )
+
+    /**
+     * Three SMS segments. The strong-signal requirement, not the length, is
+     * what keeps ordinary text out, so this only bounds the scan.
+     */
+    private const val MAX_OTP_CLIP_CHARS = 480
+
     private val STANDALONE_CODE = Regex("""^\d{4,8}$""")
     private val EMBEDDED_CODE = Regex("""(?<!\d)(\d{4,8})(?!\d)""")
 
@@ -102,5 +121,20 @@ object OtpCodes {
         if (!HINT_TEXT.containsMatchIn(trimmed)) return null
         val matches = EMBEDDED_CODE.findAll(trimmed).map { it.groupValues[1] }.toList()
         return matches.singleOrNull()
+    }
+
+    /**
+     * True when a clip should be kept out of clipboard history as a one-time
+     * code: a bare 4–8 digit string, or a message with a strong one-time-code
+     * phrase ([STRONG_OTP_TEXT]) and exactly one 4–8 digit group. Stricter
+     * than [fromClipboardText], which only runs in a field already known to
+     * want a code.
+     */
+    fun isOtpClip(text: String): Boolean {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty() || trimmed.length > MAX_OTP_CLIP_CHARS) return false
+        if (STANDALONE_CODE.matches(trimmed)) return true
+        if (!STRONG_OTP_TEXT.containsMatchIn(trimmed)) return false
+        return EMBEDDED_CODE.findAll(trimmed).count() == 1
     }
 }

@@ -61,7 +61,8 @@ class SwipeDictionaryBlocklistTest {
         "cocksucking", "cock-sucker", "cock-sucking",
         "dipshit", "dipshits", "bullshit", "shit-faced", "shitfaced",
         "fuckhead", "fuckheads", "fuckup", "fuck-up", "fuck-ups",
-        "fucktard", "fucktards", "clusterfuck"
+        "fucktard", "fucktards", "clusterfuck",
+        "wank", "wanks", "wanked", "wanking", "wanky", "motherf", "motherfu"
     )
 
     @Before
@@ -136,17 +137,45 @@ class SwipeDictionaryBlocklistTest {
     }
 
     @Test
-    fun shippedLexicon_blocksAllWordsStartingWithGuardedStems() {
-        val guardedStems = listOf(
+    fun shippedLexicon_blocksEveryWordContainingAGuardedStem() {
+        // Matched anywhere in the word, so infix compounds ("dipshit",
+        // "clusterfuck") and future ones ("horsefuck") are covered.
+        val infixStems = listOf(
             "motherfuck", "cocksuck", "nigger", "faggot",
             "fuck", "shit", "cunt", "kike", "trann",
-            "wetback", "towelhead", "raghead", "shemale"
+            "wetback", "towelhead", "raghead", "shemale",
+            "wank", "bitch", "slut", "whore", "bastard", "asshole", "retard"
         )
+        // Matched at the start only: inside a word these are nearly always
+        // innocent ("saltwater", "wristwatch", "antofagasta", "sonofagun").
+        val prefixStems = listOf("twat", "fag")
         val allowListed = setOf(
-            // Non-profane / non-English / culinary / breed words starting with "shit"
-            "shita", "shitai", "shitake", "shitaragi", "shiteru", "shitzu",
-            // Non-English word starting with "kike"
-            "kiken"
+            // "shit": Japanese and Hindi words and names, the mushroom, the dog breed
+            "yamashita", "kinoshita", "kinoshita-san", "ashita", "ashitaka", "morishita",
+            "matsushita", "takeshita", "miyashita", "yoshitsune", "yoshitaka", "yoshitaro",
+            "yoshito", "kowashite", "ishita", "mashita", "mashita-san", "kishitani",
+            "kishitani-kun", "iwashita", "shita", "shitai", "shiteru", "sagashite",
+            "sagashiteru", "sakashita", "soshite", "nobashite", "nokoshita", "aishiteru",
+            "watashitachi", "ushitora", "shitaragi", "kshitij", "paikshit", "lshita",
+            "shitake", "shitzu",
+            // "nigger": to snigger
+            "snigger", "sniggers", "sniggering",
+            // "cunt": the town
+            "scunthorpe",
+            // "kike": Japanese "danger"
+            "kiken",
+            // "wank": swank, the Wankel engine, Widow Twankey
+            "swank", "swanky", "swankiest", "twanky", "wankel",
+            // "bitch": a surname
+            "babitch",
+            // "slut": the Slutsky equation
+            "slutsky",
+            // "bastard": ordinary and legal English, and Spanish/Italian
+            "bastardized", "bastardization", "bastardy", "bastardo",
+            // "retard": to slow down, and the technical terms
+            "retarding", "retardant", "retardation", "flame-retardant", "fire-retardant",
+            // "fag": names and Italian beans
+            "fagin", "fagan", "fagioli"
         )
         val shippedWords = asset("swipe_words.txt").readLines(Charsets.UTF_8)
             .filter { it.isNotEmpty() && it[0] != '#' && '\t' in it }
@@ -154,12 +183,14 @@ class SwipeDictionaryBlocklistTest {
         val offered = newDictionary().allWords().first.toSet()
 
         val unblocked = shippedWords.filter { word ->
-            guardedStems.any { stem -> word.startsWith(stem) } &&
+            val lower = word.lowercase()
+            (infixStems.any { lower.contains(it) } || prefixStems.any { lower.startsWith(it) }) &&
                 word !in allowListed &&
                 word in offered
         }
         assertEquals(
-            "Shipped lexicon words starting with guarded stems must be blocked or allow-listed",
+            "Live words containing a guarded stem must be blocked (blocked_words.txt) " +
+                "or allow-listed here: $unblocked",
             emptyList<String>(),
             unblocked
         )

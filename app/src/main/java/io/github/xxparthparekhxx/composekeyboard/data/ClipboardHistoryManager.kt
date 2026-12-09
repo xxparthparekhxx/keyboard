@@ -288,12 +288,14 @@ class ClipboardHistoryManager(private val context: Context) {
      * so they stay comparable with [dropExpired]'s `now`; on real devices the
      * clip's copy time and the wall clock are effectively the same moment.
      *
-     * Clips recognized as OTPs by [OtpCodes.fromClipboardText] — both bare
-     * 4–8 digit codes and short OTP messages — are never stored in history.
+     * Clips recognized as one-time codes by [OtpCodes.isOtpClip] — bare 4–8
+     * digit codes, and messages with a strong one-time-code phrase and a
+     * single code — are never stored in history. The system clipboard still
+     * holds them for pasting, and the empty-state text says so.
      */
     private fun addClipLocked(text: String, identity: String? = null, keepStoredAge: Boolean = false) {
         if (text.isBlank()) return
-        if (OtpCodes.fromClipboardText(text) != null) return
+        if (OtpCodes.isOtpClip(text)) return
         // Clips have no size limit otherwise; a password manager payload could
         // be hundreds of KB rewritten on every change.
         val stored = text.take(MAX_CLIP_CHARS)
