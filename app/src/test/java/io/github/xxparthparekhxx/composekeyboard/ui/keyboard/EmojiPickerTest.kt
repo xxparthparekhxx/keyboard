@@ -1,5 +1,7 @@
 package io.github.xxparthparekhxx.composekeyboard.ui.keyboard
 
+import android.content.Context
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -8,9 +10,13 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.down
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.up
+import androidx.test.core.app.ApplicationProvider
+import io.github.xxparthparekhxx.composekeyboard.data.RecentEmojiManager
 import io.github.xxparthparekhxx.composekeyboard.theme.ComposeKeyboardTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -69,5 +75,56 @@ class EmojiPickerTest {
         composeRule.waitForIdle()
 
         assertEquals(1, deleteCount)
+    }
+
+    @Test
+    fun searchRecentsStrip_staysPinnedWhileSearchIsOpen() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val recentManager = RecentEmojiManager.getInstance(context)
+        recentManager.recordEmoji("🙌")
+        recentManager.recordEmoji("💯")
+
+        val isSearching = mutableStateOf(true)
+        composeRule.setContent {
+            ComposeKeyboardTheme {
+                EmojiPicker(
+                    hapticEnabled = false,
+                    isSearching = isSearching.value,
+                    searchQuery = "",
+                    onSearchingChange = { isSearching.value = it },
+                    onEmojiSelected = {},
+                    onDelete = {},
+                    onSwitchToKeyboard = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val initialHundredX = composeRule.onNodeWithText("💯").fetchSemanticsNode().positionInRoot.x
+        val initialHandsX = composeRule.onNodeWithText("🙌").fetchSemanticsNode().positionInRoot.x
+        assertTrue(initialHundredX < initialHandsX)
+
+        composeRule.onNodeWithText("🙌").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals("🙌", recentManager.recentEmojis.value.first())
+        val afterTapHundredX = composeRule.onNodeWithText("💯").fetchSemanticsNode().positionInRoot.x
+        val afterTapHandsX = composeRule.onNodeWithText("🙌").fetchSemanticsNode().positionInRoot.x
+        assertTrue(
+            "Search recents strip reordered while open ($afterTapHundredX vs $afterTapHandsX)",
+            afterTapHundredX < afterTapHandsX
+        )
+
+        isSearching.value = false
+        composeRule.waitForIdle()
+        isSearching.value = true
+        composeRule.waitForIdle()
+
+        val reopenedHundredX = composeRule.onNodeWithText("💯").fetchSemanticsNode().positionInRoot.x
+        val reopenedHandsX = composeRule.onNodeWithText("🙌").fetchSemanticsNode().positionInRoot.x
+        assertTrue(
+            "Reopening search should refresh recents order ($reopenedHandsX vs $reopenedHundredX)",
+            reopenedHandsX < reopenedHundredX
+        )
     }
 }

@@ -170,16 +170,24 @@ fun EmojiPicker(
     var selectedIndex by remember {
         mutableIntStateOf(if (recentManager.recentEmojis.value.isEmpty()) 1 else 0)
     }
-    // Snapshot the recents when the Recent tab is shown so the grid never
-    // reorders under the user's finger while the picker is open (G2). Taps are
-    // still recorded to the manager in the background; the new order shows up
-    // the next time the Recent tab is shown.
+    // Snapshot the recents when the Recent tab or search opens so neither the
+    // grid nor the search strip reorders under the user's finger while open
+    // (G2, U10). Taps are still recorded to the manager in the background; the
+    // new order shows up the next time that view is shown.
     var displayedRecents by remember {
         mutableStateOf(if (selectedIndex == 0) liveRecents else emptyList<String>())
     }
     LaunchedEffect(selectedIndex) {
         if (selectedIndex == 0) {
             displayedRecents = liveRecents
+        }
+    }
+    var searchRecents by remember {
+        mutableStateOf(if (isSearching) liveRecents else emptyList<String>())
+    }
+    LaunchedEffect(isSearching) {
+        if (isSearching) {
+            searchRecents = liveRecents
         }
     }
 
@@ -244,7 +252,7 @@ fun EmojiPicker(
             )
             if (searchQuery.isBlank()) {
                 EmojiSearchSuggestions(
-                    recents = liveRecents,
+                    recents = searchRecents,
                     cellSize = cellSize,
                     emojiFontSize = emojiFontSize,
                     onTagSelected = {
