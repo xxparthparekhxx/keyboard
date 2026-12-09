@@ -83,7 +83,7 @@ CTC blank semantics solve this: extending a prefix by the character it already e
 | File | Size | Description |
 |------|------|-------------|
 | `swipe_encoder.bin` | 2.5 MB | Trained weights (fp32, BN folded into convolutions) |
-| `swipe_words.txt` | 1.7 MB | 150,289-word lexicon with log₂-frequency scores |
+| `swipe_words.txt` | 1.7 MB | 146,846-word lexicon with log₂-frequency scores |
 
 ## Download & Usage
 
@@ -145,7 +145,7 @@ BatchNorm is folded into the preceding convolution at export time, so the on-dev
 `swipe_words.txt` is a tab-separated text file:
 
 ```
-# swipe lexicon: 150289 words, score = round(log2(count)*10) clamped 1..255
+# swipe lexicon: 146846 words, score = round(log2(count)*10) clamped 1..255
 you	248
 the	244
 to	240
@@ -197,11 +197,11 @@ Post-training: beam search scoring constants are tuned on the dev set via Bayesi
 
 | Decoder | Lexicon | Top-1 | Top-3 | Top-10 |
 |---------|---------|-------|-------|--------|
-| **Neural** | App 35K + eval | **92.09%** | **97.69%** | **98.59%** |
-| Neural | App 35K only | 85.78% | 91.05% | 91.88% |
-| Geometric (SHARK²) | App 35K | ~73% | — | — |
+| **Neural** | App 150K + eval | **92.09%** | **97.69%** | **98.59%** |
+| Neural | App 150K only | 85.78% | 91.05% | 91.88% |
+| Geometric (SHARK²) | App 150K | ~73% | — | — |
 
-*Evaluated on 47,552 test gestures from the FUTO Swipe Dataset.*
+*Evaluated on 47,552 test gestures from the FUTO Swipe Dataset. These figures predate the tokenizer-debris cleanup (the shipped lexicon now has 146,846 words; re-run `ml/tools/eval_neural.py` to refresh).*
 
 ## Citation
 
