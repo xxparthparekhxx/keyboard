@@ -163,7 +163,7 @@ CTC blank semantics solve this: extending a prefix by the character it already e
 | Neural | Shipped 150K + missing test words | 92.00% | 97.07% | 98.16% |
 | Geometric (SHARK²-family) | Shipped 150K | 73.50% | 82.90% | 87.19% |
 
-*Evaluated on 47,552 test gestures from the FUTO Swipe Dataset, re-run on 30 Oct 2026 against the 150,289-word dictionary shipped at the time (checkpoint step 92,500, beam 100), matching `ml/MODEL_CARD.md`. "+ missing test words" adds every test word the dictionary lacks (`--extend`), so it measures the decoder with no out-of-vocabulary misses; the first row is what the app does.*
+*Evaluated on 47,552 test gestures from the FUTO Swipe Dataset, re-run on 30 Oct 2026 against the 150,289-word dictionary shipped at the time (checkpoint step 92,500, beam width 100), matching `ml/MODEL_CARD.md`. "+ missing test words" adds every test word the dictionary lacks (`--extend`), so it measures the decoder with no out-of-vocabulary misses; the first row uses the dictionary the app ships. The app itself decodes at beam width 50 (`SwipeConstants.BEAM_WIDTH`), so its accuracy can differ slightly from these beam-100 figures.*
 
 *The shipped lexicon is now 146,846 words (tokenizer debris such as "'re" and "just-" was removed, and blocked words are filtered at load); re-run `tools/eval_neural.py` to refresh these figures against the current list.*
 

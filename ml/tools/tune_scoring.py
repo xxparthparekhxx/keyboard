@@ -54,7 +54,9 @@ if __name__ == "__main__":
     ap.add_argument("--ckpt", default="runs/encoder/best.pt")
     ap.add_argument("--split", default="dev")
     ap.add_argument("--n", type=int, default=12000)
-    ap.add_argument("--beam", type=int, default=100)
+    # The app decodes at SwipeConstants.BEAM_WIDTH (app/src/main/java/.../
+    # input/swipe/SwipeConstants.kt), so the constants are tuned at that width.
+    ap.add_argument("--beam", type=int, default=50)
     ap.add_argument("--extend", action="store_true")
     ap.add_argument("--prune-trials", type=int, default=40)
     ap.add_argument("--score-trials", type=int, default=3000)

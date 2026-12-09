@@ -77,3 +77,33 @@ def test_tune_scoring_pool_works_under_spawn():
                         gamma_prune=0.2, beta_prune=1.0) for lp in logp]
     assert got == want
     assert any(got)
+
+
+def test_beam_constants_match_the_app():
+    """swipe/beam.py and SwipeConstants.kt each hold the tuned beam constants.
+
+    tools/tune_scoring.py prints new values for both; this catches one side
+    being updated without the other.
+    """
+    import re
+
+    from swipe import beam
+
+    kt = (ML_ROOT.parent / "app" / "src" / "main" / "java" / "io" / "github"
+          / "xxparthparekhxx" / "composekeyboard" / "input" / "swipe"
+          / "SwipeConstants.kt").read_text(encoding="utf-8")
+    kotlin = {m[1]: float(m[2]) for m in
+              re.finditer(r"const val (\w+) = (-?[\d.]+)f?\b", kt)}
+    shared = ("GAMMA_PRUNE", "BETA_PRUNE", "GAMMA_SCORE", "LAMBDA_FREQ", "BETA_LEN")
+    missing = [n for n in shared if n not in kotlin]
+    assert not missing, f"SwipeConstants.kt no longer defines {missing}"
+    drift = {n: (getattr(beam, n), kotlin[n]) for n in shared
+             if getattr(beam, n) != kotlin[n]}
+    assert not drift, f"beam.py and SwipeConstants.kt disagree (python, kotlin): {drift}"
+
+    # The constants are only right for the beam width they were tuned at.
+    tune = (ML_ROOT / "tools" / "tune_scoring.py").read_text(encoding="utf-8")
+    m = re.search(r'"--beam", type=int, default=(\d+)', tune)
+    assert m, "tune_scoring.py --beam default not found"
+    assert int(m[1]) == kotlin["BEAM_WIDTH"], (
+        f"tune_scoring.py tunes at beam {m[1]}, the app decodes at {kotlin['BEAM_WIDTH']:g}")
