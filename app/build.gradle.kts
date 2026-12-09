@@ -89,17 +89,18 @@ android {
     // It only covers a *missing* keystore.properties. A file that is present but
     // broken always fails, because that is a misconfiguration and never intent.
     val allowUnsignedRelease = providers.gradleProperty("allowUnsignedRelease").isPresent
-    // NOTE: this intentionally inspects startParameter.taskNames (what was typed
-    // on the command line), NOT taskGraph.allTasks. lintVitalRelease and similar
-    // analysis tasks pull packageRelease/bundle tasks into the execution graph
-    // as dependencies, so gating on the graph fails `testDebugUnitTest
-    // lintVitalRelease` on machines with no keystore (e.g. the CI unit job).
-    // Only an explicit request to package a release APK counts.
-    val releaseTaskPattern = Regex("^(assemble|bundle|package).*Release.*")
+    // Inspect the resolved task graph rather than raw CLI task names so
+    // lifecycle tasks (`build`, `assemble`, `bundle`) and Gradle abbreviations
+    // (`aR`, `bR`, `pR`) are all caught. Match only release output/install
+    // tasks (`*Release`, `*ReleaseBundle`, `*ReleaseUniversalApk`), not
+    // `packageReleaseResources` or `bundleReleaseResources` which
+    // `lintVitalRelease` pulls in during CI unit/lint runs.
+    val releaseTaskPattern =
+        Regex("^(assemble|bundle|package|install).*Release(Bundle|UniversalApk)?$")
 
     gradle.taskGraph.whenReady {
-        val requestedReleaseTask = gradle.startParameter.taskNames.any { name ->
-            releaseTaskPattern.matches(name.substringAfterLast(":"))
+        val requestedReleaseTask = allTasks.any { task ->
+            task.project == project && releaseTaskPattern.matches(task.name)
         }
         if (!requestedReleaseTask) return@whenReady
 
