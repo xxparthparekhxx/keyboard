@@ -72,7 +72,11 @@ fun ClipboardScreen(
     var showClearDialog by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
-    val pinLimitMessage = stringResource(R.string.clip_pin_limit, ClipboardHistoryManager.MAX_PINNED)
+    val pinLimitMessage = pluralStringResource(
+        R.plurals.clip_pin_limit,
+        ClipboardHistoryManager.MAX_PINNED,
+        ClipboardHistoryManager.MAX_PINNED
+    )
 
     val sortedItems = remember(clipboardItems) {
         clipboardItems.sortedWith(

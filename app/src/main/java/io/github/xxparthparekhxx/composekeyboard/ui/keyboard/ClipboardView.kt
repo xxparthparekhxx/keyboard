@@ -44,8 +44,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -87,7 +89,11 @@ fun ClipboardView(
     var confirmingClear by remember { mutableStateOf(false) }
     val hasUnpinned = remember(history) { history.any { !it.isPinned } }
     var pinLimitNoticeSeq by remember { mutableIntStateOf(0) }
-    val pinLimitMessage = stringResource(R.string.clip_pin_limit, ClipboardHistoryManager.MAX_PINNED)
+    val pinLimitMessage = pluralStringResource(
+        R.plurals.clip_pin_limit,
+        ClipboardHistoryManager.MAX_PINNED,
+        ClipboardHistoryManager.MAX_PINNED
+    )
 
     LaunchedEffect(isSearching, hasUnpinned) {
         if (isSearching || !hasUnpinned) {
@@ -448,7 +454,7 @@ private fun ClipboardItemCard(
     val colors = LocalKeyboardColors.current
     val context = LocalContext.current
     val is24Hour = android.text.format.DateFormat.is24HourFormat(context)
-    val locale = Locale.getDefault()
+    val locale = LocalLocale.current.platformLocale
     val timestampPattern = remember(is24Hour, locale) {
         clipboardTimestampPattern(is24Hour = is24Hour, locale = locale)
     }

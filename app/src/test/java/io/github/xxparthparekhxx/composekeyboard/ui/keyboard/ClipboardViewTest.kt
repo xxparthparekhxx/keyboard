@@ -93,7 +93,11 @@ class ClipboardViewTest {
         }
 
         val pinDesc = context.getString(R.string.desc_pin_clip)
-        val limitMsg = context.getString(R.string.clip_pin_limit, ClipboardHistoryManager.MAX_PINNED)
+        val limitMsg = context.resources.getQuantityString(
+            R.plurals.clip_pin_limit,
+            ClipboardHistoryManager.MAX_PINNED,
+            ClipboardHistoryManager.MAX_PINNED
+        )
 
         composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("unpinned 21"))
         composeRule.onNodeWithContentDescription(pinDesc).performClick()
