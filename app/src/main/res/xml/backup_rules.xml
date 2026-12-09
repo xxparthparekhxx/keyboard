@@ -14,4 +14,7 @@
     <!-- ~77 MB Whisper model: re-downloadable, and alone it blows the 25 MB
          Auto Backup quota, which makes the whole backup (settings too) fail. -->
     <exclude domain="file" path="models/" />
+    <!-- This install's mic-permission history, not a preference: restored on
+         a new phone it could open voice setup on "Open app settings". -->
+    <exclude domain="sharedpref" path="voice_setup_prefs.xml" />
 </full-backup-content>
