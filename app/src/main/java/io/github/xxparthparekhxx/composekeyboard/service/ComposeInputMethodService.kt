@@ -650,8 +650,8 @@ class ComposeInputMethodService : InputMethodService(),
         autoSpaceAtCaret = false
         cursorStepsPending = 0
 
-        val before = ic.getTextBeforeCursor(1, 0)
-        val needsSpace = !before.isNullOrEmpty() && !opensAWord(before[0])
+        val before = ic.getTextBeforeCursor(2, 0)
+        val needsSpace = !before.isNullOrEmpty() && !opensAWord(before)
         // A word already after the caret must not be glued on ("hello |world"
         // + "big"), so the word commits with a space of its own (T7).
         val next = readTextAfterCaret(ic, 1).firstOrNull()
@@ -667,7 +667,14 @@ class ComposeInputMethodService : InputMethodService(),
         // Space tapped next does not double it (R1T-4).
         autoSpaceAtCaret = needsTrailingSpace
 
-        val previous = if (needsSpace && !rereadWord.isNullOrEmpty()) rereadWord else previousWord
+        // With the caret inside a word ("say hel|lo") the re-read word is only
+        // a fragment, and neither it nor the word before it is what this one
+        // follows, so no pair is learned (R2T-3).
+        val previous = when {
+            needsTrailingSpace && !rereadWord.isNullOrEmpty() -> null
+            needsSpace && !rereadWord.isNullOrEmpty() -> rereadWord
+            else -> previousWord
+        }
         lastSwipeCommit = SwipeCommit(word, needsSpace, needsTrailingSpace, previous)
         learnPair(previous, word)
         previousWord = word
@@ -888,20 +895,27 @@ class ComposeInputMethodService : InputMethodService(),
             ic.endBatchEdit()
             selection.onDeleteBefore(1)
             selection.onCommitText(replacement.length)
+            // That space is still this keyboard's own, so a Space tapped next
+            // is absorbed rather than doubled (R2T-2).
+            autoSpaceAtCaret = replacement != text
             trackInput(text)
             return
         }
 
-        // A Space tapped out of habit after a gesture that already put one
-        // before the next word: the space is there, so nothing is typed (R1T-4).
-        if (wasSwipe && wasAutoSpace && isSpace && textBeforeCaretIs(ic, " ")) {
+        // A Space tapped out of habit where this keyboard already put one
+        // before the next word (after a gesture, a picked word or the
+        // punctuation swap above): the space is there, so nothing is typed
+        // (R1T-4, R2T-2). At the end of the text the Space is typed as before.
+        if (wasAutoSpace && isSpace && textBeforeCaretIs(ic, " ") &&
+            readTextAfterCaret(ic, 1).firstOrNull()?.let { WordContext.isWordChar(it) } == true
+        ) {
             trackInput(text)
             return
         }
 
         if (wasSwipe && !isPunctuation && !isSpace) {
-            val before = ic.getTextBeforeCursor(1, 0)
-            val needsSpace = !before.isNullOrEmpty() && !opensAWord(before[0])
+            val before = ic.getTextBeforeCursor(2, 0)
+            val needsSpace = !before.isNullOrEmpty() && !opensAWord(before)
             if (needsSpace) {
                 ic.beginBatchEdit()
                 ic.commitText(" $text", 1)
@@ -977,7 +991,12 @@ class ComposeInputMethodService : InputMethodService(),
         }
         if (currentWord.isNotEmpty()) {
             currentWord = currentWord.dropLast(1)
-            if (currentWord.isEmpty()) currentWordOpenedUnderShift = false
+            if (currentWord.isEmpty()) {
+                currentWordOpenedUnderShift = false
+                // A word re-read from the editor and deleted to nothing: what
+                // is typed in its place is the user's own, and is learned (R2T-4).
+                currentWordTypedHere = true
+            }
         } else {
             // Deleted back across a word boundary: the caret is now at the
             // end of an older word, which our own edits no longer describe.
@@ -1045,9 +1064,20 @@ class ComposeInputMethodService : InputMethodService(),
         return before.toString().equals(expected, ignoreCase)
     }
 
-    /** True for characters a new word can follow without a space of its own. */
-    private fun opensAWord(c: Char): Boolean =
-        c.isWhitespace() || c in "([{<\"'“‘–—-/@#*"
+    /**
+     * True when the text [before] the caret ends in a character a new word can
+     * follow without a space of its own (or is empty). An apostrophe opens a
+     * quotation only where no word comes right before it: "say '|" does, but
+     * "my dogs'|" and "'hello'|" end in a closing one (R2T-5).
+     */
+    private fun opensAWord(before: CharSequence): Boolean {
+        val c = before.lastOrNull() ?: return true
+        if (c == '\'' || c == '’') {
+            val prior = before.getOrNull(before.length - 2)
+            return prior == null || !WordContext.isWordChar(prior)
+        }
+        return c.isWhitespace() || c in "([{<\"“‘–—-/@#*"
+    }
 
     /**
      * True when the character before the caret is part of a word, so whatever
@@ -1194,11 +1224,15 @@ class ComposeInputMethodService : InputMethodService(),
      * - a leading capital is only when the word began mid-sentence with shift
      *   off ("London" in "I live in London"). A sentence-start capital is
      *   ordinary sentence case, even where the field has no caps flags.
+     *
+     * Edge quotes and apostrophes are not part of the word: in "'Hello'" the
+     * capital is still the first letter's (R2T-1).
      */
     private fun isDeliberateCasing(word: String, openedUnderShift: Boolean, atSentenceStart: Boolean): Boolean {
-        val letters = word.filter { it.isLetter() }
+        val bare = SwipeDictionary.trimWordEdges(word)
+        val letters = bare.filter { it.isLetter() }
         if (letters.length > 1 && letters.all { it.isUpperCase() }) return false
-        if (word.drop(1).any { it.isUpperCase() }) return true
+        if (bare.drop(1).any { it.isUpperCase() }) return true
         return !openedUnderShift && !atSentenceStart
     }
 
@@ -1446,7 +1480,7 @@ class ComposeInputMethodService : InputMethodService(),
             Log.w(TAG, "Could not read text before the caret", e)
             null
         }
-        val needsSpace = !before.isNullOrEmpty() && !opensAWord(before.lastOrNull() ?: ' ')
+        val needsSpace = !before.isNullOrEmpty() && !opensAWord(before)
         // Decide sentence start from the text before the caret, not from
         // cursorWantsShift: a field without caps flags (or auto-caps off) still
         // has sentence starts after ". ! ?", and a dictated capital there is

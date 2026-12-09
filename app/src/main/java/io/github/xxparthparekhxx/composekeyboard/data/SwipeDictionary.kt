@@ -704,7 +704,7 @@ class SwipeDictionary internal constructor(
         }
 
         /** [word] without its leading and trailing apostrophes and hyphens. */
-        private fun trimWordEdges(word: String): String =
+        internal fun trimWordEdges(word: String): String =
             word.trim { it == '\'' || it == '-' }
 
         /** Letter-key indices for a word, ignoring apostrophes and hyphens. */
