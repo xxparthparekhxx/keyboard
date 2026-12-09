@@ -47,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -68,6 +69,7 @@ import io.github.xxparthparekhxx.composekeyboard.R
 import io.github.xxparthparekhxx.composekeyboard.data.KeyModel
 import io.github.xxparthparekhxx.composekeyboard.data.KeyType
 import io.github.xxparthparekhxx.composekeyboard.data.KeyboardMode
+import io.github.xxparthparekhxx.composekeyboard.theme.KeyboardColors
 import io.github.xxparthparekhxx.composekeyboard.theme.LocalKeyboardColors
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -140,6 +142,12 @@ fun KeyboardKey(
         fg.copy(alpha = 0.18f)
     }
 
+    // Shift's on state can't come from the key's colour pair alone: Dark Slate
+    // gives the accent and action keys the same background, so an
+    // indicator-coloured ring marks the on state instead (U8).
+    val shiftOn = key.type is KeyType.Shift &&
+        (mode == KeyboardMode.UPPERCASE || mode == KeyboardMode.CAPS_LOCKED)
+
     // TalkBack announcement: what the key will type or do in the current mode.
     val keyDescription = when (val type = key.type) {
         is KeyType.Character -> when (mode) {
@@ -205,8 +213,9 @@ fun KeyboardKey(
     ) {
         val popupChars = (key.type as? KeyType.Character)?.popup.orEmpty()
         val previewText = if (key.type is KeyType.Character) {
-            if (isLongPressed && popupChars.isNotEmpty()) popupChars.first()
-            else when (mode) {
+            if (isLongPressed && popupChars.isNotEmpty()) {
+                TypingState.alternateCase(popupChars.first(), mode)
+            } else when (mode) {
                 KeyboardMode.UPPERCASE, KeyboardMode.CAPS_LOCKED -> key.type.primary.uppercase()
                 else -> key.type.primary
             }
@@ -232,14 +241,14 @@ fun KeyboardKey(
                         .background(colors.keyBackground)
                         .border(
                             width = 1.5.dp,
-                            color = if (isLongPressed) colors.actionKeyBackground else colors.accentKeyBackground.copy(alpha = 0.8f),
+                            color = if (isLongPressed) keyMarkColor(colors) else colors.accentKeyBackground.copy(alpha = 0.8f),
                             shape = RoundedCornerShape(10.dp)
                         ),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = previewText,
-                        color = if (isLongPressed && popupChars.isNotEmpty()) colors.actionKeyBackground else colors.keyTextColor,
+                        color = if (isLongPressed && popupChars.isNotEmpty()) keyMarkColor(colors) else colors.keyTextColor,
                         fontSize = (26 * fontScale).sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -277,7 +286,7 @@ fun KeyboardKey(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = alt,
+                                text = TypingState.alternateCase(alt, mode),
                                 color = colors.keyTextColor,
                                 fontSize = (20 * fontScale).sp,
                                 fontWeight = FontWeight.Bold
@@ -303,6 +312,17 @@ fun KeyboardKey(
                 )
                 .clip(RoundedCornerShape(keyCornerRadius))
                 .background(if (isPressed) pressedBg else bg)
+                .then(
+                    if (shiftOn) {
+                        Modifier.border(
+                            width = 1.5.dp,
+                            color = keyMarkColor(colors),
+                            shape = RoundedCornerShape(keyCornerRadius)
+                        )
+                    } else {
+                        Modifier
+                    }
+                )
                 // Keyed only on key.type: `mode` affects rendering, not gestures.
                 // Restarting the detector when a tap changes the mode (e.g. Shift
                 // into CAPS_LOCK) would cancel onPress mid-gesture and leave the
@@ -517,3 +537,12 @@ fun KeyboardKey(
     }
 }
 }
+
+/**
+ * Colour for a mark drawn on a key surface: the long-press preview's ring and
+ * alternate letter, and the ring that shows shift is on. It is
+ * [KeyboardColors.indicator], which the theme derives to stand out from the
+ * board and the keys; the action-key colour is only 1.3:1 against a key in
+ * Dark Slate, where it is also the same colour as the accent key (F1, U7, U8).
+ */
+internal fun keyMarkColor(colors: KeyboardColors): Color = colors.indicator

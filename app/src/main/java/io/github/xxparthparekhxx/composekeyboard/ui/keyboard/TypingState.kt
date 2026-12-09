@@ -239,12 +239,15 @@ class TypingState(
         lastCommitted = 'a'
         lastNonSpaceChar = 'a'
         lastSpaceTapTime = 0L
+        lastShiftTapTime = 0L
         if (mode == KeyboardMode.UPPERCASE) mode = KeyboardMode.LOWERCASE
     }
 
     /** A tap on the strip's [index]th entry of [shown] (as returned by [suggestions]). */
     fun onSuggestionTapped(index: Int, shown: List<String>, atMillis: Long = clock()) {
         val word = shown.getOrNull(index) ?: return
+        // A pick ends the Shift double tap, whichever kind of word it is (T5).
+        lastShiftTapTime = 0L
         if (swipeAlternatives.isNotEmpty()) {
             if (index == selectedSuggestion) {
                 clearSwipeAlternatives()
@@ -283,6 +286,7 @@ class TypingState(
         lastCommitted = text.lastOrNull() ?: lastCommitted
         lastNonSpaceChar = lastCommitted
         lastSpaceTapTime = 0L
+        lastShiftTapTime = 0L
         clearSwipeAlternatives()
     }
 
@@ -307,14 +311,16 @@ class TypingState(
             clipboardSearchQuery += alt
             return
         }
-        actions.commitText(alt)
-        lastCommitted = alt.firstOrNull() ?: lastCommitted
+        val char = alternateCase(alt, mode)
+        actions.commitText(char)
+        lastCommitted = char.firstOrNull() ?: lastCommitted
         lastNonSpaceChar = lastCommitted
         lastSpaceTapTime = 0L
+        lastShiftTapTime = 0L
         clearSwipeAlternatives()
-        if (autoCapitalization && isAlphaMode && mode == KeyboardMode.UPPERCASE) {
-            mode = KeyboardMode.LOWERCASE
-        }
+        // A pick types a letter, so it releases one-shot shift exactly as a
+        // letter tap does (T2).
+        releaseOneShotShift()
     }
 
     /**
@@ -331,6 +337,9 @@ class TypingState(
             onClipboardSearchKey(type)
             return
         }
+        // Only two Shift taps in a row are a double tap: any other key ends the
+        // pair, so Shift, O, Shift is two one-shot shifts (T5).
+        if (type !is KeyType.Shift) lastShiftTapTime = 0L
         when (type) {
             is KeyType.Shift -> onShift(atMillis)
             is KeyType.Character -> onCharacter(type)
@@ -387,7 +396,9 @@ class TypingState(
     }
 
     private fun onShift(atMillis: Long) {
-        mode = if (atMillis - lastShiftTapTime < DOUBLE_TAP_MS) {
+        // 0 means no Shift tap yet, so the first tap after boot is never the
+        // second of a pair.
+        mode = if (lastShiftTapTime != 0L && atMillis - lastShiftTapTime < DOUBLE_TAP_MS) {
             // Double tap = Caps Lock
             if (mode == KeyboardMode.CAPS_LOCKED) KeyboardMode.LOWERCASE else KeyboardMode.CAPS_LOCKED
         } else {
@@ -406,11 +417,17 @@ class TypingState(
         lastNonSpaceChar = char[0]
         lastSpaceTapTime = 0L
         clearSwipeAlternatives()
-        // One-shot shift drops after a letter, and the editor's next caret
-        // report decides whether the next letter is shifted. cursorWantsShift
-        // still holds the value from before this letter, so it can't decide
-        // that here: a fast second letter would come out capitalised too. Only
-        // an all-caps field keeps shift on (A3). Caps lock is left alone.
+        releaseOneShotShift()
+    }
+
+    /**
+     * One-shot shift drops after a letter, and the editor's next caret report
+     * decides whether the next letter is shifted. cursorWantsShift still holds
+     * the value from before this letter, so it can't decide that here: a fast
+     * second letter would come out capitalised too. Only an all-caps field
+     * keeps shift on (A3). Caps lock is left alone.
+     */
+    private fun releaseOneShotShift() {
         if (mode == KeyboardMode.UPPERCASE && !(fieldCapsCharacters && autoCapitalization)) {
             mode = KeyboardMode.LOWERCASE
         }
@@ -418,20 +435,24 @@ class TypingState(
 
     private fun onSpace(now: Long) {
         val doubleTap = now - lastSpaceTapTime < DOUBLE_TAP_MS && lastCommitted == ' ' &&
-            lastNonSpaceChar !in ".!?\n\t"
+            takesFullStop(lastNonSpaceChar)
         if (doubleTap && allowsDoubleSpacePeriod) {
             // One action, so the service takes the space back and types ". "
             // as a single batched edit (A9).
             actions.doubleSpacePeriod()
             lastCommitted = '.'
             lastNonSpaceChar = '.'
-            if (allowsSentenceCaps && autoCapitalization && isAlphaMode) mode = KeyboardMode.UPPERCASE
+            // The new sentence starts capital, but caps lock stays locked (T3).
+            if (allowsSentenceCaps && autoCapitalization && mode == KeyboardMode.LOWERCASE) {
+                mode = KeyboardMode.UPPERCASE
+            }
             lastSpaceTapTime = 0L
         } else {
             actions.commitText(" ")
             // A space after . ! ? ends the sentence; the next word starts
-            // with a capital, where the field allows one (A9).
-            if (allowsSentenceCaps && autoCapitalization && isAlphaMode &&
+            // with a capital, where the field allows one (A9). Caps lock is a
+            // deliberate lock and survives it (T3).
+            if (allowsSentenceCaps && autoCapitalization && mode == KeyboardMode.LOWERCASE &&
                 lastCommitted in ".!?"
             ) {
                 mode = KeyboardMode.UPPERCASE
@@ -441,6 +462,15 @@ class TypingState(
         }
         clearSwipeAlternatives()
     }
+
+    /**
+     * Whether a full stop belongs after [char]. The double-space shortcut ends a
+     * sentence, so it needs a word, a number or a closing bracket or quote to
+     * end. After a comma, colon or opening bracket the second space is just a
+     * space: "foo," followed by two spaces stays "foo, ", not "foo,. " (T6).
+     */
+    private fun takesFullStop(char: Char): Boolean =
+        char.isLetterOrDigit() || char in ")]}\"'”’»"
 
     private fun switchLayout(target: KeyboardMode) {
         if (target != KeyboardMode.CLIPBOARD) closeClipboardSearch()
@@ -455,6 +485,16 @@ class TypingState(
 
         /** Letters a..z, the index space of the swipe key geometry. */
         private const val LETTER_COUNT = 26
+
+        /**
+         * The case an alternate is typed in. The long-press picker shows the
+         * alternates through this and [onPopup] commits them through it, so the
+         * label and the character always agree (T2).
+         */
+        fun alternateCase(alt: String, mode: KeyboardMode): String = when (mode) {
+            KeyboardMode.UPPERCASE, KeyboardMode.CAPS_LOCKED -> alt.uppercase()
+            else -> alt
+        }
 
         /** Applies the live shift state to a word the keyboard is about to offer or commit. */
         fun applyShift(word: String, mode: KeyboardMode): String = when (mode) {
