@@ -551,10 +551,17 @@ class SwipeDictionary internal constructor(
                 // unchanged (A6).
                 val parts = line.split('\t')
                 if (parts.size < 2) return@forEachLine
-                val word = parts[0]
-                val boost = parts[1].trim().toIntOrNull() ?: return@forEachLine
-                val display = parts.getOrNull(2)?.trim()?.takeIf { it.isNotEmpty() && it != word }
-                loaded[word] = LearnedWord(boost.coerceIn(0, MAX_BOOST), display)
+                val stored = parts[0]
+                val boost = parts[1].trim().toIntOrNull()?.coerceIn(0, MAX_BOOST) ?: return@forEachLine
+                // Builds before S2 learned debris like dogs' or 'hello under its
+                // own key, which forget() can no longer reach (it normalizes).
+                // Fold it into the bare word, keeping the larger boost; a casing
+                // recorded under such a key is debris too (R1T-7).
+                val word = normalize(stored) ?: return@forEachLine
+                val display = parts.getOrNull(2)?.trim()
+                    ?.takeIf { it.isNotEmpty() && it != word && stored == word }
+                val existing = loaded[word]
+                loaded[word] = LearnedWord(maxOf(boost, existing?.boost ?: 0), display ?: existing?.display)
             }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to read learned words", e)
