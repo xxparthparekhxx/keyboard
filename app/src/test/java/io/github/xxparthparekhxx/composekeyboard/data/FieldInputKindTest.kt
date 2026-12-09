@@ -116,6 +116,19 @@ class FieldInputKindTest {
     }
 
     @Test
+    fun otpNumberPasswordField_staysNumberPassword() {
+        // T8: a PIN field whose hint says "code" is still secret. The OTP
+        // override must not take the password variation away, or the field
+        // loses its hidden text and gets a key preview for every digit.
+        val kind = FieldInputKind.from(
+            InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD,
+            isOtp = true
+        )
+        assertEquals(FieldInputKind.NUMBER_PASSWORD, kind)
+        assertFalse(kind.allowsSuggestions)
+    }
+
+    @Test
     fun noSuggestionsFlag_hidesWordCompletions() {
         val flagged = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
         assertFalse(FieldInputKind.allowsWordSuggestions(flagged, FieldInputKind.TEXT))
@@ -142,7 +155,7 @@ class FieldInputKindTest {
     }
 
     @Test
-    fun allowsLearning_isFalseForSecretsAndTerminals() {
+    fun allowsLearning_isFalseForSecretsTerminalsAndAddresses() {
         val text = InputType.TYPE_CLASS_TEXT
         val number = InputType.TYPE_CLASS_NUMBER
         listOf(
@@ -150,14 +163,16 @@ class FieldInputKindTest {
             text or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
             text or InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD,
             number or InputType.TYPE_NUMBER_VARIATION_PASSWORD,
+            // T9: an address or URL is not vocabulary for other apps.
+            text or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+            text or InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
+            text or InputType.TYPE_TEXT_VARIATION_URI,
             InputType.TYPE_NULL
         ).forEach { type ->
             assertFalse("type=$type", FieldInputKind.from(type).allowsLearning)
         }
         listOf(
             text,
-            text or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
-            text or InputType.TYPE_TEXT_VARIATION_URI,
             number,
             InputType.TYPE_CLASS_PHONE
         ).forEach { type ->

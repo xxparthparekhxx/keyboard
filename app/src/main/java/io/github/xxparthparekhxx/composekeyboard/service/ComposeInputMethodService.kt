@@ -193,9 +193,16 @@ class ComposeInputMethodService : InputMethodService(),
      */
     private data class SwipeCommit(
         val word: String,
+        /** Whether a space was inserted in front of it, to keep it off the previous word. */
         val precededBySpace: Boolean,
+        /** Whether a space was inserted after it, to keep the next word apart. */
+        val followedBySpace: Boolean,
         val previous: String?
-    )
+    ) {
+        /** Exactly what the gesture put in the editor, spaces included. */
+        val text: String
+            get() = (if (precededBySpace) " " else "") + word + if (followedBySpace) " " else ""
+    }
 
     private var lastSwipeCommit: SwipeCommit? = null
 
@@ -357,7 +364,7 @@ class ComposeInputMethodService : InputMethodService(),
                 currentWord = currentWord,
                 previousWord = previousWord,
                 predictNextWords = { previous ->
-                    nextWordPredictor.predict(previous, maxCount = NEXT_WORD_SUGGESTIONS)
+                    nextWordSuggestions(previous)
                 },
                 suggestionRevision = suggestionsRevision,
                 undoForgetWord = undoForgetWord,
@@ -619,8 +626,9 @@ class ComposeInputMethodService : InputMethodService(),
 
     /**
      * Commits a decoded word, inserting the separating space itself when the
-     * caret is sitting right after other text. Whether that space was added is
-     * remembered, so backspacing the word takes the space with it.
+     * caret is sitting right after other text, or right before a word that
+     * follows it. Which spaces were added is remembered, so backspacing the
+     * word takes them with it.
      */
     internal fun commitSwipeWord(word: String) {
         // Decoding finishes a beat after lift-off; if the keyboard went away
@@ -637,14 +645,19 @@ class ComposeInputMethodService : InputMethodService(),
 
         val before = ic.getTextBeforeCursor(1, 0)
         val needsSpace = !before.isNullOrEmpty() && !opensAWord(before[0])
+        // A word already after the caret must not be glued on ("hello |world"
+        // + "big"), so the word commits with a space of its own (T7).
+        val next = readTextAfterCaret(ic, 1).firstOrNull()
+        val needsTrailingSpace = next != null && WordContext.isWordChar(next)
+        val committed = (if (needsSpace) " " else "") + word + if (needsTrailingSpace) " " else ""
 
         ic.beginBatchEdit()
-        ic.commitText(if (needsSpace) " $word" else word, 1)
+        ic.commitText(committed, 1)
         ic.endBatchEdit()
-        selection.onCommitText(word.length + if (needsSpace) 1 else 0)
+        selection.onCommitText(committed.length)
 
         val previous = previousWord
-        lastSwipeCommit = SwipeCommit(word, needsSpace, previous)
+        lastSwipeCommit = SwipeCommit(word, needsSpace, needsTrailingSpace, previous)
         learnPair(previous, word)
         previousWord = word
     }
@@ -653,18 +666,21 @@ class ComposeInputMethodService : InputMethodService(),
     internal fun replaceSwipeWord(word: String) {
         val ic = currentInputConnection ?: return
         val swiped = lastSwipeCommit ?: return
-        if (!textBeforeCaretIs(ic, swiped.word)) {
+        if (!textBeforeCaretIs(ic, swiped.text)) {
             Log.w(TAG, "Swiped word is no longer before the caret; ignoring replacement")
             lastSwipeCommit = null
             return
         }
 
+        // The replacement keeps the spaces the gesture added, so the next word
+        // is neither glued to it nor separated from it by a second space.
+        val replacement = swiped.copy(word = word).text
         ic.beginBatchEdit()
-        ic.deleteSurroundingText(swiped.word.length, 0)
-        ic.commitText(word, 1)
+        ic.deleteSurroundingText(swiped.text.length, 0)
+        ic.commitText(replacement, 1)
         ic.endBatchEdit()
-        selection.onDeleteBefore(swiped.word.length)
-        selection.onCommitText(word.length)
+        selection.onDeleteBefore(swiped.text.length)
+        selection.onCommitText(replacement.length)
 
         lastSwipeCommit = swiped.copy(word = word)
         unlearnPair(swiped.previous, swiped.word)
@@ -706,9 +722,17 @@ class ComposeInputMethodService : InputMethodService(),
         val afterWord = if (prefix.isEmpty()) 0 else wordCharactersIn(after)
         val next = after.getOrNull(afterWord)
 
-        // A space is only this keyboard's to add when nothing at all follows.
-        val needsSpace = next == null || !(next.isWhitespace() || closesAWord(next))
-        val text = if (needsSpace) "$word " else word
+        // A next-word prediction follows a swiped word, which is committed
+        // without a trailing space: without this it would be glued to it
+        // ("hi there" + "is") (T1).
+        val needsLeadingSpace = prefix.isEmpty() && followsAWord(ic)
+
+        // A space is only this keyboard's to add when nothing at all follows,
+        // and never in an e-mail or URL field, where the next key is "@" or
+        // "." rather than a new word (T4).
+        val needsSpace = fieldTakesTrailingSpace() &&
+            (next == null || !(next.isWhitespace() || closesAWord(next)))
+        val text = (if (needsLeadingSpace) " " else "") + word + if (needsSpace) " " else ""
         // With a space already in the text, step over it: the word is finished,
         // so the next key starts the next word rather than extending this one.
         val caretStep = if (!needsSpace && next != null && next.isWhitespace()) 1 else 0
@@ -886,21 +910,21 @@ class ComposeInputMethodService : InputMethodService(),
         cursorStepsPending = 0
         if (swipe != null) {
             // The first backspace after a gesture takes the whole word, along
-            // with the space that was inserted to separate it. Checked first:
+            // with the spaces that were inserted to separate it. Checked first:
             // editors that never report selection changes give no other sign
             // that the caret has moved since the commit, and deleting blind
             // would take out whatever text sits there now.
-            val committed = if (swipe.precededBySpace) " ${swipe.word}" else swipe.word
+            val committed = swipe.text
             if (textBeforeCaretIs(ic, committed)) {
                 ic.deleteSurroundingText(committed.length, 0)
                 selection.onDeleteBefore(committed.length)
                 // Taken straight back, so the decoder got it wrong: forget
                 // the pair and predict from the word before it again.
                 unlearnPair(swipe.previous, swipe.word)
-                currentWord = ""
-                currentWordTypedHere = true
-                currentWordOpenedUnderShift = false
-                previousWord = swipe.previous
+                // The caret is back at the end of the word before the swiped
+                // one, so typing on continues that word rather than starting a
+                // new one glued to it (T1).
+                syncWordFromEditor()
                 return
             }
             Log.w(TAG, "Swiped word is no longer before the caret; deleting one character")
@@ -994,10 +1018,33 @@ class ComposeInputMethodService : InputMethodService(),
         c.isWhitespace() || c in "([{<\"'“‘–—-/@#*"
 
     /**
+     * True when the character before the caret is part of a word, so whatever
+     * this keyboard commits next needs a space in front of it. Unknown text
+     * (terminals, null) counts as no word: there is nothing to separate from.
+     */
+    private fun followsAWord(ic: InputConnection): Boolean {
+        val before = try {
+            ic.getTextBeforeCursor(1, 0)
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not read text before the caret", e)
+            null
+        }
+        return !before.isNullOrEmpty() && WordContext.isWordChar(before[0])
+    }
+
+    /**
      * True for characters that close a word: punctuation and quotes, which sit
      * tight against the word before them.
      */
     private fun closesAWord(c: Char): Boolean = c in ".,!?:;)]}\"'"
+
+    /**
+     * Whether this field takes the space a picked word is followed by. An
+     * e-mail address or a URL is typed as one token, so there the space would
+     * only be something the next key has to survive (T4).
+     */
+    private fun fieldTakesTrailingSpace(): Boolean =
+        fieldInputKind != FieldInputKind.EMAIL && fieldInputKind != FieldInputKind.URI
 
     /**
      * Genuine closing punctuation that swaps back the automatic space. Quotes
@@ -1152,6 +1199,16 @@ class ComposeInputMethodService : InputMethodService(),
         // The letter itself is already in the editor.
         val upToLetter = before.subSequence(0, before.length - 1)
         return TextUtils.getCapsMode(upToLetter, upToLetter.length, TextUtils.CAP_MODE_SENTENCES) != 0
+    }
+
+    /**
+     * The next words after [previous] for the strip, in the casing the
+     * dictionary has learned for them: "Parth" and "iPhone" are names the user
+     * taught, and the lexicon only knows their lower-case spelling (S3).
+     */
+    internal fun nextWordSuggestions(previous: String): List<String> {
+        return nextWordPredictor.predict(previous, maxCount = NEXT_WORD_SUGGESTIONS)
+            .map { swipeDictionary.getDisplayForm(it) }
     }
 
     /** Records [previous] → [word] for next-word prediction, if the field allows learning. */
@@ -1396,12 +1453,18 @@ class ComposeInputMethodService : InputMethodService(),
 
     /**
      * True when the focused field allows personalized dictionary learning.
-     * Returns false for password fields, terminals ([FieldInputKind.isRawKeyEditor]),
-     * fields requesting [EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING], or when [info] is null.
+     * Returns false for the kinds [FieldInputKind.allowsLearning] rules out
+     * (passwords, PINs, terminals, e-mail addresses and URLs), for fields that
+     * asked for no suggestions at all (their text is not the user's own copy
+     * to learn from, T9), for fields requesting
+     * [EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING], or when [info] is null.
      */
     private fun shouldLearnFromField(info: EditorInfo?): Boolean {
         if (info == null) return false
         if (info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0) {
+            return false
+        }
+        if (info.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0) {
             return false
         }
         // Classified without the OTP override, which would hide a

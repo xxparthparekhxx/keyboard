@@ -505,6 +505,39 @@ class ComposeInputMethodServiceTest {
         assertTrue(fake.deletions.isEmpty())
     }
 
+    // T4: an e-mail address or a URL is not prose, so a picked word does not
+    // get the space that would make "@" or "/" start a new token.
+    @Test
+    fun commitSuggestion_inAnEmailField_addsNoTrailingSpace() {
+        val fake = FakeInputConnection()
+        fake.seed("john.sm")
+        val info = emailFieldInfo(caret = 7)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        assertEquals("sm", service.currentWord)
+
+        service.commitSuggestion("small")
+
+        assertEquals("john.small", fake.text)
+        assertEquals(listOf("small"), fake.committedTexts)
+        assertEquals(10, fake.caret)
+    }
+
+    @Test
+    fun commitSuggestion_inAUrlField_addsNoTrailingSpace() {
+        val fake = FakeInputConnection()
+        fake.seed("example.co")
+        val info = uriFieldInfo(caret = 10)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        assertEquals("co", service.currentWord)
+
+        service.commitSuggestion("com")
+
+        assertEquals("example.com", fake.text)
+        assertEquals(listOf("com"), fake.committedTexts)
+    }
+
     @Test
     fun typedWords_trackCurrentAndPreviousWord() {
         val fake = FakeInputConnection()
@@ -556,6 +589,52 @@ class ComposeInputMethodServiceTest {
         assertTrue(service.nextWordPredictor.predict("zibbly").isEmpty())
     }
 
+    // T9: an address typed by hand is not vocabulary for other apps, so the
+    // e-mail, URL and no-suggestion fields teach nothing.
+    @Test
+    fun typedWords_inAnEmailField_areNotLearned() {
+        val fake = FakeInputConnection()
+        val info = emailFieldInfo(caret = 0)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.swipeDictionary = SwipeDictionaryTest.createTestDictionary()
+
+        "quazzle frobnic ".forEach { service.handleTextInput(it.toString()) }
+
+        assertEquals(0, service.swipeDictionary.scoreOf("quazzle"))
+        assertTrue(service.nextWordPredictor.predict("quazzle").isEmpty())
+    }
+
+    @Test
+    fun typedWords_inAUrlField_areNotLearned() {
+        val fake = FakeInputConnection()
+        val info = uriFieldInfo(caret = 0)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.swipeDictionary = SwipeDictionaryTest.createTestDictionary()
+
+        "quibble flarnic ".forEach { service.handleTextInput(it.toString()) }
+
+        assertEquals(0, service.swipeDictionary.scoreOf("quibble"))
+        assertTrue(service.nextWordPredictor.predict("quibble").isEmpty())
+    }
+
+    @Test
+    fun typedWords_inAFieldWithNoSuggestions_areNotLearned() {
+        val fake = FakeInputConnection()
+        val info = textFieldInfo(caret = 0).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        }
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.swipeDictionary = SwipeDictionaryTest.createTestDictionary()
+
+        "snorkle blorptic ".forEach { service.handleTextInput(it.toString()) }
+
+        assertEquals(0, service.swipeDictionary.scoreOf("snorkle"))
+        assertTrue(service.nextWordPredictor.predict("snorkle").isEmpty())
+    }
+
     @Test
     fun backspace_afterSwipe_restoresPreviousWordAndForgetsPair() {
         val fake = FakeInputConnection()
@@ -571,6 +650,109 @@ class ComposeInputMethodServiceTest {
         assertEquals("quazzle ", fake.text)
         assertEquals("quazzle", service.previousWord)
         assertTrue(service.nextWordPredictor.predict("quazzle").isEmpty())
+    }
+
+    // T1: a swiped word is committed without a trailing space, so the
+    // prediction picked straight after it must bring its own.
+    @Test
+    fun commitSuggestion_afterASwipedWord_insertsTheMissingSpace() {
+        val fake = FakeInputConnection()
+        fake.seed("hi ")
+        val info = textFieldInfo(caret = 3)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+
+        service.commitSwipeWord("there")
+        assertEquals("hi there", fake.text)
+        assertEquals("there", service.previousWord)
+
+        // The alternatives were cleared by a tap on the selected one, so the
+        // strip shows predictions and the caret sits right after "there".
+        service.commitSuggestion("is")
+
+        assertEquals("hi there is ", fake.text)
+        assertEquals(listOf("there", " is "), fake.committedTexts)
+        assertEquals("is", service.previousWord)
+    }
+
+    // T1: taking back a swiped word leaves the caret inside the word before it,
+    // so typing on continues that word instead of starting a new one.
+    @Test
+    fun backspace_afterSwipe_rereadsTheWordTheCaretLandsIn() {
+        val fake = FakeInputConnection()
+        fake.seed("hi ")
+        val info = textFieldInfo(caret = 3)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+
+        service.commitSwipeWord("there")
+        service.commitSwipeWord("you")
+        assertEquals("hi there you", fake.text)
+
+        service.handleDelete()
+        assertEquals("hi there", fake.text)
+        assertEquals("there", service.currentWord)
+
+        service.handleTextInput("s")
+        assertEquals("theres", service.currentWord)
+        service.handleTextInput(" ")
+        // No (there, s) pair: "s" continued "there", it did not follow it.
+        assertFalse(service.nextWordPredictor.predict("there").contains("s"))
+    }
+
+    // T7: a gesture with the caret just before a word keeps the two apart, the
+    // way a picked suggestion already does.
+    @Test
+    fun commitSwipeWord_beforeAnExistingWord_insertsTheTrailingSpace() {
+        val fake = FakeInputConnection()
+        fake.seed("hello world")
+        fake.caret = 6
+        val info = textFieldInfo(caret = 6)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+
+        service.commitSwipeWord("big")
+
+        assertEquals("hello big world", fake.text)
+        assertEquals(listOf("big "), fake.committedTexts)
+        assertEquals(10, fake.caret)
+    }
+
+    // T7: the whole-word backspace must take back exactly what the gesture put
+    // in, the trailing space included.
+    @Test
+    fun backspace_afterSwipeBeforeAWord_removesTheTrailingSpaceToo() {
+        val fake = FakeInputConnection()
+        fake.seed("hello world")
+        fake.caret = 6
+        val info = textFieldInfo(caret = 6)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.commitSwipeWord("big")
+
+        service.handleDelete()
+
+        assertEquals("hello world", fake.text)
+        assertEquals(listOf(4 to 0), fake.deletions)
+    }
+
+    // T7: picking another alternative after such a swipe still swaps the word
+    // and its trailing space, not just the letters.
+    @Test
+    fun replaceSwipeWord_beforeAWord_keepsTheTrailingSpace() {
+        val fake = FakeInputConnection()
+        fake.seed("hello world")
+        fake.caret = 6
+        val info = textFieldInfo(caret = 6)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.commitSwipeWord("big")
+
+        service.replaceSwipeWord("huge")
+
+        assertEquals("hello huge world", fake.text)
+        assertEquals(listOf(4 to 0), fake.deletions)
+        assertEquals(listOf("big ", "huge "), fake.committedTexts)
     }
 
     @Test
@@ -894,6 +1076,22 @@ class ComposeInputMethodServiceTest {
         service.handleTextInput(" ")
 
         assertEquals("quorble", service.swipeDictionary.getDisplayForm("quorble"))
+    }
+
+    // S3: a word the user taught the dictionary is predicted in the casing
+    // they taught, not in the lexicon's lower-case spelling.
+    @Test
+    fun nextWordSuggestions_showTheLearnedCasing() {
+        val fake = FakeInputConnection()
+        val info = textFieldInfo(caret = 0)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.swipeDictionary = SwipeDictionaryTest.createTestDictionary()
+
+        repeat(2) { service.swipeDictionary.learn("Parth", deliberateCasing = true) }
+        repeat(4) { service.nextWordPredictor.learn("hi", "parth") }
+
+        assertTrue(service.nextWordSuggestions("hi").contains("Parth"))
     }
 
     @Test
@@ -1436,6 +1634,18 @@ class ComposeInputMethodServiceTest {
 
     private fun textFieldInfo(caret: Int): EditorInfo = EditorInfo().apply {
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_NORMAL
+        initialSelStart = caret
+        initialSelEnd = caret
+    }
+
+    private fun emailFieldInfo(caret: Int): EditorInfo = EditorInfo().apply {
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+        initialSelStart = caret
+        initialSelEnd = caret
+    }
+
+    private fun uriFieldInfo(caret: Int): EditorInfo = EditorInfo().apply {
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
         initialSelStart = caret
         initialSelEnd = caret
     }
