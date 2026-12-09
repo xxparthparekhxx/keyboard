@@ -572,7 +572,10 @@ class ComposeInputMethodServiceTest {
         attachInput(fake, info)
         service.onStartInputView(info, false)
 
-        "glorpy snarfle ".forEach { service.handleTextInput(it.toString()) }
+        // A pair only counts once seen twice (S4), so type it twice.
+        repeat(2) {
+            "glorpy snarfle ".forEach { service.handleTextInput(it.toString()) }
+        }
         assertEquals(listOf("snarfle"), service.nextWordPredictor.predict("glorpy"))
     }
 
@@ -643,7 +646,10 @@ class ComposeInputMethodServiceTest {
         attachInput(fake, info)
         service.onStartInputView(info, false)
 
+        // A pair only counts once seen twice (S4). Swipe once, then bump the
+        // pair count directly so it passes the threshold.
         service.commitSwipeWord("mourning")
+        service.nextWordPredictor.learn("quazzle", "mourning")
         assertEquals(listOf("mourning"), service.nextWordPredictor.predict("quazzle"))
 
         service.handleDelete()
@@ -1525,6 +1531,72 @@ class ComposeInputMethodServiceTest {
 
         assertEquals(0, service.suggestionsRevision)
         assertEquals(0, service.forgottenEvent)
+    }
+
+    // S5: forgetting a learned word drops it as a next-word follower from every
+    // context, and undo restores exactly what was removed (T10: no invented pairs).
+    @Test
+    fun forgettingALearnedWord_dropsItAsNextWordFollowerAndUndoRestores() {
+        val fake = FakeInputConnection()
+        val info = textFieldInfo(caret = 0)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.swipeDictionary = SwipeDictionaryTest.createTestDictionary()
+
+        // Type "i teh" twice so "teh" is predicted after "i" and "teh" is
+        // learned into the lexicon (two sightings promote it).
+        repeat(2) {
+            "i".forEach { service.handleTextInput(it.toString()) }
+            service.handleTextInput(" ")
+            "teh".forEach { service.handleTextInput(it.toString()) }
+            service.handleTextInput(" ")
+        }
+        assertTrue(service.swipeDictionary.getCompletions("teh").contains("teh"))
+        assertTrue("teh must be predicted after i", service.nextWordPredictor.predict("i").contains("teh"))
+
+        service.forgetSuggestion("teh")
+        awaitSuggestionsRevision(1)
+
+        // "teh" left the lexicon, so it is dropped as a follower of "i".
+        assertTrue("teh must no longer be predicted after i", !service.nextWordPredictor.predict("i").contains("teh"))
+        assertEquals("teh", service.undoForgetWord)
+
+        service.undoForget()
+        assertNull(service.undoForgetWord)
+        awaitSuggestionsRevision(2)
+        // Undo restores exactly what was removed: "teh" is predicted after "i" again.
+        assertTrue("teh must be predicted after i again", service.nextWordPredictor.predict("i").contains("teh"))
+        assertTrue(service.swipeDictionary.getCompletions("teh").contains("teh"))
+    }
+
+    // T10: undoForget must not invent a pair. The word before a forget used to
+    // be paired with the forgotten word on undo, whether or not that pair had
+    // ever been typed. Made-up words: the predictor is a process-wide singleton.
+    @Test
+    fun undoForget_doesNotInventAPairThatNeverExisted() {
+        val fake = FakeInputConnection()
+        val info = textFieldInfo(caret = 0)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.swipeDictionary = SwipeDictionaryTest.createTestDictionary()
+
+        // "blent" is learned only after "vorp"; at the forget, the word before
+        // the caret is "blent" itself, and blent → blent was never typed.
+        repeat(2) { "vorp blent ".forEach { service.handleTextInput(it.toString()) } }
+        assertEquals("blent", service.previousWord)
+        assertEquals(listOf("blent"), service.nextWordPredictor.predict("vorp"))
+
+        service.forgetSuggestion("blent")
+        awaitSuggestionsRevision(1)
+        service.undoForget()
+        assertNull(service.undoForgetWord)
+        awaitSuggestionsRevision(2)
+
+        assertEquals(listOf("blent"), service.nextWordPredictor.predict("vorp"))
+        // One real sighting of blent → blent: had undo invented one, this would
+        // be the second and the pair would be offered.
+        service.nextWordPredictor.learn("blent", "blent")
+        assertFalse("blent" in service.nextWordPredictor.predict("blent"))
     }
 
     // ---------------------------------------------------------------------

@@ -1,5 +1,6 @@
 package io.github.xxparthparekhxx.composekeyboard.data
 
+import io.github.xxparthparekhxx.composekeyboard.input.swipe.SwipeConstants
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -50,6 +51,54 @@ class SwipeDictionaryTest {
     fun normalize_onlyApostrophes_returnsNull() {
         val result = SwipeDictionary.normalize("''")
         assertNull(result)
+    }
+
+    // --- S2: edge apostrophes and hyphens are stripped before validation ---
+
+    @Test
+    fun normalize_stripsLeadingAndTrailingApostrophes() {
+        assertEquals("yes", SwipeDictionary.normalize("'yes'"))
+        assertEquals("yes", SwipeDictionary.normalize("'yes"))
+        assertEquals("yes", SwipeDictionary.normalize("yes'"))
+        assertEquals("cause", SwipeDictionary.normalize("'cause"))
+    }
+
+    @Test
+    fun normalize_stripsLeadingAndTrailingHyphens() {
+        assertEquals("yes", SwipeDictionary.normalize("-yes-"))
+        assertEquals("yes", SwipeDictionary.normalize("-yes"))
+    }
+
+    @Test
+    fun normalize_keepsInnerApostrophesAndHyphens() {
+        assertEquals("don't", SwipeDictionary.normalize("don't"))
+        assertEquals("we're", SwipeDictionary.normalize("we're"))
+        assertEquals("well-known", SwipeDictionary.normalize("well-known"))
+    }
+
+    @Test
+    fun normalize_onlyEdgeApostrophesOrHyphens_returnsNull() {
+        assertNull(SwipeDictionary.normalize("''"))
+        assertNull(SwipeDictionary.normalize("'"))
+        assertNull(SwipeDictionary.normalize("-"))
+        assertNull(SwipeDictionary.normalize("--"))
+    }
+
+    @Test
+    fun normalize_quotedWord_learnsTheBareWord() {
+        val dict = createTestDictionary()
+        repeat(2) { dict.learn("'yes'") }
+        // Two sightings promote it (boost 12 == NEW_WORD_THRESHOLD), so it is in
+        // the lexicon under the bare spelling.
+        assertEquals(120 + 12, dict.scoreOf("yes"))
+        assertEquals(0, dict.scoreOf("'yes'"))
+    }
+
+    @Test
+    fun learningAPossessive_boostsTheBareWord() {
+        val dict = loadedDictionary(newTempDir(), "dogs\t150\n")
+        assertEquals(156, dict.learn("dogs'"))
+        assertEquals(0, dict.scoreOf("dogs'"))
     }
 
     @Test
@@ -253,7 +302,8 @@ class SwipeDictionaryTest {
         fun loadedDictionary(
             filesDir: File,
             lexicon: String,
-            blocklist: String = ""
+            blocklist: String = "",
+            maxLearnedWords: Int = SwipeConstants.MAX_LEARNED_WORDS
         ): SwipeDictionary {
             val dict = SwipeDictionary(
                 DummyContext(filesDir),
@@ -263,7 +313,8 @@ class SwipeDictionaryTest {
                         "blocked_words.txt" -> blocklist.byteInputStream()
                         else -> throw java.io.FileNotFoundException(name)
                     }
-                }
+                },
+                maxLearnedWords = maxLearnedWords
             )
             dict.load()
             return dict

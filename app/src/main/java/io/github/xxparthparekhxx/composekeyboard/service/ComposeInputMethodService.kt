@@ -175,6 +175,9 @@ class ComposeInputMethodService : InputMethodService(),
     /** The word that preceded [undoForgetWord], to restore its pair on undo. */
     private var undoPrevious: String? = null
 
+    /** What [nextWordPredictor.forgetWord] removed, so [undoForget] can put it back. */
+    private var undoPredictorSnapshot: NextWordPredictor.ForgottenPairs? = null
+
     private var undoExpiryJob: Job? = null
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -760,15 +763,15 @@ class ComposeInputMethodService : InputMethodService(),
     }
 
     /**
-     * Takes [word] back out of what this keyboard learned from the user (B3),
-     * along with the pair that predicted it from [previousWord]. Only a word
-     * the user taught can be taken back; the strip only long-presses those
-     * (see [SwipeDictionary.isForgettable]).
+     * Takes [word] back out of what this keyboard learned from the user (B3).
+     * Only a word the user taught can be taken back; the strip only
+     * long-presses those (see [SwipeDictionary.isForgettable]).
      *
-     * When the word left the lexicon (a word [learnWord] had promoted), it is
-     * announced and the strip offers an undo for [UNDO_WINDOW_MS] that puts
-     * back exactly what was removed. A shipped word only loses its boost and
-     * stays offered, so there is nothing to announce or undo (M-5, R2-M2).
+     * When the word left the lexicon (a word [learnWord] had promoted), every
+     * learned next-word pair it is part of goes too (S5), it is announced, and
+     * the strip offers an undo for [UNDO_WINDOW_MS] that puts back exactly
+     * what was removed. A shipped word only loses its boost and stays offered,
+     * so there is nothing to announce or undo (M-5, R2-M2).
      *
      * [SwipeDictionary.forget] writes the learned-word file before it returns,
      * so it runs on IO; [persistLearned] then rebuilds the decoder's trie.
@@ -777,9 +780,13 @@ class ComposeInputMethodService : InputMethodService(),
         val previous = previousWord
         cancelUndo()
         serviceScope.launch {
+            var forgottenPairs: NextWordPredictor.ForgottenPairs? = null
             val forgotten = withContext(Dispatchers.IO) {
                 swipeDictionary.forget(word)?.also {
-                    if (previous != null) nextWordPredictor.unlearn(previous, it.word)
+                    // A word that left the lexicon must stop being predicted
+                    // from any context, not only after [previous] (S5). What
+                    // went is kept so undo restores exactly that (T10).
+                    if (it.leftLexicon) forgottenPairs = nextWordPredictor.forgetWord(it.word)
                 }
             } ?: return@launch
             // Saves the change and rebuilds the trie, so the word stops coming
@@ -790,6 +797,7 @@ class ComposeInputMethodService : InputMethodService(),
             undoForgetWord = word
             undoSnapshot = forgotten
             undoPrevious = previous
+            undoPredictorSnapshot = forgottenPairs
             forgottenEvent++
             keyboardView?.let { view ->
                 if (preferences.settings.value.hapticFeedback) {
@@ -804,12 +812,13 @@ class ComposeInputMethodService : InputMethodService(),
     /** Puts back exactly what the last forget took and clears the offer (M-5, R2-M2). */
     internal fun undoForget() {
         val snapshot = undoSnapshot ?: return
-        val previous = undoPrevious
+        val predictorSnapshot = undoPredictorSnapshot
         cancelUndo()
         serviceScope.launch {
             withContext(Dispatchers.IO) {
                 swipeDictionary.restore(snapshot)
-                if (previous != null) nextWordPredictor.learn(previous, snapshot.word)
+                // T10: restore only what the forget removed, never invent a pair.
+                predictorSnapshot?.let { nextWordPredictor.restorePairs(it) }
             }
             persistLearned()
             suggestionsRevision++
@@ -822,6 +831,7 @@ class ComposeInputMethodService : InputMethodService(),
         undoForgetWord = null
         undoSnapshot = null
         undoPrevious = null
+        undoPredictorSnapshot = null
     }
 
     /** Typing on, or moving to another field, ends the undo offer. */
@@ -1207,8 +1217,11 @@ class ComposeInputMethodService : InputMethodService(),
      * taught, and the lexicon only knows their lower-case spelling (S3).
      */
     internal fun nextWordSuggestions(previous: String): List<String> {
-        return nextWordPredictor.predict(previous, maxCount = NEXT_WORD_SUGGESTIONS)
-            .map { swipeDictionary.getDisplayForm(it) }
+        // Learned pairs count only toward real words (S4). One-letter words
+        // ("I", "a") and others the dictionary cannot hold are not its to judge.
+        return nextWordPredictor.predict(previous, maxCount = NEXT_WORD_SUGGESTIONS) { follower ->
+            SwipeDictionary.normalize(follower) == null || swipeDictionary.scoreOf(follower) > 0
+        }.map { swipeDictionary.getDisplayForm(it) }
     }
 
     /** Records [previous] → [word] for next-word prediction, if the field allows learning. */
