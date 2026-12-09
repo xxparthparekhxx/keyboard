@@ -2,11 +2,13 @@ package io.github.xxparthparekhxx.composekeyboard.input.voice
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.PI
 import kotlin.math.sin
 import java.io.File
+import java.nio.file.Files
 
 /**
  * D5: the recorder has to tell speech from room noise, otherwise Whisper
@@ -89,5 +91,52 @@ class VoiceRecorderTest {
         val recorder = VoiceRecorder(File(System.getProperty("java.io.tmpdir")))
         recorder.injectSamples(tone(3 * WavPcm.SAMPLE_RATE, 250.0))
         assertTrue(recorder.hasSpeech())
+    }
+
+    // --- V1: every recording gets its own file ------------------------------
+
+    @Test
+    fun `each recording is written to its own file`() {
+        val dir = Files.createTempDirectory("voice-recorder").toFile()
+        try {
+            val recorder = VoiceRecorder(dir)
+            recorder.injectSamples(tone(WavPcm.SAMPLE_RATE / 10, 250.0))
+
+            val first = recorder.writeWav()
+            val second = recorder.writeWav()
+
+            // Turning a transcription's cleanup loose must never be able to
+            // remove the clip a later dictation is about to read (V1).
+            assertNotEquals("two recordings must not share a path", first, second)
+            assertTrue(first.exists() && second.exists())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `a leftover clip from a killed process is swept but a live one is kept`() {
+        val dir = Files.createTempDirectory("voice-recorder").toFile()
+        try {
+            val stale = File(dir, "voice-killed.wav").apply {
+                writeBytes(ByteArray(44))
+                setLastModified(System.currentTimeMillis() - 2 * 60 * 60 * 1000L)
+            }
+            // A clip another dictation is transcribing right now: fresh, and
+            // deleting it would be the very bug this naming scheme prevents.
+            val live = File(dir, "voice-live.wav").apply { writeBytes(ByteArray(44)) }
+            val unrelated = File(dir, "clipboard.json").apply { writeBytes(ByteArray(2)) }
+
+            VoiceRecorder(dir).apply {
+                injectSamples(tone(WavPcm.SAMPLE_RATE / 10, 250.0))
+                writeWav()
+            }
+
+            assertFalse("a killed process's clip must not pile up", stale.exists())
+            assertTrue("a clip being transcribed must survive", live.exists())
+            assertTrue("only voice recordings are swept", unrelated.exists())
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 }

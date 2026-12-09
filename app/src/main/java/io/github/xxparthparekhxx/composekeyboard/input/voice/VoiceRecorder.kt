@@ -144,9 +144,26 @@ internal class VoiceRecorder(private val cacheDir: File) : RecorderSession {
     }
 
     override fun writeWav(): File {
-        val file = File(cacheDir, "voice-input.wav")
+        // Every recording gets its own file: a transcription's cleanup deletes
+        // the clip it was given, never the one a later dictation wrote (V1).
+        sweepStaleRecordings()
+        val file = File.createTempFile(FILE_PREFIX, FILE_SUFFIX, cacheDir)
         WavPcm.writeMono16(file, samples.copyOf(sampleCount))
         return file
+    }
+
+    /**
+     * Drops recordings left behind by a killed process. Only clips older than
+     * [STALE_RECORDING_MS] go: one a transcription is still reading is seconds
+     * old, and deleting that is exactly what the per-recording names prevent.
+     */
+    private fun sweepStaleRecordings() {
+        val cutoff = System.currentTimeMillis() - STALE_RECORDING_MS
+        cacheDir.listFiles { file ->
+            file.name.startsWith(FILE_PREFIX) &&
+                file.name.endsWith(FILE_SUFFIX) &&
+                file.lastModified() < cutoff
+        }?.forEach { it.delete() }
     }
 
     override fun elapsedMs(): Long = sampleCount * 1000L / WavPcm.SAMPLE_RATE
@@ -176,5 +193,15 @@ internal class VoiceRecorder(private val cacheDir: File) : RecorderSession {
         /** A knock or stop tap is a single window; real speech sustains several. */
         private const val SPEECH_WINDOWS_REQUIRED = 3
         const val MAX_SECONDS: Int = 30
+
+        /** Every recording is written to its own voice-*.wav in the cache dir. */
+        private const val FILE_PREFIX = "voice-"
+        private const val FILE_SUFFIX = ".wav"
+
+        /**
+         * Age at which a recording counts as a killed process's leftover. A clip
+         * being transcribed right now is seconds old, so it is never swept.
+         */
+        private const val STALE_RECORDING_MS = 60L * 60 * 1000
     }
 }
