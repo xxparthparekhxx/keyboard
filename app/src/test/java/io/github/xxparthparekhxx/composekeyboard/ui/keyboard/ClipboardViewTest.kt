@@ -1,14 +1,18 @@
 package io.github.xxparthparekhxx.composekeyboard.ui.keyboard
 
 import android.content.Context
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.unit.dp
 import io.github.xxparthparekhxx.composekeyboard.R
 import io.github.xxparthparekhxx.composekeyboard.data.ClipboardHistoryManager
 import io.github.xxparthparekhxx.composekeyboard.data.awaitHistory
@@ -160,6 +164,91 @@ class ClipboardViewTest {
         val remaining = awaitHistory(manager) { it.size == 1 }
         assertEquals(listOf("pinned keep"), remaining.map { it.text })
         assertTrue(remaining.single().isPinned)
+    }
+
+    @Test
+    fun touchTargets_headerAndClipActions_areAtLeast48dp() {
+        val manager = seedPinnedAndUnpinned()
+        composeRule.setContent {
+            ComposeKeyboardTheme {
+                ClipboardView(
+                    clipboardManager = manager,
+                    hapticEnabled = false,
+                    isSearching = false,
+                    searchQuery = "",
+                    onStartSearch = {},
+                    onClearQuery = {},
+                    onEndSearch = {},
+                    onClipSelected = {},
+                    onClose = {}
+                )
+            }
+        }
+
+        val searchButton = composeRule.onNodeWithContentDescription(
+            context.getString(R.string.desc_search_clipboard)
+        )
+        searchButton.assertWidthIsAtLeast(48.dp)
+        searchButton.assertHeightIsAtLeast(48.dp)
+
+        val clearButton = composeRule.onNodeWithText(context.getString(R.string.action_clear))
+        clearButton.assertWidthIsAtLeast(48.dp)
+        clearButton.assertHeightIsAtLeast(48.dp)
+
+        val abcButton = composeRule.onNodeWithText(context.getString(R.string.key_abc))
+        abcButton.assertWidthIsAtLeast(48.dp)
+        abcButton.assertHeightIsAtLeast(48.dp)
+
+        val pinButton = composeRule.onNodeWithContentDescription(context.getString(R.string.desc_pin_clip))
+        pinButton.assertWidthIsAtLeast(48.dp)
+        pinButton.assertHeightIsAtLeast(48.dp)
+
+        val deleteButton = composeRule.onAllNodesWithContentDescription(
+            context.getString(R.string.desc_delete_clip)
+        )[0]
+        deleteButton.assertWidthIsAtLeast(48.dp)
+        deleteButton.assertHeightIsAtLeast(48.dp)
+
+        clearButton.performClick()
+        composeRule.waitForIdle()
+
+        val confirmCancel = composeRule.onNodeWithText(context.getString(R.string.action_cancel))
+        confirmCancel.assertWidthIsAtLeast(48.dp)
+        confirmCancel.assertHeightIsAtLeast(48.dp)
+
+        val confirmClear = composeRule.onNodeWithText(context.getString(R.string.action_clear))
+        confirmClear.assertWidthIsAtLeast(48.dp)
+        confirmClear.assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun touchTargets_searchBarControls_areAtLeast48dp() {
+        val manager = seedPinnedAndUnpinned()
+        composeRule.setContent {
+            ComposeKeyboardTheme {
+                ClipboardView(
+                    clipboardManager = manager,
+                    hapticEnabled = false,
+                    isSearching = true,
+                    searchQuery = "pin",
+                    onStartSearch = {},
+                    onClearQuery = {},
+                    onEndSearch = {},
+                    onClipSelected = {},
+                    onClose = {}
+                )
+            }
+        }
+
+        val clearQueryButton = composeRule.onNodeWithContentDescription(
+            context.getString(R.string.desc_clear_search)
+        )
+        clearQueryButton.assertWidthIsAtLeast(48.dp)
+        clearQueryButton.assertHeightIsAtLeast(48.dp)
+
+        val cancelSearchButton = composeRule.onNodeWithText(context.getString(R.string.action_cancel))
+        cancelSearchButton.assertWidthIsAtLeast(48.dp)
+        cancelSearchButton.assertHeightIsAtLeast(48.dp)
     }
 
     private fun seedPinnedAndUnpinned(): ClipboardHistoryManager {

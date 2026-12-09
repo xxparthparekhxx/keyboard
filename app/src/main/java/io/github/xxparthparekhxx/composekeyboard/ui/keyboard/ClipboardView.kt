@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -42,6 +43,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -52,6 +54,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.xxparthparekhxx.composekeyboard.R
@@ -128,9 +131,9 @@ fun ClipboardView(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(46.dp)
+                    .height(48.dp)
                     .background(colors.headerBackground)
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    .padding(start = 8.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
@@ -182,34 +185,30 @@ fun ClipboardView(
                 }
 
                 if (searchQuery.isNotEmpty()) {
+                    val clearSearchDesc = stringResource(R.string.desc_clear_search)
                     Box(
                         modifier = Modifier
                             .clip(CircleShape)
-                            .clickable { onClearQuery() }
-                            .padding(4.dp),
+                            .semantics { contentDescription = clearSearchDesc }
+                            .clickable(role = Role.Button, onClick = onClearQuery)
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Default.Close,
-                            contentDescription = stringResource(R.string.desc_clear_search),
+                            contentDescription = null,
                             tint = colors.accentKeyTextColor,
                             modifier = Modifier.size(16.dp)
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.width(4.dp))
-
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(colors.accentKeyBackground)
-                        .clickable {
-                            triggerHaptic()
-                            onEndSearch()
-                        }
-                        .padding(horizontal = 8.dp, vertical = 4.dp),
-                    contentAlignment = Alignment.Center
+                ClipboardHeaderChip(
+                    backgroundColor = colors.accentKeyBackground,
+                    onClick = {
+                        triggerHaptic()
+                        onEndSearch()
+                    }
                 ) {
                     Text(
                         text = stringResource(R.string.action_cancel),
@@ -225,9 +224,9 @@ fun ClipboardView(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(44.dp)
+                    .height(48.dp)
                     .background(colors.headerBackground)
-                    .padding(horizontal = 12.dp),
+                    .padding(start = 12.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -242,16 +241,12 @@ fun ClipboardView(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(colors.accentKeyBackground)
-                            .clickable {
-                                triggerHaptic()
-                                confirmingClear = false
-                            }
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        contentAlignment = Alignment.Center
+                    ClipboardHeaderChip(
+                        backgroundColor = colors.accentKeyBackground,
+                        onClick = {
+                            triggerHaptic()
+                            confirmingClear = false
+                        }
                     ) {
                         Text(
                             text = stringResource(R.string.action_cancel),
@@ -260,18 +255,13 @@ fun ClipboardView(
                             fontWeight = FontWeight.SemiBold
                         )
                     }
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(colors.actionKeyBackground)
-                            .clickable {
-                                triggerHaptic()
-                                clipboardManager.clearAllUnpinned()
-                                confirmingClear = false
-                            }
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        contentAlignment = Alignment.Center
+                    ClipboardHeaderChip(
+                        backgroundColor = colors.actionKeyBackground,
+                        onClick = {
+                            triggerHaptic()
+                            clipboardManager.clearAllUnpinned()
+                            confirmingClear = false
+                        }
                     ) {
                         Text(
                             text = stringResource(R.string.action_clear),
@@ -286,13 +276,16 @@ fun ClipboardView(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(44.dp)
+                    .height(48.dp)
                     .background(colors.headerBackground)
-                    .padding(horizontal = 12.dp),
+                    .padding(start = 12.dp, end = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Icon(
                         imageVector = Icons.Default.ContentPaste,
                         contentDescription = null,
@@ -304,44 +297,39 @@ fun ClipboardView(
                         text = stringResource(R.string.clipboard_title),
                         color = colors.keyTextColor,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp
+                        fontSize = 14.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (history.isNotEmpty()) {
                         // Search icon button
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(colors.accentKeyBackground)
-                                .clickable {
-                                    triggerHaptic()
-                                    onStartSearch()
-                                }
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                            contentAlignment = Alignment.Center
+                        val searchClipboardDesc = stringResource(R.string.desc_search_clipboard)
+                        ClipboardHeaderChip(
+                            backgroundColor = colors.accentKeyBackground,
+                            modifier = Modifier.semantics { contentDescription = searchClipboardDesc },
+                            onClick = {
+                                triggerHaptic()
+                                onStartSearch()
+                            }
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Search,
-                                contentDescription = stringResource(R.string.desc_search_clipboard),
+                                contentDescription = null,
                                 tint = colors.accentKeyTextColor,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
                         // Clear unpinned
                         if (hasUnpinned) {
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(colors.accentKeyBackground)
-                                    .clickable {
-                                        triggerHaptic()
-                                        confirmingClear = true
-                                    }
-                                    .padding(horizontal = 8.dp, vertical = 4.dp),
-                                contentAlignment = Alignment.Center
+                            ClipboardHeaderChip(
+                                backgroundColor = colors.accentKeyBackground,
+                                onClick = {
+                                    triggerHaptic()
+                                    confirmingClear = true
+                                }
                             ) {
                                 Text(
                                     text = stringResource(R.string.action_clear),
@@ -350,20 +338,16 @@ fun ClipboardView(
                                 )
                             }
                         }
-                        Spacer(modifier = Modifier.width(8.dp))
                     }
 
                     // Return to ABC
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(colors.actionKeyBackground)
-                            .clickable {
-                                triggerHaptic()
-                                onClose()
-                            }
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
-                        contentAlignment = Alignment.Center
+                    ClipboardHeaderChip(
+                        backgroundColor = colors.actionKeyBackground,
+                        horizontalPadding = 10.dp,
+                        onClick = {
+                            triggerHaptic()
+                            onClose()
+                        }
                     ) {
                         Text(
                             text = stringResource(R.string.key_abc),
@@ -483,10 +467,14 @@ private fun ClipboardItemCard(
                 contentDescription = pasteDesc
             }
             .clickable { onPaste() }
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(start = 10.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f)) {
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(vertical = 6.dp)
+        ) {
             Text(
                 text = item.text,
                 color = colors.keyTextColor,
@@ -512,19 +500,11 @@ private fun ClipboardItemCard(
             }
         }
 
-        Spacer(modifier = Modifier.width(6.dp))
+        Spacer(modifier = Modifier.width(4.dp))
 
-        // Pin button
-        Box(
-            modifier = Modifier
-                .size(28.dp)
-                .clip(RoundedCornerShape(4.dp))
-                .semantics {
-                    role = Role.Button
-                    contentDescription = pinDesc
-                }
-                .clickable { onTogglePin() },
-            contentAlignment = Alignment.Center
+        ClipboardItemActionButton(
+            description = pinDesc,
+            onClick = onTogglePin
         ) {
             Icon(
                 imageVector = if (item.isPinned) Icons.Default.PushPin else Icons.Outlined.PushPin,
@@ -534,17 +514,9 @@ private fun ClipboardItemCard(
             )
         }
 
-        // Delete button
-        Box(
-            modifier = Modifier
-                .size(28.dp)
-                .clip(RoundedCornerShape(4.dp))
-                .semantics {
-                    role = Role.Button
-                    contentDescription = deleteDesc
-                }
-                .clickable { onDelete() },
-            contentAlignment = Alignment.Center
+        ClipboardItemActionButton(
+            description = deleteDesc,
+            onClick = onDelete
         ) {
             Icon(
                 imageVector = Icons.Default.Delete,
@@ -553,5 +525,51 @@ private fun ClipboardItemCard(
                 modifier = Modifier.size(16.dp)
             )
         }
+    }
+}
+
+/** Keeps header chips visually compact while guaranteeing a 48 dp touch target. */
+@Composable
+private fun ClipboardHeaderChip(
+    backgroundColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    horizontalPadding: Dp = 8.dp,
+    content: @Composable () -> Unit
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(6.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .background(backgroundColor)
+                .padding(horizontal = horizontalPadding, vertical = 4.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun ClipboardItemActionButton(
+    description: String,
+    onClick: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .semantics { contentDescription = description }
+            .clickable(role = Role.Button, onClick = onClick)
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        content()
     }
 }
