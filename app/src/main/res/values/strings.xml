@@ -44,7 +44,7 @@
     <string name="voice_permission_body">Android only grants the mic from the companion app, not from the keyboard overlay.</string>
     <string name="voice_allow_mic">Allow microphone</string>
     <string name="voice_settings_action">Open app settings</string>
-    <string name="voice_permission_denied_body">Android won’t ask again. Open this app’s settings to grant microphone access.</string>
+    <string name="voice_permission_denied_body">If Android no longer shows the permission prompt, open this app’s settings to grant microphone access.</string>
     <string name="voice_download_title">Download Whisper Tiny</string>
     <string name="voice_download_body">On-device English speech recognition. About 77 MB, stored only on this phone.</string>
     <string name="voice_download_body_metered">On-device English speech recognition. About 77 MB, stored only on this phone. You appear to be on mobile data — this download will count against it.</string>

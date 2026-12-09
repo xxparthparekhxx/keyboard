@@ -118,31 +118,30 @@ fun VoiceSetupScreen(modifier: Modifier = Modifier) {
     // whether this device supports Whisper, show nothing voice-specific.
     val supported = status.supported ?: return Unit
     val activity = LocalActivity.current
-    // Whether the mic permission has been asked for before. Before the first
-    // request the rationale flag is false too, so a fresh install would
-    // otherwise look like a permanent denial (U2).
-    var hasAsked by remember { mutableStateOf(MicPermissionAsked.isSet(context)) }
-    var rationaleAvailable by remember(activity) {
-        mutableStateOf(shouldShowMicRationale(activity))
-    }
-    fun markAsked() {
-        hasAsked = true
-        MicPermissionAsked.mark(context)
-    }
-    fun refreshRationale() {
-        val rationale = shouldShowMicRationale(activity)
-        rationaleAvailable = rationale
-        // If Android offers a rationale, the system already recorded a denial
-        // (including via CompanionApp's own launcher when opened from the keyboard).
-        if (rationale) markAsked()
+    // What earlier requests showed. Before the first request the rationale
+    // flag is false too, so a fresh install would otherwise look like a
+    // permanent denial (U2); and a dialog dismissed with Back also reports
+    // denied with no rationale, so one such result is not proof (R1R-7).
+    var memory by remember { mutableStateOf(MicPermissionRecord.load(context)) }
+    fun update(next: MicPermissionMemory) {
+        if (next == memory) return
+        memory = next
+        MicPermissionRecord.save(context, next)
     }
     // An observer added to a resumed screen gets ON_RESUME at once, so this
-    // also records a denial made before the page was first shown.
+    // also records a denial made before the page was first shown (including
+    // via CompanionApp's own launcher when opened from the keyboard), and a
+    // grant made in system settings.
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, activity) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                refreshRationale()
+                update(
+                    memory.onResume(
+                        granted = hasMicPermission(context),
+                        rationaleAvailable = shouldShowMicRationale(activity)
+                    )
+                )
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -152,13 +151,12 @@ fun VoiceSetupScreen(modifier: Modifier = Modifier) {
     // rememberVoiceStatus picks up the answer.
     val micLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { _ ->
-        markAsked()
-        refreshRationale()
+    ) { granted ->
+        update(memory.afterRequest(granted, shouldShowMicRationale(activity)))
     }
     val hasMic = status.hasMic
     val ready = status.ready
-    val permissionAction = micAction(hasMic, hasAsked, rationaleAvailable)
+    val permissionAction = micAction(hasMic, memory.blocked)
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -328,16 +326,48 @@ internal enum class VoiceMicAction {
 }
 
 /**
+ * What the setup screen has learned from earlier permission requests.
+ * [asked]: a request has been made (or a denial was seen). [blocked]: the
+ * system has stopped showing the dialog, as far as the screen can tell.
+ */
+internal data class MicPermissionMemory(val asked: Boolean = false, val blocked: Boolean = false)
+
+/**
+ * The memory after a permission request returns. Denied with no rationale is
+ * ambiguous: it is what a permanent denial returns, but also what a dialog
+ * dismissed with Back returns on Android 11+. So only a second such result,
+ * from a request made after an earlier one, counts as blocked (R1R-7).
+ */
+internal fun MicPermissionMemory.afterRequest(granted: Boolean, rationaleAvailable: Boolean): MicPermissionMemory =
+    when {
+        granted || rationaleAvailable -> MicPermissionMemory(asked = true, blocked = false)
+        asked -> copy(blocked = true)
+        else -> copy(asked = true)
+    }
+
+/**
+ * The memory when the screen resumes. A rationale means the system recorded a
+ * denial and will still show the dialog; a grant (say, in system settings)
+ * means any earlier block no longer applies.
+ */
+internal fun MicPermissionMemory.onResume(granted: Boolean, rationaleAvailable: Boolean): MicPermissionMemory =
+    when {
+        rationaleAvailable -> MicPermissionMemory(asked = true, blocked = false)
+        granted -> copy(blocked = false)
+        else -> this
+    }
+
+/**
  * Pure decision logic for [VoiceMicAction], so it can be tested without the
  * UI or a device (U2). A fresh install shows "Allow microphone"; once the
- * request has been made and the system will no longer show the rationale
- * dialog, requestPermission() returns denied without a dialog, so the screen
- * offers "Open app settings" instead of a button that does nothing.
+ * system has stopped showing the dialog ([MicPermissionMemory.blocked]),
+ * requestPermission() returns denied without a dialog, so the screen offers
+ * "Open app settings" instead of a button that does nothing.
  */
-internal fun micAction(hasMic: Boolean, hasAsked: Boolean, rationaleAvailable: Boolean): VoiceMicAction =
+internal fun micAction(hasMic: Boolean, blocked: Boolean): VoiceMicAction =
     when {
         hasMic -> VoiceMicAction.Allowed
-        hasAsked && !rationaleAvailable -> VoiceMicAction.OpenAppSettings
+        blocked -> VoiceMicAction.OpenAppSettings
         else -> VoiceMicAction.AllowMic
     }
 
@@ -353,19 +383,29 @@ private fun shouldShowMicRationale(activity: Activity?): Boolean =
         ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.RECORD_AUDIO)
 
 /**
- * Remembers that the microphone permission has been asked for at least once.
- * `shouldShowRequestPermissionRationale` is also false before the first
- * request, so without this flag a fresh install would jump straight to "Open
- * app settings" (U2).
+ * Persists [MicPermissionMemory] across visits. `shouldShowRequestPermissionRationale`
+ * is also false before the first request, so without the asked flag a fresh
+ * install would jump straight to "Open app settings" (U2); without the blocked
+ * flag each visit after a permanent denial would need a dead tap first.
  */
-internal object MicPermissionAsked {
+internal object MicPermissionRecord {
     private const val PREFS = "voice_setup_prefs"
-    private const val KEY = "mic_permission_asked"
+    private const val KEY_ASKED = "mic_permission_asked"
+    private const val KEY_BLOCKED = "mic_permission_blocked"
 
-    fun isSet(context: Context): Boolean = prefs(context).getBoolean(KEY, false)
+    fun load(context: Context): MicPermissionMemory {
+        val prefs = prefs(context)
+        return MicPermissionMemory(
+            asked = prefs.getBoolean(KEY_ASKED, false),
+            blocked = prefs.getBoolean(KEY_BLOCKED, false)
+        )
+    }
 
-    fun mark(context: Context) {
-        prefs(context).edit { putBoolean(KEY, true) }
+    fun save(context: Context, memory: MicPermissionMemory) {
+        prefs(context).edit {
+            putBoolean(KEY_ASKED, memory.asked)
+            putBoolean(KEY_BLOCKED, memory.blocked)
+        }
     }
 
     private fun prefs(context: Context): SharedPreferences =
