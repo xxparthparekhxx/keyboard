@@ -523,6 +523,28 @@ class ComposeInputMethodServiceTest {
         assertEquals(10, fake.caret)
     }
 
+    // R1T-5: the picked word stays glued to the address, so it is no context
+    // for a next word: a prediction would add the space T4 keeps out.
+    @Test
+    fun commitSuggestion_inAnEmailOrUrlField_leavesNoNextWordContext() {
+        val fake = FakeInputConnection()
+        fake.seed("john.sm")
+        val email = emailFieldInfo(caret = 7)
+        attachInput(fake, email)
+        service.onStartInputView(email, false)
+        service.commitSuggestion("small")
+        assertEquals("john.small", fake.text)
+        assertNull(service.previousWord)
+
+        val url = FakeInputConnection()
+        url.seed("example.co")
+        val uri = uriFieldInfo(caret = 10)
+        attachInput(url, uri)
+        service.onStartInputView(uri, false)
+        service.commitSuggestion("com")
+        assertNull(service.previousWord)
+    }
+
     @Test
     fun commitSuggestion_inAUrlField_addsNoTrailingSpace() {
         val fake = FakeInputConnection()
@@ -602,7 +624,9 @@ class ComposeInputMethodServiceTest {
         service.onStartInputView(info, false)
         service.swipeDictionary = SwipeDictionaryTest.createTestDictionary()
 
-        "quazzle frobnic ".forEach { service.handleTextInput(it.toString()) }
+        // Twice: one sighting is below both the promotion and the pair
+        // thresholds, so it would pass even where learning ran (R1T-3).
+        repeat(2) { "quazzle frobnic ".forEach { service.handleTextInput(it.toString()) } }
 
         assertEquals(0, service.swipeDictionary.scoreOf("quazzle"))
         assertTrue(service.nextWordPredictor.predict("quazzle").isEmpty())
@@ -616,7 +640,9 @@ class ComposeInputMethodServiceTest {
         service.onStartInputView(info, false)
         service.swipeDictionary = SwipeDictionaryTest.createTestDictionary()
 
-        "quibble flarnic ".forEach { service.handleTextInput(it.toString()) }
+        // Twice: one sighting is below both the promotion and the pair
+        // thresholds, so it would pass even where learning ran (R1T-3).
+        repeat(2) { "quibble flarnic ".forEach { service.handleTextInput(it.toString()) } }
 
         assertEquals(0, service.swipeDictionary.scoreOf("quibble"))
         assertTrue(service.nextWordPredictor.predict("quibble").isEmpty())
@@ -632,7 +658,9 @@ class ComposeInputMethodServiceTest {
         service.onStartInputView(info, false)
         service.swipeDictionary = SwipeDictionaryTest.createTestDictionary()
 
-        "snorkle blorptic ".forEach { service.handleTextInput(it.toString()) }
+        // Twice: one sighting is below both the promotion and the pair
+        // thresholds, so it would pass even where learning ran (R1T-3).
+        repeat(2) { "snorkle blorptic ".forEach { service.handleTextInput(it.toString()) } }
 
         assertEquals(0, service.swipeDictionary.scoreOf("snorkle"))
         assertTrue(service.nextWordPredictor.predict("snorkle").isEmpty())
@@ -759,6 +787,99 @@ class ComposeInputMethodServiceTest {
         assertEquals("hello huge world", fake.text)
         assertEquals(listOf(4 to 0), fake.deletions)
         assertEquals(listOf("big ", "huge "), fake.committedTexts)
+    }
+
+    // R1T-4: the trailing space a gesture adds before a word is an automatic
+    // space like the one after a picked word: closing punctuation goes onto
+    // the swiped word and the space stays before the next one ("big. world",
+    // not "big .world" or "big.world").
+    @Test
+    fun punctuationAfterSwipeBeforeAWord_takesBackTheTrailingSpace() {
+        val fake = FakeInputConnection()
+        fake.seed("hello world")
+        fake.caret = 6
+        val info = textFieldInfo(caret = 6)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.commitSwipeWord("big")
+
+        service.handleTextInput(".")
+
+        assertEquals("hello big. world", fake.text)
+        assertEquals(listOf(1 to 0), fake.deletions)
+        assertEquals(listOf("big ", ". "), fake.committedTexts)
+        assertEquals(11, fake.caret)
+    }
+
+    // R1T-4: a Space tapped out of habit after such a swipe is already there,
+    // so it is not typed a second time.
+    @Test
+    fun spaceAfterSwipeBeforeAWord_isNotDoubled() {
+        val fake = FakeInputConnection()
+        fake.seed("hello world")
+        fake.caret = 6
+        val info = textFieldInfo(caret = 6)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.commitSwipeWord("big")
+
+        service.handleTextInput(" ")
+
+        assertEquals("hello big world", fake.text)
+        assertEquals(listOf("big "), fake.committedTexts)
+        assertEquals(10, fake.caret)
+        assertEquals("big", service.previousWord)
+    }
+
+    // R1T-2: taking a swiped word back leaves the caret at the end of the word
+    // before it. Swiping again must pair the new word with that word, not with
+    // the one before it.
+    @Test
+    fun reswipe_afterTakingBackASwipedWord_learnsThePairWithTheWordBeforeIt() {
+        val fake = FakeInputConnection()
+        fake.seed("plinth ")
+        val info = textFieldInfo(caret = 7)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+
+        service.commitSwipeWord("vorpal")
+        service.commitSwipeWord("yup")
+        service.handleDelete()
+        assertEquals("plinth vorpal", fake.text)
+
+        // One sighting from before, so the re-swipe's pair is the second (S4).
+        service.nextWordPredictor.learn("vorpal", "gimble")
+        service.nextWordPredictor.learn("plinth", "gimble")
+        service.commitSwipeWord("gimble")
+
+        assertEquals("plinth vorpal gimble", fake.text)
+        assertEquals(listOf("gimble"), service.nextWordPredictor.predict("vorpal"))
+        assertFalse(service.nextWordPredictor.predict("plinth").contains("gimble"))
+        assertEquals("gimble", service.previousWord)
+        val commit = ReflectionHelpers.getField<Any>(service, "lastSwipeCommit")
+        assertEquals("vorpal", ReflectionHelpers.getField<String>(commit, "previous"))
+    }
+
+    // R1T-1: edge quotes and apostrophes are not part of a word's casing.
+    // Typed mid-sentence, where any casing counts as deliberate, they must
+    // not become the way the bare word is shown everywhere.
+    @Test
+    fun typedWordWithEdgePunctuation_midSentence_doesNotBecomeTheDisplayForm() {
+        val fake = FakeInputConnection()
+        fake.seed("my ")
+        val info = textFieldInfo(caret = 3)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.swipeDictionary = SwipeDictionaryTest.loadedDictionary(tmp.root, "dogs\t150\nhello\t140\n")
+
+        "dogs' bowl said 'hello' to 'Vexlon' ".forEach { service.handleTextInput(it.toString()) }
+
+        assertEquals("dogs", service.swipeDictionary.getDisplayForm("dogs"))
+        assertEquals(listOf("dogs"), service.swipeDictionary.getCompletions("dog"))
+        assertEquals("hello", service.swipeDictionary.getDisplayForm("hello"))
+        assertEquals(listOf("hello"), service.swipeDictionary.getCompletions("hel"))
+        // A deliberate capital still counts, without the quotes around it.
+        assertEquals("Vexlon", service.swipeDictionary.getDisplayForm("vexlon"))
     }
 
     @Test
@@ -1098,6 +1219,25 @@ class ComposeInputMethodServiceTest {
         repeat(4) { service.nextWordPredictor.learn("hi", "parth") }
 
         assertTrue(service.nextWordSuggestions("hi").contains("Parth"))
+    }
+
+    // R1T-8: only one-letter followers ("I", "a") are exempt from the
+    // known-word check. A longer word the dictionary cannot hold (accents,
+    // digits) could never be forgotten from the strip, so it is not offered.
+    @Test
+    fun nextWordSuggestions_skipAFollowerTheDictionaryCannotHold() {
+        val fake = FakeInputConnection()
+        val info = textFieldInfo(caret = 0)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.swipeDictionary = SwipeDictionaryTest.createTestDictionary()
+
+        repeat(2) { service.nextWordPredictor.learn("quexotl", "está") }
+        repeat(2) { service.nextWordPredictor.learn("quexotl", "a") }
+
+        val shown = service.nextWordSuggestions("quexotl")
+        assertFalse(shown.toString(), shown.contains("está"))
+        assertTrue(shown.toString(), shown.contains("a"))
     }
 
     @Test

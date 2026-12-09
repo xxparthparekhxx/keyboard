@@ -489,10 +489,13 @@ class TypingState(
         /**
          * The case an alternate is typed in. The long-press picker shows the
          * alternates through this and [onPopup] commits them through it, so the
-         * label and the character always agree (T2).
+         * label and the character always agree (T2). An alternate whose capital
+         * is not a single character ("ß" -> "SS") stays as it is: a pick types
+         * one character, and two would end the word being typed (R1T-6).
          */
         fun alternateCase(alt: String, mode: KeyboardMode): String = when (mode) {
-            KeyboardMode.UPPERCASE, KeyboardMode.CAPS_LOCKED -> alt.uppercase()
+            KeyboardMode.UPPERCASE, KeyboardMode.CAPS_LOCKED ->
+                alt.uppercase().takeIf { it.length == alt.length } ?: alt
             else -> alt
         }
 

@@ -186,8 +186,10 @@ class SwipeDictionary internal constructor(
     fun learn(rawWord: String, deliberateCasing: Boolean = false): Int? {
         val word = normalize(rawWord) ?: return null
         // The casing the user typed: the lexicon has no capitals, so this is
-        // the only record that a name is a name (A6).
-        val shown = rawWord.trim()
+        // the only record that a name is a name (A6). Taken from the same
+        // stripped word as the key, so dogs' or 'hello' never becomes how
+        // dogs or hello is shown (R1T-1).
+        val shown = trimWordEdges(rawWord.trim())
         synchronized(lock) {
             if (!isLoaded) return null
             val previousBoost = userBoosts[word] ?: 0
@@ -549,10 +551,17 @@ class SwipeDictionary internal constructor(
                 // unchanged (A6).
                 val parts = line.split('\t')
                 if (parts.size < 2) return@forEachLine
-                val word = parts[0]
-                val boost = parts[1].trim().toIntOrNull() ?: return@forEachLine
-                val display = parts.getOrNull(2)?.trim()?.takeIf { it.isNotEmpty() && it != word }
-                loaded[word] = LearnedWord(boost.coerceIn(0, MAX_BOOST), display)
+                val stored = parts[0]
+                val boost = parts[1].trim().toIntOrNull()?.coerceIn(0, MAX_BOOST) ?: return@forEachLine
+                // Builds before S2 learned debris like dogs' or 'hello under its
+                // own key, which forget() can no longer reach (it normalizes).
+                // Fold it into the bare word, keeping the larger boost; a casing
+                // recorded under such a key is debris too (R1T-7).
+                val word = normalize(stored) ?: return@forEachLine
+                val display = parts.getOrNull(2)?.trim()
+                    ?.takeIf { it.isNotEmpty() && it != word && stored == word }
+                val existing = loaded[word]
+                loaded[word] = LearnedWord(maxOf(boost, existing?.boost ?: 0), display ?: existing?.display)
             }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to read learned words", e)
@@ -678,16 +687,10 @@ class SwipeDictionary internal constructor(
 
         /** Lower-cases and strips anything the keyboard cannot produce by gesture. */
         fun normalize(raw: String): String? {
-            var word = raw.trim().lowercase()
             // Strip leading and trailing apostrophes and hyphens: typed debris
             // like 'yes' or dogs' must not become their own junk spellings (S2).
             // Inner apostrophes and hyphens (don't, well-known) are kept.
-            while (word.isNotEmpty() && (word.first() == '\'' || word.first() == '-')) {
-                word = word.substring(1)
-            }
-            while (word.isNotEmpty() && (word.last() == '\'' || word.last() == '-')) {
-                word = word.substring(0, word.length - 1)
-            }
+            val word = trimWordEdges(raw.trim().lowercase())
             if (word.length < 2 || word.length > MAX_WORD_LENGTH) return null
             var letters = 0
             for (c in word) {
@@ -699,6 +702,10 @@ class SwipeDictionary internal constructor(
             }
             return if (letters >= 2) word else null
         }
+
+        /** [word] without its leading and trailing apostrophes and hyphens. */
+        private fun trimWordEdges(word: String): String =
+            word.trim { it == '\'' || it == '-' }
 
         /** Letter-key indices for a word, ignoring apostrophes and hyphens. */
         fun keySequenceOf(word: String): ByteArray? {

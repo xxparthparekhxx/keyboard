@@ -633,6 +633,26 @@ class TypingStateTest {
         assertEquals(KeyboardMode.CAPS_LOCKED, s.mode)
     }
 
+    // R1T-6: "ß".uppercase() is "SS", two characters. A pick types one
+    // character, so an alternate without a one-character capital stays as is,
+    // and the picker shows exactly what it types.
+    @Test
+    fun popupOfSharpS_underShiftOrCapsLock_typesOneCharacter() {
+        val s = state()
+        s.onKey(KeyType.Shift)
+        assertEquals("ß", TypingState.alternateCase("ß", s.mode))
+        s.onPopup("ß")
+        assertEquals(listOf("text:ß"), actions.log)
+
+        s.onKey(KeyType.Shift)
+        now += 100
+        s.onKey(KeyType.Shift)
+        assertEquals(KeyboardMode.CAPS_LOCKED, s.mode)
+        assertEquals("ß", TypingState.alternateCase("ß", s.mode))
+        s.onPopup("ß")
+        assertEquals(listOf("text:ß", "text:ß"), actions.log)
+    }
+
     @Test
     fun popupInAnAllCapsField_keepsShiftOn() {
         val s = state()

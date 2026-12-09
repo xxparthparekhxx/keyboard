@@ -638,6 +638,10 @@ class ComposeInputMethodService : InputMethodService(),
         // in between, the word belongs to a field that no longer has focus.
         if (!inputViewVisible) return
         val ic = currentInputConnection ?: return
+        // A word read back from the editor that the caret sits at the end of
+        // (after a swiped word was taken back, or a caret move) is the word
+        // this one follows (R1T-2).
+        val rereadWord = currentWord.takeUnless { currentWordTypedHere }
         // Letters tapped before the gesture are abandoned, not learned.
         currentWord = ""
         currentWordTypedHere = true
@@ -658,8 +662,12 @@ class ComposeInputMethodService : InputMethodService(),
         ic.commitText(committed, 1)
         ic.endBatchEdit()
         selection.onCommitText(committed.length)
+        // The space before a following word is this keyboard's own, like the
+        // one after a picked word: closing punctuation takes it back, and a
+        // Space tapped next does not double it (R1T-4).
+        autoSpaceAtCaret = needsTrailingSpace
 
-        val previous = previousWord
+        val previous = if (needsSpace && !rereadWord.isNullOrEmpty()) rereadWord else previousWord
         lastSwipeCommit = SwipeCommit(word, needsSpace, needsTrailingSpace, previous)
         learnPair(previous, word)
         previousWord = word
@@ -759,7 +767,10 @@ class ComposeInputMethodService : InputMethodService(),
         currentWord = ""
         currentWordTypedHere = true
         currentWordOpenedUnderShift = false
-        previousWord = word
+        // In an e-mail or URL field the word stays glued to the address, so it
+        // is no context for a next word: a prediction tapped there would bring
+        // the space T4 keeps out (R1T-5).
+        previousWord = if (fieldTakesTrailingSpace()) word else null
     }
 
     /**
@@ -867,12 +878,23 @@ class ComposeInputMethodService : InputMethodService(),
         // keyboard added after it: "hello ." becomes "hello." (A5). Quotes are
         // ambiguous — they may open a quotation — so they keep the space (L-1).
         if (wasAutoSpace && text.length == 1 && isClosingPunctuation(text[0]) && textBeforeCaretIs(ic, " ")) {
+            // Before a following word the space stays between the two:
+            // "big |world" + "." is "big. |world", not "big.world" (R1T-4).
+            val next = readTextAfterCaret(ic, 1).firstOrNull()
+            val replacement = if (next != null && WordContext.isWordChar(next)) "$text " else text
             ic.beginBatchEdit()
             ic.deleteSurroundingText(1, 0)
-            ic.commitText(text, 1)
+            ic.commitText(replacement, 1)
             ic.endBatchEdit()
             selection.onDeleteBefore(1)
-            selection.onCommitText(text.length)
+            selection.onCommitText(replacement.length)
+            trackInput(text)
+            return
+        }
+
+        // A Space tapped out of habit after a gesture that already put one
+        // before the next word: the space is there, so nothing is typed (R1T-4).
+        if (wasSwipe && wasAutoSpace && isSpace && textBeforeCaretIs(ic, " ")) {
             trackInput(text)
             return
         }
@@ -1218,9 +1240,11 @@ class ComposeInputMethodService : InputMethodService(),
      */
     internal fun nextWordSuggestions(previous: String): List<String> {
         // Learned pairs count only toward real words (S4). One-letter words
-        // ("I", "a") and others the dictionary cannot hold are not its to judge.
+        // ("I", "a") are too short for the dictionary, so they are not its to
+        // judge. A longer word it cannot hold (accents, digits) is not offered:
+        // it could never be forgotten from the strip (R1T-8).
         return nextWordPredictor.predict(previous, maxCount = NEXT_WORD_SUGGESTIONS) { follower ->
-            SwipeDictionary.normalize(follower) == null || swipeDictionary.scoreOf(follower) > 0
+            follower.length == 1 || swipeDictionary.scoreOf(follower) > 0
         }.map { swipeDictionary.getDisplayForm(it) }
     }
 

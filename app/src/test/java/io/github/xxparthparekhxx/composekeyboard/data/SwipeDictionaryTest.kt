@@ -101,6 +101,30 @@ class SwipeDictionaryTest {
         assertEquals(0, dict.scoreOf("dogs'"))
     }
 
+    // R1T-7: builds before S2 learned debris like dogs' and 'hello under their
+    // own keys. Loaded as they are, those entries could never be forgotten
+    // (forget and isForgettable normalize their argument), so the load folds
+    // each into its bare word, keeping the larger boost.
+    @Test
+    fun load_foldsLegacyEdgePunctuationIntoTheBareWord() {
+        val dir = newTempDir()
+        File(dir, userWordsFileName()).writeText(
+            "dogs'\t18\ndogs\t6\n'hello\t12\n'hello'\t6\na'\t12\n"
+        )
+        val dict = loadedDictionary(dir, "dogs\t150\n")
+
+        // The larger boost wins: 150 + 18.
+        assertEquals(168, dict.scoreOf("dogs"))
+        assertEquals(0, dict.scoreOf("dogs'"))
+        val words = dict.allWords().first
+        assertFalse("legacy spellings must not reach the trie: $words", words.any { it.startsWith("'") || it.endsWith("'") })
+        // 'hello (12) promoted as hello, so the strip can take it back.
+        assertEquals(120 + 12, dict.scoreOf("hello"))
+        assertTrue(dict.isForgettable("'hello"))
+        assertNotNull(dict.forget("'hello"))
+        assertEquals(0, dict.scoreOf("hello"))
+    }
+
     @Test
     fun keySequenceOf_validWord_returnsIndices() {
         val result = SwipeDictionary.keySequenceOf("cat")
