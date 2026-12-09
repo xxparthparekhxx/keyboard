@@ -35,6 +35,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -78,8 +79,16 @@ fun ClipboardView(
     val colors = LocalKeyboardColors.current
     val view = LocalView.current
     val history by clipboardManager.history.collectAsState()
+    var confirmingClear by remember { mutableStateOf(false) }
+    val hasUnpinned = remember(history) { history.any { !it.isPinned } }
     var pinLimitNoticeSeq by remember { mutableIntStateOf(0) }
     val pinLimitMessage = stringResource(R.string.clip_pin_limit, ClipboardHistoryManager.MAX_PINNED)
+
+    LaunchedEffect(isSearching, hasUnpinned) {
+        if (isSearching || !hasUnpinned) {
+            confirmingClear = false
+        }
+    }
 
     LaunchedEffect(clipboardManager) {
         clipboardManager.pinLimitReached.collect {
@@ -210,6 +219,69 @@ fun ClipboardView(
                     )
                 }
             }
+        } else if (confirmingClear) {
+            // Confirm inline rather than opening a system dialog from the IME window,
+            // and rather than holding deleted plaintext in memory for an undo timeout.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp)
+                    .background(colors.headerBackground)
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = stringResource(R.string.clip_confirm_title),
+                    color = colors.keyTextColor,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(colors.accentKeyBackground)
+                            .clickable {
+                                triggerHaptic()
+                                confirmingClear = false
+                            }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = stringResource(R.string.action_cancel),
+                            color = colors.accentKeyTextColor,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(colors.actionKeyBackground)
+                            .clickable {
+                                triggerHaptic()
+                                clipboardManager.clearAllUnpinned()
+                                confirmingClear = false
+                            }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = stringResource(R.string.action_clear),
+                            color = colors.actionKeyTextColor,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
         } else {
             Row(
                 modifier = Modifier
@@ -257,25 +329,26 @@ fun ClipboardView(
                                 modifier = Modifier.size(16.dp)
                             )
                         }
-                        Spacer(modifier = Modifier.width(6.dp))
-
                         // Clear unpinned
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(colors.accentKeyBackground)
-                                .clickable {
-                                    triggerHaptic()
-                                    clipboardManager.clearAllUnpinned()
-                                }
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = stringResource(R.string.action_clear),
-                                color = colors.accentKeyTextColor,
-                                fontSize = 12.sp
-                            )
+                        if (hasUnpinned) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(colors.accentKeyBackground)
+                                    .clickable {
+                                        triggerHaptic()
+                                        confirmingClear = true
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.action_clear),
+                                    color = colors.accentKeyTextColor,
+                                    fontSize = 12.sp
+                                )
+                            }
                         }
                         Spacer(modifier = Modifier.width(8.dp))
                     }
