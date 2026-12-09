@@ -1194,11 +1194,15 @@ class ComposeInputMethodService : InputMethodService(),
      * - a leading capital is only when the word began mid-sentence with shift
      *   off ("London" in "I live in London"). A sentence-start capital is
      *   ordinary sentence case, even where the field has no caps flags.
+     *
+     * Edge quotes and apostrophes are not part of the word: in "'Hello'" the
+     * capital is still the first letter's (R2T-1).
      */
     private fun isDeliberateCasing(word: String, openedUnderShift: Boolean, atSentenceStart: Boolean): Boolean {
-        val letters = word.filter { it.isLetter() }
+        val bare = SwipeDictionary.trimWordEdges(word)
+        val letters = bare.filter { it.isLetter() }
         if (letters.length > 1 && letters.all { it.isUpperCase() }) return false
-        if (word.drop(1).any { it.isUpperCase() }) return true
+        if (bare.drop(1).any { it.isUpperCase() }) return true
         return !openedUnderShift && !atSentenceStart
     }
 

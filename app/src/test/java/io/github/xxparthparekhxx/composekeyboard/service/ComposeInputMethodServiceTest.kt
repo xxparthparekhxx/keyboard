@@ -882,6 +882,42 @@ class ComposeInputMethodServiceTest {
         assertEquals("Vexlon", service.swipeDictionary.getDisplayForm("vexlon"))
     }
 
+    // R2T-1: at a sentence start, the capital in 'Hello' is sentence case. The
+    // leading quote must not make it look like a capital inside the word.
+    @Test
+    fun quotedWordAtASentenceStart_doesNotBecomeTheDisplayForm() {
+        for (start in listOf("", "Hi. ")) {
+            val fake = FakeInputConnection()
+            fake.seed(start)
+            val info = textFieldInfo(caret = start.length)
+            attachInput(fake, info)
+            service.onStartInputView(info, false)
+            service.swipeDictionary = SwipeDictionaryTest.loadedDictionary(
+                tmp.newFolder(), "hello\t140\nsaid\t150\n"
+            )
+
+            "'Hello,' she said ".forEach { service.handleTextInput(it.toString()) }
+
+            assertEquals("after \"$start\"", "hello", service.swipeDictionary.getDisplayForm("hello"))
+            assertEquals(listOf("hello"), service.swipeDictionary.getCompletions("hel"))
+        }
+    }
+
+    // R2T-1: trimming the quotes must not hide a capital the user did type.
+    @Test
+    fun quotedWordWithInnerCapital_midSentence_keepsItsCasing() {
+        val fake = FakeInputConnection()
+        fake.seed("my ")
+        val info = textFieldInfo(caret = 3)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.swipeDictionary = SwipeDictionaryTest.loadedDictionary(tmp.root, "trip\t150\n")
+
+        "'McDonald' trip ".forEach { service.handleTextInput(it.toString()) }
+
+        assertEquals("McDonald", service.swipeDictionary.getDisplayForm("mcdonald"))
+    }
+
     @Test
     fun backspace_afterSwipe_whenTextChangedUnreported_deletesOneGraphemeOnly() {
         val fake = FakeInputConnection()
