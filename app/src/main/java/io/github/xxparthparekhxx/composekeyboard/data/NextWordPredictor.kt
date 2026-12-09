@@ -13,10 +13,12 @@ import java.io.InputStream
  * `ml/tools/build_next_words.py` from C4) gives P(next | previous) for the
  * 20k most common words, so prediction works out of the box. On top of it,
  * the pairs this user types are learned: each sighting adds [USER_WEIGHT]
- * thousandths, so a pair typed a few times outranks the generic table. User
- * learning is driven by the service and gated exactly like [SwipeDictionary]
- * learning (no passwords, terminals or incognito fields), and it stays on the
- * device: the learned file is excluded from backups like the learned words.
+ * thousandths, but a pair only counts once it has been seen twice — a single
+ * sighting is stored but not used by [predict]. Followers that are neither in
+ * the lexicon nor promoted are skipped entirely. User learning is driven by
+ * the service and gated exactly like [SwipeDictionary] learning (no passwords,
+ * terminals or incognito fields), and it stays on the device: the learned file
+ * is excluded from backups like the learned words.
  *
  * Bounded on both axes so it cannot grow over the lifetime of a device:
  * at most [MAX_FOLLOWERS] followers per word, and at most [MAX_CONTEXTS]
@@ -27,7 +29,13 @@ import java.io.InputStream
  */
 class NextWordPredictor internal constructor(
     private val file: File,
-    private val openSeed: (() -> InputStream)? = null
+    private val openSeed: (() -> InputStream)? = null,
+    /**
+     * Whether a learned follower is in the lexicon or promoted, so pairs to
+     * unknown followers are stored but not predicted (S4). Null means no
+     * follower filter: every pair that meets the sighting threshold counts.
+     */
+    private val isKnownWord: ((String) -> Boolean)? = null
 ) {
 
     /** One context's shipped followers, best first, in display casing. */
@@ -141,6 +149,11 @@ class NextWordPredictor internal constructor(
                 }
             }
             learned?.forEach { (key, count) ->
+                // Below two sightings the pair is stored but not used (S4), and
+                // a follower that is neither in the lexicon nor promoted is
+                // skipped entirely.
+                if (count < 2) return@forEach
+                if (isKnownWord != null && !isKnownWord(key)) return@forEach
                 scores[key] = (scores[key] ?: 0) + count * USER_WEIGHT
                 if (key !in shown) shown[key] = displayForms[key] ?: key
             }
@@ -241,7 +254,8 @@ class NextWordPredictor internal constructor(
         /**
          * What one sighting of a pair typed by this user is worth, in the
          * shipped table's thousandths. 150 is a 15-point boost each time:
-         * typed twice, a pair beats almost any generic follower.
+         * typed twice, a pair beats almost any generic follower — but only
+         * the second sighting counts toward [predict] (S4).
          */
         const val USER_WEIGHT = 150
 

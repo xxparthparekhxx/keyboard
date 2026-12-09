@@ -1,6 +1,7 @@
 package io.github.xxparthparekhxx.composekeyboard.data
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -17,24 +18,27 @@ class NextWordPredictorTest {
     @get:Rule
     val tmp = TemporaryFolder()
 
-    private fun predictor(file: File = File(tmp.root, "pairs.txt")) =
-        NextWordPredictor(file).also { it.load() }
+    private fun predictor(
+        file: File = File(tmp.root, "pairs.txt"),
+        isKnownWord: ((String) -> Boolean)? = null
+    ) =
+        NextWordPredictor(file, isKnownWord = isKnownWord).also { it.load() }
 
     @Test
     fun predict_ranksFollowersByHowOftenTheyFollowed() {
         val p = predictor()
         repeat(3) { p.learn("good", "morning") }
         repeat(2) { p.learn("good", "night") }
-        p.learn("good", "luck")
+        repeat(2) { p.learn("good", "luck") }
 
-        assertEquals(listOf("morning", "night", "luck"), p.predict("good"))
+        assertEquals(listOf("morning", "luck", "night"), p.predict("good"))
         assertEquals(listOf("morning"), p.predict("good", maxCount = 1))
     }
 
     @Test
     fun predict_isCaseInsensitiveAndUnknownWordsPredictNothing() {
         val p = predictor()
-        p.learn("I", "am")
+        repeat(2) { p.learn("I", "am") }
         assertEquals(listOf("am"), p.predict("i"))
         assertEquals(listOf("am"), p.predict("I"))
         assertTrue(p.predict("unknown").isEmpty())
@@ -53,7 +57,7 @@ class NextWordPredictorTest {
     @Test
     fun unlearn_takesBackOneSighting() {
         val p = predictor()
-        repeat(2) { p.learn("see", "you") }
+        repeat(3) { p.learn("see", "you") }
         p.unlearn("see", "you")
         assertEquals(listOf("you"), p.predict("see"))
         p.unlearn("see", "you")
@@ -66,7 +70,7 @@ class NextWordPredictorTest {
         repeat(NextWordPredictor.MAX_FOLLOWERS) { i ->
             repeat(2) { p.learn("the", "word" + ('a' + i)) }
         }
-        p.learn("the", "newcomer")
+        repeat(2) { p.learn("the", "newcomer") }
 
         val all = p.predict("the", maxCount = 100)
         assertEquals(NextWordPredictor.MAX_FOLLOWERS, all.size)
@@ -78,11 +82,12 @@ class NextWordPredictorTest {
         val file = File(tmp.root, "pairs.txt")
         val first = predictor(file)
         repeat(2) { first.learn("thank", "you") }
-        first.learn("thank", "goodness")
+        repeat(2) { first.learn("thank", "goodness") }
         first.persist()
 
         val second = predictor(file)
-        assertEquals(listOf("you", "goodness"), second.predict("thank"))
+        // Same score; alphabetical tie-break puts "goodness" first.
+        assertEquals(listOf("goodness", "you"), second.predict("thank"))
     }
 
     @Test
@@ -90,7 +95,7 @@ class NextWordPredictorTest {
         val file = File(tmp.root, "pairs.txt")
         file.writeText("keep\tme\t5\n")
         val p = NextWordPredictor(file)
-        p.learn("new", "pair")
+        repeat(2) { p.learn("new", "pair") }
         p.persist()
         assertEquals("keep\tme\t5\n", file.readText())
 
@@ -139,6 +144,32 @@ class NextWordPredictorTest {
         assertNull(NextWordPredictor.normalize("--"))
     }
 
+    // --- S4: a learned pair only counts once seen twice ---
+
+    @Test
+    fun singleSighting_isStoredButNotPredicted() {
+        val p = predictor()
+        p.learn("i", "thikn")
+        assertTrue("one sighting must not appear in predictions", p.predict("i").isEmpty())
+        // But it is stored: a second sighting makes it count.
+        p.learn("i", "thikn")
+        assertFalse("two sightings must appear in predictions", p.predict("i").isEmpty())
+    }
+
+    @Test
+    fun twoSightings_ofKnownFollower_appearInPredictions() {
+        val p = predictor(isKnownWord = { it == "hello" })
+        repeat(2) { p.learn("i", "hello") }
+        assertEquals(listOf("hello"), p.predict("i"))
+    }
+
+    @Test
+    fun followerNotInLexicon_isNotPredictedEvenAfterTwoSightings() {
+        val p = predictor(isKnownWord = { it == "hello" })
+        repeat(2) { p.learn("i", "thikn") }
+        assertTrue("unknown follower must not appear in predictions", p.predict("i").isEmpty())
+    }
+
     // --- shipped table ------------------------------------------------------
 
     private val seedText = """
@@ -162,10 +193,10 @@ class NextWordPredictorTest {
     @Test
     fun learnedPairs_outrankTheSeedAndMergeWithIt() {
         val p = seeded()
-        p.learn("good", "night")
+        repeat(2) { p.learn("good", "night") }
         assertEquals(listOf("night", "morning", "luck"), p.predict("good"))
 
-        p.learn("good", "game")
+        repeat(2) { p.learn("good", "game") }
         assertEquals("game", p.predict("good", maxCount = 5)[1])
     }
 
@@ -173,7 +204,7 @@ class NextWordPredictorTest {
     fun learnedWords_takeTheSeedsCasing() {
         val p = seeded()
         p.learn("i", "think")
-        p.learn("so", "i")
+        repeat(2) { p.learn("so", "i") }
         assertEquals(listOf("I"), p.predict("so"))
     }
 
@@ -190,7 +221,7 @@ class NextWordPredictorTest {
     fun brokenSeed_onlyCostsTheHeadStart() {
         val p = NextWordPredictor(File(tmp.root, "pairs.txt"), openSeed = { error("no asset") })
         p.load()
-        p.learn("good", "game")
+        repeat(2) { p.learn("good", "game") }
         assertEquals(listOf("game"), p.predict("good"))
     }
 
