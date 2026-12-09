@@ -33,6 +33,37 @@ class SwipeDictionaryBlocklistTest {
         "retard", "retards", "retarded"
     )
 
+    /** Sample of S1 slurs and profane compounds that must also be blocked. */
+    private val newlyBlockedSample = setOf(
+        // Slurs
+        "kike", "kikes",
+        "gook", "gooks",
+        "paki", "pakis",
+        "tranny", "trannies", "trannie",
+        "wetback", "wetbacks",
+        "towelhead",
+        "raghead", "ragheads",
+        "darkie", "darkies", "darky",
+        "nigra",
+        "pickaninny",
+        "shemale", "shemales", "she-male",
+        "jigaboo", "chinaman", "chinamen", "slant-eyed", "ching-chong", "chinky",
+        "polack", "polacks", "yid", "yids", "sheeny", "jewboy", "jew-boy",
+        "injun", "injuns", "half-caste", "half-castes",
+        "honky", "honkey", "honkies", "ofay", "bohunk",
+        "kaffir", "kaffirs", "coolie", "coolies", "boong", "golliwog",
+        "pikey", "pikeys", "gyppo", "gippo", "gypo", "gypos",
+        "eyetie", "eyeties", "lesbo", "poofter", "poofters", "maricon",
+        "nancy-boy", "pansy-ass", "gay-ass", "cracker-ass", "coon-ass",
+        "wigger", "nigs", "mongoloid", "mongoloids", "tard", "tards",
+        // Profane compounds on existing stems
+        "motherfuck", "motherfucka", "motherfuckin", "motherfucking",
+        "cocksucking", "cock-sucker", "cock-sucking",
+        "dipshit", "dipshits", "bullshit", "shit-faced", "shitfaced",
+        "fuckhead", "fuckheads", "fuckup", "fuck-up", "fuck-ups",
+        "fucktard", "fucktards", "clusterfuck"
+    )
+
     @Before
     fun clearLearnedWords() {
         File(context.filesDir, "swipe_user_words.txt").delete()
@@ -64,7 +95,7 @@ class SwipeDictionaryBlocklistTest {
             .map { it.substringBefore('\t') }
             .toSet()
         assertTrue("expected a full lexicon, found ${words.size} entries", words.size > 100_000)
-        for (word in audited) {
+        for (word in audited + newlyBlockedSample) {
             assertTrue("$word missing from swipe_words.txt; the filter test proves nothing", word in words)
         }
     }
@@ -74,6 +105,7 @@ class SwipeDictionaryBlocklistTest {
         val dictionary = newDictionary()
         val offered = dictionary.allWords().first.toSet()
         assertEquals(emptySet<String>(), offered.intersect(audited))
+        assertEquals(emptySet<String>(), offered.intersect(newlyBlockedSample))
     }
 
     @Test
@@ -88,6 +120,49 @@ class SwipeDictionaryBlocklistTest {
                 completions.none { it in audited }
             )
         }
+
+        val fourLetterPrefixes = listOf(
+            "tran", "wetb", "dark", "gook", "paki", "kike", "shem", "towe",
+            "ragh", "moth", "cock", "fuck", "dips", "shit", "pola", "honk",
+            "mong", "poof", "bull", "clus", "chin", "jiga"
+        )
+        for (prefix in fourLetterPrefixes) {
+            val completions = dictionary.getCompletions(prefix)
+            assertTrue(
+                "newly blocked words offered for \"$prefix\": $completions",
+                completions.none { it in newlyBlockedSample }
+            )
+        }
+    }
+
+    @Test
+    fun shippedLexicon_blocksAllWordsStartingWithGuardedStems() {
+        val guardedStems = listOf(
+            "motherfuck", "cocksuck", "nigger", "faggot",
+            "fuck", "shit", "cunt", "kike", "trann",
+            "wetback", "towelhead", "raghead", "shemale"
+        )
+        val allowListed = setOf(
+            // Non-profane / non-English / culinary / breed words starting with "shit"
+            "shita", "shitai", "shitake", "shitaragi", "shiteru", "shitzu",
+            // Non-English word starting with "kike"
+            "kiken"
+        )
+        val shippedWords = asset("swipe_words.txt").readLines(Charsets.UTF_8)
+            .filter { it.isNotEmpty() && it[0] != '#' && '\t' in it }
+            .map { it.substringBefore('\t') }
+        val offered = newDictionary().allWords().first.toSet()
+
+        val unblocked = shippedWords.filter { word ->
+            guardedStems.any { stem -> word.startsWith(stem) } &&
+                word !in allowListed &&
+                word in offered
+        }
+        assertEquals(
+            "Shipped lexicon words starting with guarded stems must be blocked or allow-listed",
+            emptyList<String>(),
+            unblocked
+        )
     }
 
     @Test
