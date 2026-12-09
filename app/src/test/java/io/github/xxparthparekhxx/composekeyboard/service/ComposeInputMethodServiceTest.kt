@@ -976,6 +976,32 @@ class ComposeInputMethodServiceTest {
         assertEquals("vorpal", ReflectionHelpers.getField<String>(commit, "previous"))
     }
 
+    // R2T-3: with the caret inside a word, the re-read text before it is a
+    // fragment. A gesture there must not learn the fragment as a context, nor
+    // fall back to the word before it.
+    @Test
+    fun swipe_withTheCaretInsideAWord_learnsNoPair() {
+        val fake = FakeInputConnection()
+        fake.seed("skreel plorgen")
+        fake.caret = 11
+        val info = textFieldInfo(caret = 11)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        assertEquals("plor", service.currentWord)
+
+        // One sighting each from before, so a pair learned here would be the
+        // second and show up in predictions (S4).
+        service.nextWordPredictor.learn("plor", "wibbet")
+        service.nextWordPredictor.learn("skreel", "wibbet")
+        service.commitSwipeWord("wibbet")
+
+        assertEquals("skreel plor wibbet gen", fake.text)
+        assertTrue(service.nextWordPredictor.predict("plor").isEmpty())
+        assertTrue(service.nextWordPredictor.predict("skreel").isEmpty())
+        val commit = ReflectionHelpers.getField<Any>(service, "lastSwipeCommit")
+        assertNull(ReflectionHelpers.getField<String>(commit, "previous"))
+    }
+
     // R1T-1: edge quotes and apostrophes are not part of a word's casing.
     // Typed mid-sentence, where any casing counts as deliberate, they must
     // not become the way the bare word is shown everywhere.

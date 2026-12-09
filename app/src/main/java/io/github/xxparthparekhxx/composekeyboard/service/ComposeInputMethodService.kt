@@ -667,7 +667,14 @@ class ComposeInputMethodService : InputMethodService(),
         // Space tapped next does not double it (R1T-4).
         autoSpaceAtCaret = needsTrailingSpace
 
-        val previous = if (needsSpace && !rereadWord.isNullOrEmpty()) rereadWord else previousWord
+        // With the caret inside a word ("say hel|lo") the re-read word is only
+        // a fragment, and neither it nor the word before it is what this one
+        // follows, so no pair is learned (R2T-3).
+        val previous = when {
+            needsTrailingSpace && !rereadWord.isNullOrEmpty() -> null
+            needsSpace && !rereadWord.isNullOrEmpty() -> rereadWord
+            else -> previousWord
+        }
         lastSwipeCommit = SwipeCommit(word, needsSpace, needsTrailingSpace, previous)
         learnPair(previous, word)
         previousWord = word
