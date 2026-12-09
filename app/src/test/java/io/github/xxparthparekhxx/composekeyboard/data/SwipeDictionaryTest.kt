@@ -1,5 +1,6 @@
 package io.github.xxparthparekhxx.composekeyboard.data
 
+import io.github.xxparthparekhxx.composekeyboard.input.swipe.SwipeConstants
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -301,7 +302,8 @@ class SwipeDictionaryTest {
         fun loadedDictionary(
             filesDir: File,
             lexicon: String,
-            blocklist: String = ""
+            blocklist: String = "",
+            maxLearnedWords: Int = SwipeConstants.MAX_LEARNED_WORDS
         ): SwipeDictionary {
             val dict = SwipeDictionary(
                 DummyContext(filesDir),
@@ -311,7 +313,8 @@ class SwipeDictionaryTest {
                         "blocked_words.txt" -> blocklist.byteInputStream()
                         else -> throw java.io.FileNotFoundException(name)
                     }
-                }
+                },
+                maxLearnedWords = maxLearnedWords
             )
             dict.load()
             return dict

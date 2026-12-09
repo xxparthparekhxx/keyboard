@@ -19,7 +19,9 @@ import java.io.InputStream
 class SwipeDictionary internal constructor(
     private val appContext: Context,
     /** Opens a bundled asset; replaced in tests, which have no AssetManager. */
-    private val openAsset: (String) -> InputStream = { appContext.assets.open(it) }
+    private val openAsset: (String) -> InputStream = { appContext.assets.open(it) },
+    /** Cap on the learned-word overlay; lowered in tests to exercise eviction. */
+    private val maxLearnedWords: Int = SwipeConstants.MAX_LEARNED_WORDS
 ) {
 
     /** One dictionary word plus the letter keys a gesture would have to cross. */
@@ -280,16 +282,12 @@ class SwipeDictionary internal constructor(
             var leftLexicon = false
             val existing = byWord[word]
             if (existing != null) {
-                val first = existing.keys[0].toInt()
-                if (promotedWords.remove(word)) {
-                    byWord.remove(word)
-                    val next = buckets.copyOf()
-                    next[first] = buckets[first].filter { it !== existing }
-                    buckets = next
-                    lexiconRevision++
+                if (word in promotedWords) {
+                    dropPromoted(listOf(word))
                     leftLexicon = true
                 } else {
                     // A shipped word: the boost sat on top of its own score.
+                    val first = existing.keys[0].toInt()
                     existing.score = (existing.score - boost).coerceAtLeast(1)
                     val next = buckets.copyOf()
                     next[first] = reinsertByScore(buckets[first], existing)
@@ -476,29 +474,53 @@ class SwipeDictionary internal constructor(
 
     /**
      * Keeps the learned-word overlay from growing without bound over the
-     * lifetime of a device: once past [MAX_LEARNED_WORDS], the weakest-boosted
-     * words (least-seen, oldest signal) are forgotten first.
+     * lifetime of a device: once past [maxLearnedWords], the weakest-boosted
+     * words (least-seen, oldest signal) are forgotten first. An evicted word
+     * that [learn] had promoted leaves the lexicon with its boost, exactly as
+     * it would be missing after the next [load] (S6).
      * Caller must hold [lock]. [keep] is the word currently being learned.
      */
     private fun evictLearnedIfNeeded(keep: String) {
-        if (userBoosts.size <= MAX_LEARNED_WORDS) return
+        if (userBoosts.size <= maxLearnedWords) return
         // Evict down to a low-water mark so the O(n log n) sort runs once per
         // few hundred new words rather than on every learn() at the cap, and
         // never evict the word being learned: at a single sighting it is always
         // the weakest, so it would otherwise be dropped instantly and no new
         // word could ever be learned once the overlay was full.
-        val excess = userBoosts.size - EVICT_TO
-        userBoosts.entries.asSequence()
+        val excess = userBoosts.size - maxLearnedWords * 9 / 10
+        val evicted = userBoosts.entries.asSequence()
             .filter { it.key != keep }
             .sortedBy { it.value }
             .take(excess)
             .map { it.key }
             .toList()
-            .forEach {
-                userBoosts.remove(it)
-                // A learned casing goes with the word it was learned for.
-                if (it !in BUILT_IN_DISPLAY_FORMS && displayForms.remove(it) != null) casingVersion++
-            }
+        evicted.forEach {
+            userBoosts.remove(it)
+            // A learned casing goes with the word it was learned for.
+            if (it !in BUILT_IN_DISPLAY_FORMS && displayForms.remove(it) != null) casingVersion++
+        }
+        dropPromoted(evicted.filter { it in promotedWords })
+    }
+
+    /**
+     * Takes words [learn] promoted back out of the lexicon: [byWord], their
+     * buckets (copy-on-write, each touched bucket rebuilt once) and
+     * [promotedWords], and moves [lexiconVersion] so the trie rebuilds.
+     * Caller must hold [lock].
+     */
+    private fun dropPromoted(words: List<String>) {
+        val gone = HashSet<Entry>()
+        for (word in words) {
+            if (!promotedWords.remove(word)) continue
+            byWord.remove(word)?.let { gone.add(it) }
+        }
+        if (gone.isEmpty()) return
+        val next = buckets.copyOf()
+        for (first in gone.mapTo(HashSet()) { it.keys[0].toInt() }) {
+            next[first] = buckets[first].filter { it !in gone }
+        }
+        buckets = next
+        lexiconRevision++
     }
 
     /** A learned word from [USER_FILE]: its accumulated boost, and the casing
@@ -617,8 +639,6 @@ class SwipeDictionary internal constructor(
         private const val USER_BASE_SCORE = SwipeConstants.USER_BASE_SCORE
         private const val LEARN_STEP = SwipeConstants.LEARN_STEP
         private const val MAX_BOOST = SwipeConstants.MAX_BOOST
-        private const val MAX_LEARNED_WORDS = SwipeConstants.MAX_LEARNED_WORDS
-        private const val EVICT_TO = MAX_LEARNED_WORDS * 9 / 10
 
         /** Sightings needed before an unknown word becomes gesture-reachable. */
         private const val NEW_WORD_THRESHOLD = SwipeConstants.NEW_WORD_THRESHOLD

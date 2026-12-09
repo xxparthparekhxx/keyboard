@@ -156,4 +156,31 @@ class SwipeDictionaryForgetTest {
 
         assertEquals("paris", dictionary().getDisplayForm("paris"))
     }
+
+    // --- S6: eviction must leave the lexicon consistent ---
+
+    @Test
+    fun evictedPromotedWord_leavesTheLexiconAsAReloadWould() {
+        // An overlay of two: learning a third word evicts the two weakest,
+        // both of them promoted into the lexicon.
+        val dict = SwipeDictionaryTest.loadedDictionary(tmp.root, lexicon, maxLearnedWords = 2)
+        repeat(2) { dict.learn("quizzify") }
+        repeat(3) { dict.learn("zorblat") }
+        assertTrue("quizzify" in dict.allWords().first)
+        assertTrue(dict.isForgettable("quizzify"))
+        val revision = dict.lexiconVersion
+
+        dict.learn("flimbo")
+
+        for (word in listOf("quizzify", "zorblat")) {
+            assertTrue("$word must leave the lexicon", word !in dict.allWords().first)
+            assertTrue("$word must leave its bucket", word !in dict.getCompletions(word.take(3)))
+            assertFalse("$word is no longer learned", dict.isForgettable(word))
+        }
+        assertTrue("eviction must move lexiconVersion", dict.lexiconVersion > revision)
+
+        dict.persistLearnedWords()
+        assertEquals(dict.allWords().first.toSet(), dictionary().allWords().first.toSet())
+    }
+
 }
