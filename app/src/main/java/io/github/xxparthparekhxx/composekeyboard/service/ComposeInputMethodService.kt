@@ -650,12 +650,13 @@ class ComposeInputMethodService : InputMethodService(),
         autoSpaceAtCaret = false
         cursorStepsPending = 0
 
-        val before = ic.getTextBeforeCursor(2, 0)
+        val before = ic.getTextBeforeCursor(OPENS_A_WORD_LOOKBACK, 0)
         val needsSpace = !before.isNullOrEmpty() && !opensAWord(before)
-        // A word already after the caret must not be glued on ("hello |world"
-        // + "big"), so the word commits with a space of its own (T7).
+        // A word (or number, mention, emoji) already after the caret must not
+        // be glued on ("hello |world" + "big"), so the word commits with a
+        // space of its own (T7, R3T-3).
         val next = readTextAfterCaret(ic, 1).firstOrNull()
-        val needsTrailingSpace = next != null && WordContext.isWordChar(next)
+        val needsTrailingSpace = startsAToken(next)
         val committed = (if (needsSpace) " " else "") + word + if (needsTrailingSpace) " " else ""
 
         ic.beginBatchEdit()
@@ -671,7 +672,7 @@ class ComposeInputMethodService : InputMethodService(),
         // a fragment, and neither it nor the word before it is what this one
         // follows, so no pair is learned (R2T-3).
         val previous = when {
-            needsTrailingSpace && !rereadWord.isNullOrEmpty() -> null
+            next != null && WordContext.isWordChar(next) && !rereadWord.isNullOrEmpty() -> null
             needsSpace && !rereadWord.isNullOrEmpty() -> rereadWord
             else -> previousWord
         }
@@ -748,8 +749,7 @@ class ComposeInputMethodService : InputMethodService(),
         // A space is only this keyboard's to add when nothing at all follows,
         // and never in an e-mail or URL field, where the next key is "@" or
         // "." rather than a new word (T4).
-        val needsSpace = fieldTakesTrailingSpace() &&
-            (next == null || !(next.isWhitespace() || closesAWord(next)))
+        val needsSpace = fieldTakesTrailingSpace() && (next == null || startsAToken(next))
         val text = (if (needsLeadingSpace) " " else "") + word + if (needsSpace) " " else ""
         // With a space already in the text, step over it: the word is finished,
         // so the next key starts the next word rather than extending this one.
@@ -887,8 +887,7 @@ class ComposeInputMethodService : InputMethodService(),
         if (wasAutoSpace && text.length == 1 && isClosingPunctuation(text[0]) && textBeforeCaretIs(ic, " ")) {
             // Before a following word the space stays between the two:
             // "big |world" + "." is "big. |world", not "big.world" (R1T-4).
-            val next = readTextAfterCaret(ic, 1).firstOrNull()
-            val replacement = if (next != null && WordContext.isWordChar(next)) "$text " else text
+            val replacement = if (tokenFollowsCaret(ic)) "$text " else text
             ic.beginBatchEdit()
             ic.deleteSurroundingText(1, 0)
             ic.commitText(replacement, 1)
@@ -906,15 +905,13 @@ class ComposeInputMethodService : InputMethodService(),
         // before the next word (after a gesture, a picked word or the
         // punctuation swap above): the space is there, so nothing is typed
         // (R1T-4, R2T-2). At the end of the text the Space is typed as before.
-        if (wasAutoSpace && isSpace && textBeforeCaretIs(ic, " ") &&
-            readTextAfterCaret(ic, 1).firstOrNull()?.let { WordContext.isWordChar(it) } == true
-        ) {
+        if (wasAutoSpace && isSpace && textBeforeCaretIs(ic, " ") && tokenFollowsCaret(ic)) {
             trackInput(text)
             return
         }
 
         if (wasSwipe && !isPunctuation && !isSpace) {
-            val before = ic.getTextBeforeCursor(2, 0)
+            val before = ic.getTextBeforeCursor(OPENS_A_WORD_LOOKBACK, 0)
             val needsSpace = !before.isNullOrEmpty() && !opensAWord(before)
             if (needsSpace) {
                 ic.beginBatchEdit()
@@ -1066,17 +1063,23 @@ class ComposeInputMethodService : InputMethodService(),
 
     /**
      * True when the text [before] the caret ends in a character a new word can
-     * follow without a space of its own (or is empty). An apostrophe opens a
-     * quotation only where no word comes right before it: "say '|" does, but
-     * "my dogs'|" and "'hello'|" end in a closing one (R2T-5).
+     * follow without a space of its own (or is empty). An apostrophe or a
+     * straight double quote opens a quotation only where no word comes right
+     * before it: "say '|" does, but "my dogs'|", "'hello'|" and "\"hi\"|" end
+     * in a closing one (R2T-5, R3T-2). After a one-letter word an apostrophe
+     * is an elision ("o'|clock", "O'|Brien"), so it takes the word too (R3T-1).
+     * [before] needs its last [OPENS_A_WORD_LOOKBACK] characters for that.
      */
     private fun opensAWord(before: CharSequence): Boolean {
         val c = before.lastOrNull() ?: return true
-        if (c == '\'' || c == '’') {
+        if (c == '\'' || c == '’' || c == '"') {
             val prior = before.getOrNull(before.length - 2)
-            return prior == null || !WordContext.isWordChar(prior)
+            if (prior == null || !WordContext.isWordChar(prior)) return true
+            if (c == '"') return false
+            val stemStart = before.getOrNull(before.length - 3)
+            return stemStart == null || !WordContext.isWordChar(stemStart)
         }
-        return c.isWhitespace() || c in "([{<\"“‘–—-/@#*"
+        return c.isWhitespace() || c in "([{<“‘–—-/@#*"
     }
 
     /**
@@ -1099,6 +1102,20 @@ class ComposeInputMethodService : InputMethodService(),
      * tight against the word before them.
      */
     private fun closesAWord(c: Char): Boolean = c in ".,!?:;)]}\"'"
+
+    /**
+     * True when [c] starts something the word before it must be kept apart
+     * from: a word, a number, a mention, a bracket or an emoji. Whitespace and
+     * closing punctuation do not (R3T-3).
+     */
+    private fun startsAToken(c: Char?): Boolean = c != null && !c.isWhitespace() && !closesAWord(c)
+
+    /**
+     * True when a token starts right after the caret, so the automatic space
+     * before it stays and a Space tapped there is not typed again (R3T-3).
+     */
+    private fun tokenFollowsCaret(ic: InputConnection): Boolean =
+        startsAToken(readTextAfterCaret(ic, 1).firstOrNull())
 
     /**
      * Whether this field takes the space a picked word is followed by. An
@@ -1181,6 +1198,14 @@ class ComposeInputMethodService : InputMethodService(),
             if (currentWord.isEmpty()) {
                 currentWordOpenedUnderShift = cursorWantsShift
                 currentWordAtSentenceStart = letterStartedASentence()
+            } else if (!currentWordTypedHere) {
+                // A letter typed onto a word re-read from the editor: the user
+                // is correcting or extending it, so it is theirs and is learned
+                // (R3T-4). How its first letter was cased is unknown, so its
+                // leading capital counts as sentence case, not as a name.
+                currentWordTypedHere = true
+                currentWordOpenedUnderShift = false
+                currentWordAtSentenceStart = true
             }
             currentWord += text
             return
@@ -1252,6 +1277,10 @@ class ComposeInputMethodService : InputMethodService(),
      * sentence rules applied to the text before it. Fields this keyboard does
      * not learn from are never read; there, and when the editor cannot say,
      * the answer is "yes", which only ever keeps a casing from being learned.
+     *
+     * A letter right after an opening quote that follows a space (or nothing)
+     * begins quoted speech, which Android does not count after a comma
+     * ('He said, "Hello') or after a curly quote it does not skip (R3T-5).
      */
     private fun letterStartedASentence(): Boolean {
         if (!shouldLearnFromField(currentInputEditorInfo)) return true
@@ -1264,7 +1293,13 @@ class ComposeInputMethodService : InputMethodService(),
         if (before.isEmpty()) return true
         // The letter itself is already in the editor.
         val upToLetter = before.subSequence(0, before.length - 1)
-        return TextUtils.getCapsMode(upToLetter, upToLetter.length, TextUtils.CAP_MODE_SENTENCES) != 0
+        if (TextUtils.getCapsMode(upToLetter, upToLetter.length, TextUtils.CAP_MODE_SENTENCES) != 0) return true
+        // A straight ' is a word character, so it is the word's first
+        // character rather than something before it; it is never seen here.
+        val quote = upToLetter.lastOrNull() ?: return false
+        if (quote !in "\"‘“«") return false
+        val beforeQuote = upToLetter.getOrNull(upToLetter.length - 2)
+        return beforeQuote == null || beforeQuote.isWhitespace()
     }
 
     /**
@@ -1613,6 +1648,8 @@ class ComposeInputMethodService : InputMethodService(),
         private const val WORD_CONTEXT_CHARS = 64
         /** Enough text before a word to find the end of the previous sentence. */
         private const val SENTENCE_LOOKBACK = 32
+        /** Enough text before the caret to tell an elision from a closing apostrophe. */
+        private const val OPENS_A_WORD_LOOKBACK = 3
 
         /**
          * Closed class of English function words whose casing dictation may override

@@ -947,6 +947,84 @@ class ComposeInputMethodServiceTest {
         assertEquals(listOf("hello ", " "), fake.committedTexts)
     }
 
+    // R3T-3: a digit, "@", "#", a bracket or an emoji after the caret starts
+    // a token just as a letter does. The space a picked word gets before it
+    // is the keyboard's own, so a Space tapped next is absorbed.
+    @Test
+    fun spaceAfterSuggestionBeforeANumberOrAMention_isNotDoubled() {
+        for ((start, caret, expected) in listOf(
+            Triple("in 2024", 3, "in May 2024"),
+            Triple("ping @bob", 5, "ping May @bob")
+        )) {
+            val fake = FakeInputConnection()
+            fake.seed(start)
+            fake.caret = caret
+            val info = textFieldInfo(caret = caret)
+            attachInput(fake, info)
+            service.onStartInputView(info, false)
+            service.commitSuggestion("May")
+            assertEquals(expected, fake.text)
+
+            service.handleTextInput(" ")
+
+            assertEquals(expected, fake.text)
+            assertEquals(caret + 4, fake.caret)
+        }
+    }
+
+    // R3T-3: the punctuation swap keeps the space before a number.
+    @Test
+    fun punctuationAfterSuggestionBeforeANumber_keepsTheSpace() {
+        val fake = FakeInputConnection()
+        fake.seed("in 2024")
+        fake.caret = 3
+        val info = textFieldInfo(caret = 3)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.commitSuggestion("May")
+
+        service.handleTextInput(".")
+
+        assertEquals("in May. 2024", fake.text)
+        assertEquals(8, fake.caret)
+    }
+
+    // R3T-3: a gesture before a number gets its trailing space, as a picked
+    // word does (T7).
+    @Test
+    fun swipeBeforeANumber_isNotGluedToIt() {
+        val fake = FakeInputConnection()
+        fake.seed("in 2024")
+        fake.caret = 3
+        val info = textFieldInfo(caret = 3)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+
+        service.commitSwipeWord("May")
+
+        assertEquals("in May 2024", fake.text)
+        assertEquals(7, fake.caret)
+    }
+
+    // R3T-3: closing punctuation after the caret starts no token, so a gesture
+    // gets no trailing space and a Space tapped next is typed.
+    @Test
+    fun swipeBeforeAClosingBracket_addsNoTrailingSpace() {
+        val fake = FakeInputConnection()
+        fake.seed("(hello)")
+        fake.caret = 6
+        val info = textFieldInfo(caret = 6)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+
+        service.commitSwipeWord("big")
+        assertEquals("(hello big)", fake.text)
+        service.handleTextInput(" ")
+
+        assertEquals("(hello big )", fake.text)
+        assertEquals(11, fake.caret)
+    }
+
     // R1T-2: taking a swiped word back leaves the caret at the end of the word
     // before it. Swiping again must pair the new word with that word, not with
     // the one before it.
@@ -978,25 +1056,34 @@ class ComposeInputMethodServiceTest {
 
     // R2T-5: an apostrophe right after a word closes it (a possessive or a
     // closing quote), so the next word gets its space. Only one with no word
-    // before it opens a quotation and takes the word without one.
+    // before it opens a quotation and takes the word without one. After a
+    // one-letter word it is an elision and takes the word too (R3T-1). A
+    // straight double quote opens and closes by the same rule (R3T-2).
     @Test
     fun swipe_afterAnApostrophe_isSpacedOnlyWhenTheApostropheClosesAWord() {
         val cases = listOf(
-            "my dogs'" to "my dogs' bowl",
-            "'hello'" to "'hello' bowl",
-            "say '" to "say 'bowl",
-            "'" to "'bowl",
-            "my dogs’" to "my dogs’ bowl",
-            "say ’" to "say ’bowl"
+            Triple("my dogs'", "bowl", "my dogs' bowl"),
+            Triple("'hello'", "bowl", "'hello' bowl"),
+            Triple("say '", "bowl", "say 'bowl"),
+            Triple("'", "bowl", "'bowl"),
+            Triple("my dogs’", "bowl", "my dogs’ bowl"),
+            Triple("say ’", "bowl", "say ’bowl"),
+            Triple("o'", "clock", "o'clock"),
+            Triple("at o'", "clock", "at o'clock"),
+            Triple("O'", "Brien", "O'Brien"),
+            Triple("y’", "all", "y’all"),
+            Triple("He said \"hi\"", "then", "He said \"hi\" then"),
+            Triple("say \"", "hi", "say \"hi"),
+            Triple("\"", "hi", "\"hi")
         )
-        for ((start, expected) in cases) {
+        for ((start, word, expected) in cases) {
             val fake = FakeInputConnection()
             fake.seed(start)
             val info = textFieldInfo(caret = start.length)
             attachInput(fake, info)
             service.onStartInputView(info, false)
 
-            service.commitSwipeWord("bowl")
+            service.commitSwipeWord(word)
 
             assertEquals(expected, fake.text)
         }
@@ -1014,6 +1101,23 @@ class ComposeInputMethodServiceTest {
         service.commitDictation("bowl")
 
         assertEquals("my dogs' bowl", fake.text)
+    }
+
+    // R3T-1, R3T-2: dictation after an elision is glued to it, and after a
+    // closing straight double quote it is spaced.
+    @Test
+    fun commitDictation_afterAnElisionOrAClosingDoubleQuote_spacesByTheSameRule() {
+        for ((start, expected) in listOf("o'" to "o'clock", "said \"hi\"" to "said \"hi\" clock")) {
+            val fake = FakeInputConnection()
+            fake.seed(start)
+            val info = textFieldInfo(caret = start.length)
+            attachInput(fake, info)
+            service.onStartInputView(info, false)
+
+            service.commitDictation("clock")
+
+            assertEquals(expected, fake.text)
+        }
     }
 
     // R2T-5: with the space now inserted, the word re-read before the caret
@@ -1063,6 +1167,69 @@ class ComposeInputMethodServiceTest {
         assertEquals("skorp wombix ", fake.text)
         assertTrue(service.swipeDictionary.scoreOf("wombix") > 100)
         assertTrue(service.nextWordPredictor.predict("skorp").contains("wombix"))
+    }
+
+    // R3T-4: the usual correction is to backspace part of the word before and
+    // retype the rest. Letters typed onto a re-read word make it the user's
+    // own, so the corrected word and its pair are learned.
+    @Test
+    fun reReadWordPartlyDeletedAndRetyped_isLearned() {
+        val fake = FakeInputConnection()
+        val info = textFieldInfo(caret = 0)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.swipeDictionary = SwipeDictionaryTest.loadedDictionary(tmp.root, "their\t100\n")
+
+        service.commitSwipeWord("hi")
+        service.commitSwipeWord("there")
+        service.commitSwipeWord("yup")
+        service.handleDelete()
+        assertEquals("there", service.currentWord)
+        repeat(2) { service.handleDelete() }
+        assertEquals("hi the", fake.text)
+
+        // One sighting from before, so the corrected pair is the second (S4).
+        service.nextWordPredictor.learn("hi", "their")
+        "ir ".forEach { service.handleTextInput(it.toString()) }
+
+        assertEquals("hi their ", fake.text)
+        assertTrue(service.swipeDictionary.scoreOf("their") > 100)
+        assertTrue(service.nextWordPredictor.predict("hi").contains("their"))
+    }
+
+    // R3T-4: with the caret moved to the end of an existing word, letters
+    // typed there extend it, and the extended word is learned.
+    @Test
+    fun reReadWordExtendedAtTheCaret_isLearned() {
+        val fake = FakeInputConnection()
+        fake.seed("say hel")
+        val info = textFieldInfo(caret = 7)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.swipeDictionary = SwipeDictionaryTest.loadedDictionary(tmp.root, "hello\t100\n")
+        assertEquals("hel", service.currentWord)
+
+        "lo ".forEach { service.handleTextInput(it.toString()) }
+
+        assertEquals("say hello ", fake.text)
+        assertTrue(service.swipeDictionary.scoreOf("hello") > 100)
+    }
+
+    // R3T-4: how a re-read word's first letter was cased is unknown, so its
+    // leading capital is not learned as the word's display form.
+    @Test
+    fun reReadWordExtended_doesNotLearnItsLeadingCapital() {
+        val fake = FakeInputConnection()
+        fake.seed("Hi. Hel")
+        val info = textFieldInfo(caret = 7)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.swipeDictionary = SwipeDictionaryTest.loadedDictionary(tmp.root, "hello\t100\n")
+
+        "lo ".forEach { service.handleTextInput(it.toString()) }
+
+        assertTrue(service.swipeDictionary.scoreOf("hello") > 100)
+        assertEquals("hello", service.swipeDictionary.getDisplayForm("hello"))
     }
 
     // R2T-3: with the caret inside a word, the re-read text before it is a
@@ -1132,6 +1299,40 @@ class ComposeInputMethodServiceTest {
             assertEquals("after \"$start\"", "hello", service.swipeDictionary.getDisplayForm("hello"))
             assertEquals(listOf("hello"), service.swipeDictionary.getCompletions("hel"))
         }
+    }
+
+    // R3T-5: a capital right after an opening quote begins quoted speech,
+    // even where Android does not see a sentence start: after a comma, or
+    // after a curly quote it does not skip.
+    @Test
+    fun capitalAfterAnOpeningQuote_doesNotBecomeTheDisplayForm() {
+        for (typed in listOf("He said, \"Hello.\" ", "‘Hello,’ she said ", "He said, “Hello.” ")) {
+            val fake = FakeInputConnection()
+            val info = textFieldInfo(caret = 0)
+            attachInput(fake, info)
+            service.onStartInputView(info, false)
+            service.swipeDictionary = SwipeDictionaryTest.loadedDictionary(
+                tmp.newFolder(), "hello\t140\nsaid\t150\n"
+            )
+
+            typed.forEach { service.handleTextInput(it.toString()) }
+
+            assertEquals("typed \"$typed\"", "hello", service.swipeDictionary.getDisplayForm("hello"))
+        }
+    }
+
+    // R3T-5: a mid-sentence capital without a quote is still a deliberate name.
+    @Test
+    fun capitalMidSentenceWithoutAQuote_keepsItsCasing() {
+        val fake = FakeInputConnection()
+        val info = textFieldInfo(caret = 0)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.swipeDictionary = SwipeDictionaryTest.loadedDictionary(tmp.root, "met\t150\nthere\t150\n")
+
+        repeat(2) { "I met Vexlon there ".forEach { service.handleTextInput(it.toString()) } }
+
+        assertEquals("Vexlon", service.swipeDictionary.getDisplayForm("vexlon"))
     }
 
     // R2T-1: trimming the quotes must not hide a capital the user did type.
