@@ -8,9 +8,11 @@
 # front of someone who never asked for them.
 #
 # Matching is exact, one lowercase word per line: blocking "fag" does not
-# block "faggot", so inflections are listed one by one. Do not add words that
-# are also ordinary English ("cunning", "niggardly", "cock", "dick", "pussy")
-# or that are technical terms ("retardant", "retardation").
+# block "faggot", so inflections are listed one by one. A slur is blocked even
+# where a rarer innocent sense exists ("kaffir", "sheeny", "mongoloid"): the
+# user can still type it. Words that are mainly ordinary English ("cunning",
+# "niggardly", "cock", "dick", "pussy", "bastardize") and technical terms
+# ("retardant", "retardation") are not blocked.
 
 # Slurs
 cun
@@ -23,6 +25,7 @@ fag
 fags
 fagged
 faggy
+fagey
 faggot
 faggots
 faggotry
@@ -149,6 +152,9 @@ fuckin
 fucking
 motherfucker
 motherfuckers
+# Truncations of "motherfucker" that made it into the lexicon.
+motherf
+motherfu
 shit
 shits
 shitty
@@ -168,8 +174,14 @@ twat
 twats
 twatted
 twatting
+wank
+wanks
+wanked
+wanking
+wanky
 wanker
 wankers
+wankered
 whore
 whores
 whored
@@ -185,6 +197,8 @@ bitch-slapped
 bitchface
 bitchier
 bitchiness
+bitchen
+bitchcock
 son-of-a-bitch
 sonofabitch
 sonovabitch
