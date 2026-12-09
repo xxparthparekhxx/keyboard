@@ -647,7 +647,16 @@ class SwipeDictionary internal constructor(
 
         /** Lower-cases and strips anything the keyboard cannot produce by gesture. */
         fun normalize(raw: String): String? {
-            val word = raw.trim().lowercase()
+            var word = raw.trim().lowercase()
+            // Strip leading and trailing apostrophes and hyphens: typed debris
+            // like 'yes' or dogs' must not become their own junk spellings (S2).
+            // Inner apostrophes and hyphens (don't, well-known) are kept.
+            while (word.isNotEmpty() && (word.first() == '\'' || word.first() == '-')) {
+                word = word.substring(1)
+            }
+            while (word.isNotEmpty() && (word.last() == '\'' || word.last() == '-')) {
+                word = word.substring(0, word.length - 1)
+            }
             if (word.length < 2 || word.length > MAX_WORD_LENGTH) return null
             var letters = 0
             for (c in word) {

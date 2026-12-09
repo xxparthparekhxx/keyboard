@@ -267,10 +267,18 @@ class NextWordPredictor internal constructor(
         /**
          * Lower-cased word, or null for anything that is not one. Unlike
          * [SwipeDictionary.normalize], one-letter words count: "I" and "a"
-         * are among the most predictive words there are.
+         * are among the most predictive words there are. Leading and trailing
+         * apostrophes and hyphens are stripped so typed debris like 'yes' or
+         * dogs' does not become its own entry (S2).
          */
         fun normalize(raw: String): String? {
-            val word = raw.trim().lowercase()
+            var word = raw.trim().lowercase()
+            while (word.isNotEmpty() && (word.first() == '\'' || word.first() == '-')) {
+                word = word.substring(1)
+            }
+            while (word.isNotEmpty() && (word.last() == '\'' || word.last() == '-')) {
+                word = word.substring(0, word.length - 1)
+            }
             if (word.isEmpty() || word.length > MAX_WORD_LENGTH) return null
             var letters = 0
             for (c in word) {

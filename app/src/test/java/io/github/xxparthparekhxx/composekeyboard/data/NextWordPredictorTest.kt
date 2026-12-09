@@ -108,6 +108,37 @@ class NextWordPredictorTest {
         assertNull(NextWordPredictor.normalize(""))
     }
 
+    // --- S2: edge apostrophes and hyphens are stripped ---
+
+    @Test
+    fun normalize_stripsLeadingAndTrailingApostrophes() {
+        assertEquals("yes", NextWordPredictor.normalize("'yes'"))
+        assertEquals("yes", NextWordPredictor.normalize("'yes"))
+        assertEquals("yes", NextWordPredictor.normalize("yes'"))
+        assertEquals("cause", NextWordPredictor.normalize("'cause"))
+    }
+
+    @Test
+    fun normalize_stripsLeadingAndTrailingHyphens() {
+        assertEquals("yes", NextWordPredictor.normalize("-yes-"))
+        assertEquals("yes", NextWordPredictor.normalize("-yes"))
+    }
+
+    @Test
+    fun normalize_keepsInnerApostrophesAndHyphens() {
+        assertEquals("don't", NextWordPredictor.normalize("don't"))
+        assertEquals("we're", NextWordPredictor.normalize("we're"))
+        assertEquals("well-known", NextWordPredictor.normalize("well-known"))
+    }
+
+    @Test
+    fun normalize_onlyEdgeApostrophesOrHyphens_returnsNull() {
+        assertNull(NextWordPredictor.normalize("''"))
+        assertNull(NextWordPredictor.normalize("'"))
+        assertNull(NextWordPredictor.normalize("-"))
+        assertNull(NextWordPredictor.normalize("--"))
+    }
+
     // --- shipped table ------------------------------------------------------
 
     private val seedText = """

@@ -52,6 +52,47 @@ class SwipeDictionaryTest {
         assertNull(result)
     }
 
+    // --- S2: edge apostrophes and hyphens are stripped before validation ---
+
+    @Test
+    fun normalize_stripsLeadingAndTrailingApostrophes() {
+        assertEquals("yes", SwipeDictionary.normalize("'yes'"))
+        assertEquals("yes", SwipeDictionary.normalize("'yes"))
+        assertEquals("yes", SwipeDictionary.normalize("yes'"))
+        assertEquals("cause", SwipeDictionary.normalize("'cause"))
+    }
+
+    @Test
+    fun normalize_stripsLeadingAndTrailingHyphens() {
+        assertEquals("yes", SwipeDictionary.normalize("-yes-"))
+        assertEquals("yes", SwipeDictionary.normalize("-yes"))
+    }
+
+    @Test
+    fun normalize_keepsInnerApostrophesAndHyphens() {
+        assertEquals("don't", SwipeDictionary.normalize("don't"))
+        assertEquals("we're", SwipeDictionary.normalize("we're"))
+        assertEquals("well-known", SwipeDictionary.normalize("well-known"))
+    }
+
+    @Test
+    fun normalize_onlyEdgeApostrophesOrHyphens_returnsNull() {
+        assertNull(SwipeDictionary.normalize("''"))
+        assertNull(SwipeDictionary.normalize("'"))
+        assertNull(SwipeDictionary.normalize("-"))
+        assertNull(SwipeDictionary.normalize("--"))
+    }
+
+    @Test
+    fun normalize_quotedWord_learnsTheBareWord() {
+        val dict = createTestDictionary()
+        repeat(2) { dict.learn("'yes'") }
+        // Two sightings promote it (boost 12 == NEW_WORD_THRESHOLD), so it is in
+        // the lexicon under the bare spelling.
+        assertEquals(120 + 12, dict.scoreOf("yes"))
+        assertEquals(0, dict.scoreOf("'yes'"))
+    }
+
     @Test
     fun keySequenceOf_validWord_returnsIndices() {
         val result = SwipeDictionary.keySequenceOf("cat")
