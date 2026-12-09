@@ -17,7 +17,9 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -243,8 +245,13 @@ fun CompanionApp(
     ) { paddingValues ->
         AnimatedContent(
             targetState = current to page,
+            // Edge-to-edge stops adjustResize from shrinking the window, so the
+            // content makes room for the IME itself (U15). The bars' padding is
+            // consumed first so it isn't counted twice.
             modifier = Modifier
                 .padding(paddingValues)
+                .consumeWindowInsets(paddingValues)
+                .imePadding()
                 .fillMaxSize(),
             transitionSpec = {
                 val (fromTab, fromPage) = initialState
