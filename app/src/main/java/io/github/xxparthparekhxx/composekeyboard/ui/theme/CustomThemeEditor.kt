@@ -20,8 +20,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ColorLens
+import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.Dialpad
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.SentimentSatisfiedAlt
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -49,7 +54,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.xxparthparekhxx.composekeyboard.R
 import io.github.xxparthparekhxx.composekeyboard.data.CustomThemeColors
+import io.github.xxparthparekhxx.composekeyboard.data.KeyboardThemeType
+import io.github.xxparthparekhxx.composekeyboard.theme.KeyboardColors
+import io.github.xxparthparekhxx.composekeyboard.theme.buildKeyboardColors
 import io.github.xxparthparekhxx.composekeyboard.theme.contrastRatio
+import io.github.xxparthparekhxx.composekeyboard.theme.contrastingText
 
 enum class ColorSlot(val titleRes: Int, val descriptionRes: Int) {
     BACKGROUND(R.string.slot_background, R.string.slot_background_desc),
@@ -83,16 +92,6 @@ fun CustomThemeEditorCard(
     // Confirmation shown when the user presses Back with unsaved changes (G3).
     var showDiscardConfirm by remember { mutableStateOf(false) }
 
-    /** Picks white or near-black, whichever contrasts more with [background]. */
-    fun contrastingText(background: Color): Color {
-        val nearBlack = Color(0xFF1A1A1A)
-        return if (contrastRatio(Color.White, background) >= contrastRatio(nearBlack, background)) {
-            Color.White
-        } else {
-            nearBlack
-        }
-    }
-
     val currentCustomColors = CustomThemeColors(
         background = bg.toArgb().toLong(),
         keyBackground = keyBg.toArgb().toLong(),
@@ -106,11 +105,7 @@ fun CustomThemeEditorCard(
     // Back with unsaved changes asks for confirmation instead of leaving straight
     // away. Only the five slots the user edits count: the text colours are
     // derived, so they can differ from the saved ones without any edit.
-    val unsaved = bgArgb != initialColors.background ||
-        keyBgArgb != initialColors.keyBackground ||
-        keyTextArgb != initialColors.keyTextColor ||
-        accentBgArgb != initialColors.accentKeyBackground ||
-        actionBgArgb != initialColors.actionKeyBackground
+    val unsaved = hasUnsavedEdits(currentCustomColors, initialColors)
     // Set once the user chose to discard: the handler steps aside and the
     // effect below forwards the Back press to the screen that owns navigation.
     var leaving by remember { mutableStateOf(false) }
@@ -122,11 +117,10 @@ fun CustomThemeEditorCard(
         if (leaving) backDispatcher?.onBackPressed()
     }
 
-    // Inline contrast warning: key text on key background, or Enter text/icon on
-    // action background, below the WCAG minimum. Saving is not blocked.
-    val keyTextContrast = contrastRatio(keyText, keyBg)
-    val actionTextContrast = contrastRatio(contrastingText(actionBg), actionBg)
-    val showContrastWarning = keyTextContrast < 4.5f || actionTextContrast < 3.0f
+    // The colours the keyboard will actually draw, derived the same way as on save.
+    val derived = buildKeyboardColors(KeyboardThemeType.CUSTOM, currentCustomColors)
+    // Inline contrast warning; saving is not blocked.
+    val showContrastWarning = showsContrastWarning(derived)
 
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -193,7 +187,7 @@ fun CustomThemeEditorCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(95.dp)
+                    .height(117.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(bg)
                     .padding(8.dp)
@@ -202,6 +196,31 @@ fun CustomThemeEditorCard(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
+                    // Header strip: its icons sit on the board, not on a key.
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(18.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        listOf(
+                            Icons.Default.Dialpad,
+                            Icons.Default.SentimentSatisfiedAlt,
+                            Icons.Default.Mic,
+                            Icons.Default.ContentPaste,
+                            Icons.Default.Palette,
+                            Icons.Default.Settings
+                        ).forEach { icon ->
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                tint = derived.headerIconColor,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
+
                     // Row 1 preview
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -239,7 +258,7 @@ fun CustomThemeEditorCard(
                                 .background(accentBg),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(text = "⇧", color = keyText, fontSize = 11.sp)
+                            Text(text = "⇧", color = derived.accentKeyTextColor, fontSize = 11.sp)
                         }
                         listOf("A", "S", "D", "F", "G", "H", "J", "K", "L").forEach { char ->
                             Box(
@@ -266,7 +285,7 @@ fun CustomThemeEditorCard(
                                 .background(accentBg),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(text = "⌫", color = keyText, fontSize = 11.sp)
+                            Text(text = "⌫", color = derived.accentKeyTextColor, fontSize = 11.sp)
                         }
                     }
 
@@ -283,7 +302,7 @@ fun CustomThemeEditorCard(
                                 .background(accentBg),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(text = "?123", color = keyText, fontSize = 9.sp)
+                            Text(text = "?123", color = derived.accentKeyTextColor, fontSize = 9.sp)
                         }
                         Box(
                             modifier = Modifier
@@ -293,7 +312,7 @@ fun CustomThemeEditorCard(
                                 .background(keyBg),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(text = stringResource(R.string.key_space), color = keyText.copy(alpha = 0.5f), fontSize = 9.sp)
+                            Text(text = stringResource(R.string.key_space), color = derived.spaceBarText, fontSize = 9.sp)
                         }
                         Box(
                             modifier = Modifier
@@ -303,7 +322,7 @@ fun CustomThemeEditorCard(
                                 .background(actionBg),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(text = "↵", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text(text = "↵", color = derived.actionKeyTextColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -419,6 +438,33 @@ fun CustomThemeEditorCard(
         )
     }
 }
+
+/** Whether [edited] differs from [saved] in one of the five slots the user edits. */
+internal fun hasUnsavedEdits(edited: CustomThemeColors, saved: CustomThemeColors): Boolean =
+    !sameArgb(edited.background, saved.background) ||
+        !sameArgb(edited.keyBackground, saved.keyBackground) ||
+        !sameArgb(edited.keyTextColor, saved.keyTextColor) ||
+        !sameArgb(edited.accentKeyBackground, saved.accentKeyBackground) ||
+        !sameArgb(edited.actionKeyBackground, saved.actionKeyBackground)
+
+/**
+ * The defaults are positive longs (0xFF181824), while a picked colour is stored
+ * as `toArgb().toLong()`, which sign-extends; saved preferences hold either
+ * form. Only the low 32 bits are the colour (U6).
+ */
+private fun sameArgb(a: Long, b: Long): Boolean = (a and 0xFFFFFFFFL) == (b and 0xFFFFFFFFL)
+
+/**
+ * Whether the editor warns about low contrast: key text on key background,
+ * Enter text/icon on action background, header icons on the board or the Space
+ * label on the keys, below the WCAG minimum. The header colour also draws text
+ * in the voice panel, so it is held to the text level.
+ */
+internal fun showsContrastWarning(colors: KeyboardColors): Boolean =
+    contrastRatio(colors.keyTextColor, colors.keyBackground) < 4.5f ||
+        contrastRatio(colors.actionKeyTextColor, colors.actionKeyBackground) < 3.0f ||
+        contrastRatio(colors.headerIconColor, colors.headerBackground) < 4.5f ||
+        contrastRatio(colors.spaceBarText, colors.keyBackground) < 4.5f
 
 @Composable
 private fun ColorSlotItem(

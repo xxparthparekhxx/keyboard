@@ -1,5 +1,7 @@
 package io.github.xxparthparekhxx.composekeyboard.theme
 
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
 import io.github.xxparthparekhxx.composekeyboard.data.KeyboardThemeType
 import org.junit.Assert.assertTrue
@@ -32,30 +34,43 @@ class PresetContrastTest {
         assertTrue("$theme: $label contrast $actual:1 is below $minimum:1", actual >= minimum)
     }
 
+    private fun checkAll(theme: KeyboardThemeType, colors: KeyboardColors) {
+        // Key letter text on key background.
+        check(theme, "key text on key background",
+            contrastRatio(colors.keyTextColor, colors.keyBackground), 4.5f)
+
+        // Accent key text (shift, backspace, ?123) on accent background.
+        check(theme, "accent text on accent background",
+            contrastRatio(colors.accentKeyTextColor, colors.accentKeyBackground), 4.5f)
+
+        // Action text/icon (Enter) on action background.
+        check(theme, "action text on action background",
+            contrastRatio(colors.actionKeyTextColor, colors.actionKeyBackground), 3.0f)
+
+        // Space-bar label on key background (spaceBarText is translucent).
+        check(theme, "space-bar label on key background",
+            contrastRatio(blended(colors.spaceBarText, colors.keyBackground), colors.keyBackground), 4.5f)
+
+        // Indicator (selection markers, carets) on the board background.
+        check(theme, "indicator on background",
+            contrastRatio(colors.indicator, colors.background), 4.5f)
+    }
+
     @Test
     fun everyPresetMeetsContrastMinimums() {
         for (theme in presets) {
-            val colors = buildKeyboardColors(theme)
-
-            // Key letter text on key background.
-            check(theme, "key text on key background",
-                contrastRatio(colors.keyTextColor, colors.keyBackground), 4.5f)
-
-            // Accent key text (shift, backspace, ?123) on accent background.
-            check(theme, "accent text on accent background",
-                contrastRatio(colors.accentKeyTextColor, colors.accentKeyBackground), 4.5f)
-
-            // Action text/icon (Enter) on action background.
-            check(theme, "action text on action background",
-                contrastRatio(colors.actionKeyTextColor, colors.actionKeyBackground), 3.0f)
-
-            // Space-bar label on key background (spaceBarText is translucent).
-            check(theme, "space-bar label on key background",
-                contrastRatio(blended(colors.spaceBarText, colors.keyBackground), colors.keyBackground), 4.5f)
-
-            // Indicator (selection markers, carets) on the board background.
-            check(theme, "indicator on background",
-                contrastRatio(colors.indicator, colors.background), 4.5f)
+            checkAll(theme, buildKeyboardColors(theme))
         }
+    }
+
+    /**
+     * The Material You themes take their colours from the wallpaper, so they are
+     * checked against the Material 3 baseline tones, the scheme the system
+     * derives its dynamic palettes from (U9).
+     */
+    @Test
+    fun dynamicThemesMeetContrastMinimumsOnTheBaselineScheme() {
+        checkAll(KeyboardThemeType.DYNAMIC_DARK, dynamicKeyboardColors(darkColorScheme(), isDark = true))
+        checkAll(KeyboardThemeType.DYNAMIC_LIGHT, dynamicKeyboardColors(lightColorScheme(), isDark = false))
     }
 }
