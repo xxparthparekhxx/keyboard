@@ -5,8 +5,8 @@ against beam recall. Stage 2 (scoring) is pure arithmetic over cached candidate
 lists, so it gets thousands of trials for free.
 
 The paper's published constants were fit against a 162k AOSP lexicon; this app
-ships 35k with a different frequency scale, so they do not transfer and have to
-be refit here.
+ships ~147k words with a different frequency scale, so they do not transfer and
+have to be refit here.
 """
 import argparse, pickle, sys, time
 from multiprocessing import Pool
@@ -18,42 +18,6 @@ from swipe.evaluate import normalize_word, extended_lexicon
 from swipe.layout import Layout
 from swipe.lexicon import Lexicon
 from swipe.model import SwipeEncoder
-
-ap = argparse.ArgumentParser()
-ap.add_argument("--ckpt", default="runs/encoder/best.pt")
-ap.add_argument("--split", default="dev")
-ap.add_argument("--n", type=int, default=12000)
-ap.add_argument("--beam", type=int, default=100)
-ap.add_argument("--extend", action="store_true")
-ap.add_argument("--prune-trials", type=int, default=40)
-ap.add_argument("--score-trials", type=int, default=3000)
-ap.add_argument("--procs", type=int, default=30)
-A = ap.parse_args()
-
-lay = Layout.from_json("data/hf/swipe-5/layouts/qwerty.json", aspect=422/170.3125)
-traces = np.load(f"data/packed/{A.split}/traces.npy")
-words = [normalize_word(w) for w in open(f"data/packed/{A.split}/words.txt").read().split("\n")]
-keep = [i for i, w in enumerate(words) if len(w) >= 2][:A.n]
-tgt = [words[i] for i in keep]
-
-lx = Lexicon()
-if A.extend:
-    lx = extended_lexicon(lx, set(tgt))
-TRIE = build_trie(lx.words, lx.scores)
-
-ck = torch.load(A.ckpt, map_location="cuda", weights_only=False)
-m = SwipeEncoder().cuda().eval()
-m.load_state_dict({k.replace("_orig_mod.", ""): v for k, v in ck["model"].items()})
-keys = torch.tensor(np.stack([lay.cx, lay.cy], 1), dtype=torch.float32, device="cuda")
-LOGP = np.empty((len(keep), 32, 27), np.float32)
-with torch.no_grad():
-    for s in range(0, len(keep), 4096):
-        sl = keep[s:s+4096]
-        xy = torch.from_numpy(traces[sl].transpose(0, 2, 1).astype(np.float32)).cuda()
-        with torch.autocast("cuda", dtype=torch.bfloat16):
-            lp, _ = m(xy, keys.unsqueeze(0).expand(len(sl), -1, -1))
-        LOGP[s:s+len(sl)] = lp.float().cpu().numpy()
-print(f"emissions ready: {LOGP.shape}, step={ck.get('step')}")
 
 _GP = [0.186, 1.139]
 
@@ -71,14 +35,52 @@ def _init(gp, bp):
     global _GP
     _GP = [gp, bp]
 
-def recall(cands, k):
+def recall(cands, k, targets=None):
+    if targets is None:
+        targets = tgt
     hit = 0
-    for c, t in zip(cands, tgt):
-        if any(w == t for w, _, _, _ in c[:k] if True) or any(w == t for w, _, _, _ in c):
+    for c, t in zip(cands, targets):
+        if any(w == t for w, _, _, _ in c[:k]):
             hit += 1
-    return hit / len(tgt)
+    return hit / len(targets)
 
 if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--ckpt", default="runs/encoder/best.pt")
+    ap.add_argument("--split", default="dev")
+    ap.add_argument("--n", type=int, default=12000)
+    ap.add_argument("--beam", type=int, default=100)
+    ap.add_argument("--extend", action="store_true")
+    ap.add_argument("--prune-trials", type=int, default=40)
+    ap.add_argument("--score-trials", type=int, default=3000)
+    ap.add_argument("--procs", type=int, default=30)
+    A = ap.parse_args()
+
+    lay = Layout.from_json("data/hf/swipe-5/layouts/qwerty.json", aspect=422/170.3125)
+    traces = np.load(f"data/packed/{A.split}/traces.npy")
+    words = [normalize_word(w) for w in open(f"data/packed/{A.split}/words.txt").read().split("\n")]
+    keep = [i for i, w in enumerate(words) if len(w) >= 2][:A.n]
+    tgt = [words[i] for i in keep]
+
+    lx = Lexicon()
+    if A.extend:
+        lx = extended_lexicon(lx, set(tgt))
+    TRIE = build_trie(lx.words, lx.scores)
+
+    ck = torch.load(A.ckpt, map_location="cuda", weights_only=False)
+    m = SwipeEncoder().cuda().eval()
+    m.load_state_dict({k.replace("_orig_mod.", ""): v for k, v in ck["model"].items()})
+    keys = torch.tensor(np.stack([lay.cx, lay.cy], 1), dtype=torch.float32, device="cuda")
+    LOGP = np.empty((len(keep), 32, 27), np.float32)
+    with torch.no_grad():
+        for s in range(0, len(keep), 4096):
+            sl = keep[s:s+4096]
+            xy = torch.from_numpy(traces[sl].transpose(0, 2, 1).astype(np.float32)).cuda()
+            with torch.autocast("cuda", dtype=torch.bfloat16):
+                lp, _ = m(xy, keys.unsqueeze(0).expand(len(sl), -1, -1))
+            LOGP[s:s+len(sl)] = lp.float().cpu().numpy()
+    print(f"emissions ready: {LOGP.shape}, step={ck.get('step')}")
+
     # ---- stage 1: pruning, scored on beam recall ----
     t0 = time.time()
     best = (None, -1)

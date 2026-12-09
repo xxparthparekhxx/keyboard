@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import random
 import time
 from pathlib import Path
 
@@ -62,7 +63,15 @@ def greedy_word_acc(model, split: Split, keys, batch: int = 2048, limit: int = 2
     return correct / n
 
 
-def main():
+def seed_everything(seed: int) -> None:
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     ap = argparse.ArgumentParser()
     ap.add_argument("--epochs", type=int, default=120)
     ap.add_argument("--batch", type=int, default=1024)
@@ -76,7 +85,13 @@ def main():
     ap.add_argument("--out", default="runs/encoder")
     ap.add_argument("--max-steps", type=int, default=0)
     ap.add_argument("--no-compile", action="store_true")
-    args = ap.parse_args()
+    ap.add_argument("--seed", type=int, default=0)
+    return ap.parse_args(argv)
+
+
+def main():
+    args = parse_args()
+    seed_everything(args.seed)
 
     dev = "cuda"
     torch.backends.cudnn.benchmark = True
