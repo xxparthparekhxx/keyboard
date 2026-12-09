@@ -105,11 +105,7 @@ fun CustomThemeEditorCard(
     // Back with unsaved changes asks for confirmation instead of leaving straight
     // away. Only the five slots the user edits count: the text colours are
     // derived, so they can differ from the saved ones without any edit.
-    val unsaved = bgArgb != initialColors.background ||
-        keyBgArgb != initialColors.keyBackground ||
-        keyTextArgb != initialColors.keyTextColor ||
-        accentBgArgb != initialColors.accentKeyBackground ||
-        actionBgArgb != initialColors.actionKeyBackground
+    val unsaved = hasUnsavedEdits(currentCustomColors, initialColors)
     // Set once the user chose to discard: the handler steps aside and the
     // effect below forwards the Back press to the screen that owns navigation.
     var leaving by remember { mutableStateOf(false) }
@@ -442,6 +438,21 @@ fun CustomThemeEditorCard(
         )
     }
 }
+
+/** Whether [edited] differs from [saved] in one of the five slots the user edits. */
+internal fun hasUnsavedEdits(edited: CustomThemeColors, saved: CustomThemeColors): Boolean =
+    !sameArgb(edited.background, saved.background) ||
+        !sameArgb(edited.keyBackground, saved.keyBackground) ||
+        !sameArgb(edited.keyTextColor, saved.keyTextColor) ||
+        !sameArgb(edited.accentKeyBackground, saved.accentKeyBackground) ||
+        !sameArgb(edited.actionKeyBackground, saved.actionKeyBackground)
+
+/**
+ * The defaults are positive longs (0xFF181824), while a picked colour is stored
+ * as `toArgb().toLong()`, which sign-extends; saved preferences hold either
+ * form. Only the low 32 bits are the colour (U6).
+ */
+private fun sameArgb(a: Long, b: Long): Boolean = (a and 0xFFFFFFFFL) == (b and 0xFFFFFFFFL)
 
 /**
  * Whether the editor warns about low contrast: key text on key background,

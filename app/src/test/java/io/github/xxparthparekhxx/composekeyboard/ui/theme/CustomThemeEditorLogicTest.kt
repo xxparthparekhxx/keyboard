@@ -1,5 +1,7 @@
 package io.github.xxparthparekhxx.composekeyboard.ui.theme
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import io.github.xxparthparekhxx.composekeyboard.data.CustomThemeColors
 import io.github.xxparthparekhxx.composekeyboard.data.KeyboardThemeType
 import io.github.xxparthparekhxx.composekeyboard.theme.buildKeyboardColors
@@ -7,8 +9,34 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** The custom-theme editor's contrast warning. */
+/** The custom-theme editor's unsaved-changes check and contrast warning. */
 class CustomThemeEditorLogicTest {
+
+    /** A colour as the picker hands it back: `toArgb().toLong()` sign-extends. */
+    private fun picked(argb: Long): Long = Color(argb).toArgb().toLong()
+
+    @Test
+    fun repickingTheSavedColour_isNotAnUnsavedEdit() {
+        // U6: the defaults are positive longs (0xFF181824 = 4,279,769,124),
+        // a picked colour is the same ARGB sign-extended (-15,198,172).
+        val saved = CustomThemeColors()
+        val edited = saved.copy(background = picked(saved.background))
+        assertTrue(edited.background != saved.background)
+        assertFalse(hasUnsavedEdits(edited, saved))
+    }
+
+    @Test
+    fun aSavedSignExtendedColour_matchesThePositiveForm() {
+        // Older saves hold the sign-extended form; both forms must compare equal.
+        val saved = CustomThemeColors(keyBackground = picked(0xFF242436))
+        assertFalse(hasUnsavedEdits(CustomThemeColors(), saved))
+    }
+
+    @Test
+    fun aDifferentColour_isAnUnsavedEdit() {
+        val saved = CustomThemeColors()
+        assertTrue(hasUnsavedEdits(saved.copy(accentKeyBackground = picked(0xFF000000)), saved))
+    }
 
     @Test
     fun defaultPalette_showsNoWarning() {
