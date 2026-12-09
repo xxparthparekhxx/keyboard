@@ -652,10 +652,11 @@ class ComposeInputMethodService : InputMethodService(),
 
         val before = ic.getTextBeforeCursor(OPENS_A_WORD_LOOKBACK, 0)
         val needsSpace = !before.isNullOrEmpty() && !opensAWord(before)
-        // A word already after the caret must not be glued on ("hello |world"
-        // + "big"), so the word commits with a space of its own (T7).
+        // A word (or number, mention, emoji) already after the caret must not
+        // be glued on ("hello |world" + "big"), so the word commits with a
+        // space of its own (T7, R3T-3).
         val next = readTextAfterCaret(ic, 1).firstOrNull()
-        val needsTrailingSpace = next != null && WordContext.isWordChar(next)
+        val needsTrailingSpace = startsAToken(next)
         val committed = (if (needsSpace) " " else "") + word + if (needsTrailingSpace) " " else ""
 
         ic.beginBatchEdit()
@@ -671,7 +672,7 @@ class ComposeInputMethodService : InputMethodService(),
         // a fragment, and neither it nor the word before it is what this one
         // follows, so no pair is learned (R2T-3).
         val previous = when {
-            needsTrailingSpace && !rereadWord.isNullOrEmpty() -> null
+            next != null && WordContext.isWordChar(next) && !rereadWord.isNullOrEmpty() -> null
             needsSpace && !rereadWord.isNullOrEmpty() -> rereadWord
             else -> previousWord
         }
@@ -748,8 +749,7 @@ class ComposeInputMethodService : InputMethodService(),
         // A space is only this keyboard's to add when nothing at all follows,
         // and never in an e-mail or URL field, where the next key is "@" or
         // "." rather than a new word (T4).
-        val needsSpace = fieldTakesTrailingSpace() &&
-            (next == null || !(next.isWhitespace() || closesAWord(next)))
+        val needsSpace = fieldTakesTrailingSpace() && (next == null || startsAToken(next))
         val text = (if (needsLeadingSpace) " " else "") + word + if (needsSpace) " " else ""
         // With a space already in the text, step over it: the word is finished,
         // so the next key starts the next word rather than extending this one.
@@ -887,8 +887,7 @@ class ComposeInputMethodService : InputMethodService(),
         if (wasAutoSpace && text.length == 1 && isClosingPunctuation(text[0]) && textBeforeCaretIs(ic, " ")) {
             // Before a following word the space stays between the two:
             // "big |world" + "." is "big. |world", not "big.world" (R1T-4).
-            val next = readTextAfterCaret(ic, 1).firstOrNull()
-            val replacement = if (next != null && WordContext.isWordChar(next)) "$text " else text
+            val replacement = if (tokenFollowsCaret(ic)) "$text " else text
             ic.beginBatchEdit()
             ic.deleteSurroundingText(1, 0)
             ic.commitText(replacement, 1)
@@ -906,9 +905,7 @@ class ComposeInputMethodService : InputMethodService(),
         // before the next word (after a gesture, a picked word or the
         // punctuation swap above): the space is there, so nothing is typed
         // (R1T-4, R2T-2). At the end of the text the Space is typed as before.
-        if (wasAutoSpace && isSpace && textBeforeCaretIs(ic, " ") &&
-            readTextAfterCaret(ic, 1).firstOrNull()?.let { WordContext.isWordChar(it) } == true
-        ) {
+        if (wasAutoSpace && isSpace && textBeforeCaretIs(ic, " ") && tokenFollowsCaret(ic)) {
             trackInput(text)
             return
         }
@@ -1105,6 +1102,20 @@ class ComposeInputMethodService : InputMethodService(),
      * tight against the word before them.
      */
     private fun closesAWord(c: Char): Boolean = c in ".,!?:;)]}\"'"
+
+    /**
+     * True when [c] starts something the word before it must be kept apart
+     * from: a word, a number, a mention, a bracket or an emoji. Whitespace and
+     * closing punctuation do not (R3T-3).
+     */
+    private fun startsAToken(c: Char?): Boolean = c != null && !c.isWhitespace() && !closesAWord(c)
+
+    /**
+     * True when a token starts right after the caret, so the automatic space
+     * before it stays and a Space tapped there is not typed again (R3T-3).
+     */
+    private fun tokenFollowsCaret(ic: InputConnection): Boolean =
+        startsAToken(readTextAfterCaret(ic, 1).firstOrNull())
 
     /**
      * Whether this field takes the space a picked word is followed by. An

@@ -947,6 +947,84 @@ class ComposeInputMethodServiceTest {
         assertEquals(listOf("hello ", " "), fake.committedTexts)
     }
 
+    // R3T-3: a digit, "@", "#", a bracket or an emoji after the caret starts
+    // a token just as a letter does. The space a picked word gets before it
+    // is the keyboard's own, so a Space tapped next is absorbed.
+    @Test
+    fun spaceAfterSuggestionBeforeANumberOrAMention_isNotDoubled() {
+        for ((start, caret, expected) in listOf(
+            Triple("in 2024", 3, "in May 2024"),
+            Triple("ping @bob", 5, "ping May @bob")
+        )) {
+            val fake = FakeInputConnection()
+            fake.seed(start)
+            fake.caret = caret
+            val info = textFieldInfo(caret = caret)
+            attachInput(fake, info)
+            service.onStartInputView(info, false)
+            service.commitSuggestion("May")
+            assertEquals(expected, fake.text)
+
+            service.handleTextInput(" ")
+
+            assertEquals(expected, fake.text)
+            assertEquals(caret + 4, fake.caret)
+        }
+    }
+
+    // R3T-3: the punctuation swap keeps the space before a number.
+    @Test
+    fun punctuationAfterSuggestionBeforeANumber_keepsTheSpace() {
+        val fake = FakeInputConnection()
+        fake.seed("in 2024")
+        fake.caret = 3
+        val info = textFieldInfo(caret = 3)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.commitSuggestion("May")
+
+        service.handleTextInput(".")
+
+        assertEquals("in May. 2024", fake.text)
+        assertEquals(8, fake.caret)
+    }
+
+    // R3T-3: a gesture before a number gets its trailing space, as a picked
+    // word does (T7).
+    @Test
+    fun swipeBeforeANumber_isNotGluedToIt() {
+        val fake = FakeInputConnection()
+        fake.seed("in 2024")
+        fake.caret = 3
+        val info = textFieldInfo(caret = 3)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+
+        service.commitSwipeWord("May")
+
+        assertEquals("in May 2024", fake.text)
+        assertEquals(7, fake.caret)
+    }
+
+    // R3T-3: closing punctuation after the caret starts no token, so a gesture
+    // gets no trailing space and a Space tapped next is typed.
+    @Test
+    fun swipeBeforeAClosingBracket_addsNoTrailingSpace() {
+        val fake = FakeInputConnection()
+        fake.seed("(hello)")
+        fake.caret = 6
+        val info = textFieldInfo(caret = 6)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+
+        service.commitSwipeWord("big")
+        assertEquals("(hello big)", fake.text)
+        service.handleTextInput(" ")
+
+        assertEquals("(hello big )", fake.text)
+        assertEquals(11, fake.caret)
+    }
+
     // R1T-2: taking a swiped word back leaves the caret at the end of the word
     // before it. Swiping again must pair the new word with that word, not with
     // the one before it.
