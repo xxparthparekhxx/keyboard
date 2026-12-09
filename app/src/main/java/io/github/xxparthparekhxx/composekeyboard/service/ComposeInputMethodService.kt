@@ -888,13 +888,20 @@ class ComposeInputMethodService : InputMethodService(),
             ic.endBatchEdit()
             selection.onDeleteBefore(1)
             selection.onCommitText(replacement.length)
+            // That space is still this keyboard's own, so a Space tapped next
+            // is absorbed rather than doubled (R2T-2).
+            autoSpaceAtCaret = replacement != text
             trackInput(text)
             return
         }
 
-        // A Space tapped out of habit after a gesture that already put one
-        // before the next word: the space is there, so nothing is typed (R1T-4).
-        if (wasSwipe && wasAutoSpace && isSpace && textBeforeCaretIs(ic, " ")) {
+        // A Space tapped out of habit where this keyboard already put one
+        // before the next word (after a gesture, a picked word or the
+        // punctuation swap above): the space is there, so nothing is typed
+        // (R1T-4, R2T-2). At the end of the text the Space is typed as before.
+        if (wasAutoSpace && isSpace && textBeforeCaretIs(ic, " ") &&
+            readTextAfterCaret(ic, 1).firstOrNull()?.let { WordContext.isWordChar(it) } == true
+        ) {
             trackInput(text)
             return
         }

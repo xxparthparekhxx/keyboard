@@ -831,6 +831,122 @@ class ComposeInputMethodServiceTest {
         assertEquals("big", service.previousWord)
     }
 
+    // R2T-2: the punctuation swap before a word leaves "big. |world". That
+    // space is still the keyboard's, so the Space nearly everyone taps after
+    // a full stop must not double it.
+    @Test
+    fun spaceAfterPunctuationAfterSwipeBeforeAWord_isNotDoubled() {
+        val fake = FakeInputConnection()
+        fake.seed("hello world")
+        fake.caret = 6
+        val info = textFieldInfo(caret = 6)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.commitSwipeWord("big")
+
+        service.handleTextInput(".")
+        service.handleTextInput(" ")
+
+        assertEquals("hello big. world", fake.text)
+        assertEquals(listOf("big ", ". "), fake.committedTexts)
+        assertEquals(11, fake.caret)
+    }
+
+    // R2T-2: a second closing mark stacks on the first instead of landing
+    // after the space ("big.! world", not "big. !world").
+    @Test
+    fun secondPunctuationAfterSwipeBeforeAWord_staysOnTheWord() {
+        val fake = FakeInputConnection()
+        fake.seed("hello world")
+        fake.caret = 6
+        val info = textFieldInfo(caret = 6)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.commitSwipeWord("big")
+
+        service.handleTextInput(".")
+        service.handleTextInput("!")
+
+        assertEquals("hello big.! world", fake.text)
+        assertEquals(12, fake.caret)
+    }
+
+    // R2T-2: a word picked before another word ends in the keyboard's own
+    // space too, so a Space tapped next is absorbed as after a gesture.
+    @Test
+    fun spaceAfterSuggestionBeforeAWord_isNotDoubled() {
+        val fake = FakeInputConnection()
+        fake.seed("hello world")
+        fake.caret = 6
+        val info = textFieldInfo(caret = 6)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.commitSuggestion("big")
+        assertEquals("hello big world", fake.text)
+
+        service.handleTextInput(" ")
+
+        assertEquals("hello big world", fake.text)
+        assertEquals(listOf("big "), fake.committedTexts)
+        assertEquals(10, fake.caret)
+        assertEquals("big", service.previousWord)
+    }
+
+    // R2T-2: pick before a word, then ".", then Space.
+    @Test
+    fun spaceAfterPunctuationAfterSuggestionBeforeAWord_isNotDoubled() {
+        val fake = FakeInputConnection()
+        fake.seed("hello world")
+        fake.caret = 6
+        val info = textFieldInfo(caret = 6)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.commitSuggestion("big")
+
+        service.handleTextInput(".")
+        service.handleTextInput(" ")
+
+        assertEquals("hello big. world", fake.text)
+        assertEquals(listOf("big ", ". "), fake.committedTexts)
+        assertEquals(11, fake.caret)
+    }
+
+    // R2T-2: the double-space full stop still works after the first Space
+    // was absorbed: the second one turns the space into ". ".
+    @Test
+    fun doubleSpacePeriod_afterAnAbsorbedSpaceBeforeAWord_endsTheSentence() {
+        val fake = FakeInputConnection()
+        fake.seed("hello world")
+        fake.caret = 6
+        val info = textFieldInfo(caret = 6)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.commitSuggestion("big")
+        service.handleTextInput(" ")
+
+        service.handleDoubleSpacePeriod()
+
+        assertEquals("hello big. world", fake.text)
+        assertEquals(11, fake.caret)
+    }
+
+    // R2T-2: at the end of the text nothing follows the automatic space, and
+    // a Space tapped after a picked word is typed as it always was.
+    @Test
+    fun spaceAfterSuggestionAtTheEnd_isTypedAsBefore() {
+        val fake = FakeInputConnection()
+        fake.seed("hel")
+        val info = textFieldInfo(caret = 3)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.commitSuggestion("hello")
+
+        service.handleTextInput(" ")
+
+        assertEquals("hello  ", fake.text)
+        assertEquals(listOf("hello ", " "), fake.committedTexts)
+    }
+
     // R1T-2: taking a swiped word back leaves the caret at the end of the word
     // before it. Swiping again must pair the new word with that word, not with
     // the one before it.
