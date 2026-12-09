@@ -589,6 +589,52 @@ class ComposeInputMethodServiceTest {
         assertTrue(service.nextWordPredictor.predict("zibbly").isEmpty())
     }
 
+    // T9: an address typed by hand is not vocabulary for other apps, so the
+    // e-mail, URL and no-suggestion fields teach nothing.
+    @Test
+    fun typedWords_inAnEmailField_areNotLearned() {
+        val fake = FakeInputConnection()
+        val info = emailFieldInfo(caret = 0)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.swipeDictionary = SwipeDictionaryTest.createTestDictionary()
+
+        "quazzle frobnic ".forEach { service.handleTextInput(it.toString()) }
+
+        assertEquals(0, service.swipeDictionary.scoreOf("quazzle"))
+        assertTrue(service.nextWordPredictor.predict("quazzle").isEmpty())
+    }
+
+    @Test
+    fun typedWords_inAUrlField_areNotLearned() {
+        val fake = FakeInputConnection()
+        val info = uriFieldInfo(caret = 0)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.swipeDictionary = SwipeDictionaryTest.createTestDictionary()
+
+        "quibble flarnic ".forEach { service.handleTextInput(it.toString()) }
+
+        assertEquals(0, service.swipeDictionary.scoreOf("quibble"))
+        assertTrue(service.nextWordPredictor.predict("quibble").isEmpty())
+    }
+
+    @Test
+    fun typedWords_inAFieldWithNoSuggestions_areNotLearned() {
+        val fake = FakeInputConnection()
+        val info = textFieldInfo(caret = 0).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+        }
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.swipeDictionary = SwipeDictionaryTest.createTestDictionary()
+
+        "snorkle blorptic ".forEach { service.handleTextInput(it.toString()) }
+
+        assertEquals(0, service.swipeDictionary.scoreOf("snorkle"))
+        assertTrue(service.nextWordPredictor.predict("snorkle").isEmpty())
+    }
+
     @Test
     fun backspace_afterSwipe_restoresPreviousWordAndForgetsPair() {
         val fake = FakeInputConnection()

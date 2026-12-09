@@ -1443,12 +1443,18 @@ class ComposeInputMethodService : InputMethodService(),
 
     /**
      * True when the focused field allows personalized dictionary learning.
-     * Returns false for password fields, terminals ([FieldInputKind.isRawKeyEditor]),
-     * fields requesting [EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING], or when [info] is null.
+     * Returns false for the kinds [FieldInputKind.allowsLearning] rules out
+     * (passwords, PINs, terminals, e-mail addresses and URLs), for fields that
+     * asked for no suggestions at all (their text is not the user's own copy
+     * to learn from, T9), for fields requesting
+     * [EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING], or when [info] is null.
      */
     private fun shouldLearnFromField(info: EditorInfo?): Boolean {
         if (info == null) return false
         if (info.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0) {
+            return false
+        }
+        if (info.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS != 0) {
             return false
         }
         // Classified without the OTP override, which would hide a

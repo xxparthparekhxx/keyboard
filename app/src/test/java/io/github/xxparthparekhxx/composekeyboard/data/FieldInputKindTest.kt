@@ -155,7 +155,7 @@ class FieldInputKindTest {
     }
 
     @Test
-    fun allowsLearning_isFalseForSecretsAndTerminals() {
+    fun allowsLearning_isFalseForSecretsTerminalsAndAddresses() {
         val text = InputType.TYPE_CLASS_TEXT
         val number = InputType.TYPE_CLASS_NUMBER
         listOf(
@@ -163,14 +163,16 @@ class FieldInputKindTest {
             text or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
             text or InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD,
             number or InputType.TYPE_NUMBER_VARIATION_PASSWORD,
+            // T9: an address or URL is not vocabulary for other apps.
+            text or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
+            text or InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS,
+            text or InputType.TYPE_TEXT_VARIATION_URI,
             InputType.TYPE_NULL
         ).forEach { type ->
             assertFalse("type=$type", FieldInputKind.from(type).allowsLearning)
         }
         listOf(
             text,
-            text or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS,
-            text or InputType.TYPE_TEXT_VARIATION_URI,
             number,
             InputType.TYPE_CLASS_PHONE
         ).forEach { type ->

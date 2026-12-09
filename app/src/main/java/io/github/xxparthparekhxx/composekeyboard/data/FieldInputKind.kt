@@ -43,11 +43,17 @@ enum class FieldInputKind {
 
     /**
      * Whether typing here may teach the dictionary. Never in password or PIN
-     * fields, and never in terminals, where everything goes to a shell
-     * (including sudo/ssh passwords the editor has no way to mark as such).
+     * fields, never in terminals, where everything goes to a shell (including
+     * sudo/ssh passwords the editor has no way to mark as such), and never in
+     * an e-mail address or a URL: the user name in one is not vocabulary for
+     * the next app (T9).
      */
     val allowsLearning: Boolean
-        get() = this != PASSWORD && this != NUMBER_PASSWORD && this != TERMINAL
+        get() = this != PASSWORD &&
+            this != NUMBER_PASSWORD &&
+            this != TERMINAL &&
+            this != EMAIL &&
+            this != URI
 
     companion object {
         /**
