@@ -120,6 +120,8 @@ class OtpCodesTest {
         assertTrue(OtpCodes.isOtpClip("Use 7731 as your one-time passcode for Acme."))
         assertTrue(OtpCodes.isOtpClip("Your code is 4821"))
         assertTrue(OtpCodes.isOtpClip("Your Uber code is 4821. Never share this code."))
+        assertTrue(OtpCodes.isOtpClip("482-913"))
+        assertTrue(OtpCodes.isOtpClip("482 913"))
         assertTrue(OtpCodes.isOtpClip(LONG_OTP_SMS))
     }
 
@@ -151,7 +153,25 @@ class OtpCodesTest {
             "Use code 482913 to sign in to your account.",
             "Your verification code is 482913, ref 55512",
             "4821 is your Acme.com code",
-            "Code: 7731"
+            "Your login code: 482913"
+        )
+        for (text in otps) assertTrue(text, OtpCodes.isOtpClip(text))
+    }
+
+    @Test
+    fun isOtpClip_excludesSpacedVerbFirstAndPinCodes() {
+        // R3R-3: the spaced "482 913" form inside a message, verb-first
+        // messages, PIN phrasings and "your … code" after the code.
+        val otps = listOf(
+            "Your verification code is 482 913",
+            "Your code: 482 913",
+            "Hi Alex, your security code is 482 913.",
+            "Use 482913 to verify your account",
+            "Enter 482913 to verify your Apple ID. Apple will never ask you to share this.",
+            "Your login PIN is 482913",
+            "Your code for Notion is 482913",
+            "482913 - your WhatsApp Business code",
+            "Use 482913 as your password reset code"
         )
         for (text in otps) assertTrue(text, OtpCodes.isOtpClip(text))
     }
@@ -175,6 +195,50 @@ class OtpCodesTest {
             "Call me at 555-1234",
             "Your PIN code is 400001",
             "7782 is your booking code"
+        )
+        for (text in ordinary) assertFalse(text, OtpCodes.isOtpClip(text))
+    }
+
+    @Test
+    fun isOtpClip_keepsNotesWhereAPhraseAndANumberAreUnrelated() {
+        // R3R-1: "don't share", "OTP", "2FA", "passcode" or "security code"
+        // somewhere in a note, and a year, time, address or phone number
+        // somewhere else, is not a one-time code.
+        val ordinary = listOf(
+            "Please don't share my number with anyone: 415-555-0123",
+            "Don't share this doc outside the team. Q3 2026 roadmap attached.",
+            "Never share your seed phrase. Wallet created on 12/10/2026.",
+            "Do not share. Board meeting at 1400 in room 2201.",
+            "Don't share my address: 42 Elm St, Springfield 62704",
+            "Do not share this link: https://meet.google.com/abc-defg-hij, call at 1530",
+            "Fix OTP autofill crash, ticket 4821",
+            "Enable 2FA on the AWS account before 2026-01-01",
+            "The security code on the back of the card is 3 digits; my card expires 2028",
+            "Passcode reminder: building opens 0800",
+            "Call 555 1234 now"
+        )
+        for (text in ordinary) assertFalse(text, OtpCodes.isOtpClip(text))
+    }
+
+    @Test
+    fun isOtpClip_keepsOtherKindsOfCodeNextToANumber() {
+        // R3R-2: a bare "code" next to a number is not enough; it needs a
+        // one-time-code phrase, "your … code", or a "don't share" warning.
+        // "Code: 7731" is kept too: it cannot be told apart from
+        // "Lines of code: 12000" without a phrase.
+        val ordinary = listOf(
+            "Lines of code: 12000",
+            "Code 4821 means paper jam",
+            "Course code 4821 is full",
+            "HS code 8471 applies to computers",
+            "The ICD-10 code is 4821 for this",
+            "See section code 4821 in the tax manual",
+            "Shipment code 4821 arrived",
+            "My employee code is 4821",
+            "Your employee code is 4821. Don't share it.",
+            "Tax code 1257L for 2026",
+            "Write code 2024 style",
+            "Code: 7731"
         )
         for (text in ordinary) assertFalse(text, OtpCodes.isOtpClip(text))
     }
