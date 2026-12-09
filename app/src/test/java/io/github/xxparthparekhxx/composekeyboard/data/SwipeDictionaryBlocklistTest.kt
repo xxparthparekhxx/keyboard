@@ -56,6 +56,7 @@ class SwipeDictionaryBlocklistTest {
         "eyetie", "eyeties", "lesbo", "poofter", "poofters", "maricon",
         "nancy-boy", "pansy-ass", "gay-ass", "cracker-ass", "coon-ass",
         "wigger", "nigs", "mongoloid", "mongoloids", "tard", "tards",
+        "spic", "spics",
         // Profane compounds on existing stems
         "motherfuck", "motherfucka", "motherfuckin", "motherfucking",
         "cocksucking", "cock-sucker", "cock-sucking",
