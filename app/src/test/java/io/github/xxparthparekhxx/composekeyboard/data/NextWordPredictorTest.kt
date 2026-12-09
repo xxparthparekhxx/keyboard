@@ -2,6 +2,7 @@ package io.github.xxparthparekhxx.composekeyboard.data
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -168,6 +169,49 @@ class NextWordPredictorTest {
         val p = predictor(isKnownWord = { it == "hello" })
         repeat(2) { p.learn("i", "thikn") }
         assertTrue("unknown follower must not appear in predictions", p.predict("i").isEmpty())
+    }
+
+    // --- S5: forgetting a word drops it as a follower everywhere ---
+
+    @Test
+    fun forgetWord_dropsItAsFollowerFromEveryContextAndRemovesItsOwnRow() {
+        val p = predictor()
+        repeat(2) { p.learn("the", "cat") }
+        repeat(2) { p.learn("a", "cat") }
+        repeat(2) { p.learn("cat", "sat") }
+
+        assertEquals(listOf("cat"), p.predict("the"))
+        assertEquals(listOf("cat"), p.predict("a"))
+        assertEquals(listOf("sat"), p.predict("cat"))
+
+        val forgotten = p.forgetWord("cat")
+        assertNotNull(forgotten)
+
+        assertTrue("cat must no longer follow anything", p.predict("the").isEmpty())
+        assertTrue("cat must no longer follow anything", p.predict("a").isEmpty())
+        assertTrue("cat's own row must be gone", p.predict("cat").isEmpty())
+    }
+
+    @Test
+    fun forgetWord_returnsNothingForNeverLearnedWord() {
+        val p = predictor()
+        assertNull(p.forgetWord("never"))
+    }
+
+    @Test
+    fun restorePairs_putsBackExactlyWhatWasRemoved() {
+        val p = predictor()
+        repeat(2) { p.learn("the", "cat") }
+        repeat(2) { p.learn("cat", "sat") }
+
+        val forgotten = p.forgetWord("cat")
+        assertNotNull(forgotten)
+        assertTrue(p.predict("the").isEmpty())
+        assertTrue(p.predict("cat").isEmpty())
+
+        p.restorePairs(forgotten!!)
+        assertEquals(listOf("cat"), p.predict("the"))
+        assertEquals(listOf("sat"), p.predict("cat"))
     }
 
     // --- shipped table ------------------------------------------------------

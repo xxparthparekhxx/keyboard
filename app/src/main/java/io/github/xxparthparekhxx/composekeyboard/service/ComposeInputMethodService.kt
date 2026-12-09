@@ -175,6 +175,9 @@ class ComposeInputMethodService : InputMethodService(),
     /** The word that preceded [undoForgetWord], to restore its pair on undo. */
     private var undoPrevious: String? = null
 
+    /** What [nextWordPredictor.forgetWord] removed, so [undoForget] can put it back. */
+    private var undoPredictorSnapshot: NextWordPredictor.ForgottenPairs? = null
+
     private var undoExpiryJob: Job? = null
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -754,8 +757,14 @@ class ComposeInputMethodService : InputMethodService(),
         cancelUndo()
         serviceScope.launch {
             val forgotten = withContext(Dispatchers.IO) {
-                swipeDictionary.forget(word)?.also {
-                    if (previous != null) nextWordPredictor.unlearn(previous, it.word)
+                swipeDictionary.forget(word)?.also { forgotten ->
+                    // S5: when the word left the lexicon, drop it as a follower
+                    // in every context and remove its own context row, so it
+                    // stops being predicted from any context. Keep what was
+                    // removed so undo can put exactly that back (T10).
+                    if (forgotten.leftLexicon) {
+                        undoPredictorSnapshot = nextWordPredictor.forgetWord(word)
+                    }
                 }
             } ?: return@launch
             // Saves the change and rebuilds the trie, so the word stops coming
@@ -780,12 +789,13 @@ class ComposeInputMethodService : InputMethodService(),
     /** Puts back exactly what the last forget took and clears the offer (M-5, R2-M2). */
     internal fun undoForget() {
         val snapshot = undoSnapshot ?: return
-        val previous = undoPrevious
+        val predictorSnapshot = undoPredictorSnapshot
         cancelUndo()
         serviceScope.launch {
             withContext(Dispatchers.IO) {
                 swipeDictionary.restore(snapshot)
-                if (previous != null) nextWordPredictor.learn(previous, snapshot.word)
+                // T10: restore only what the forget removed, never invent a pair.
+                predictorSnapshot?.let { nextWordPredictor.restorePairs(it) }
             }
             persistLearned()
             suggestionsRevision++
@@ -798,6 +808,7 @@ class ComposeInputMethodService : InputMethodService(),
         undoForgetWord = null
         undoSnapshot = null
         undoPrevious = null
+        undoPredictorSnapshot = null
     }
 
     /** Typing on, or moving to another field, ends the undo offer. */

@@ -539,7 +539,10 @@ class ComposeInputMethodServiceTest {
         attachInput(fake, info)
         service.onStartInputView(info, false)
 
-        "glorpy snarfle ".forEach { service.handleTextInput(it.toString()) }
+        // A pair only counts once seen twice (S4), so type it twice.
+        repeat(2) {
+            "glorpy snarfle ".forEach { service.handleTextInput(it.toString()) }
+        }
         assertEquals(listOf("snarfle"), service.nextWordPredictor.predict("glorpy"))
     }
 
@@ -564,7 +567,10 @@ class ComposeInputMethodServiceTest {
         attachInput(fake, info)
         service.onStartInputView(info, false)
 
+        // A pair only counts once seen twice (S4). Swipe once, then bump the
+        // pair count directly so it passes the threshold.
         service.commitSwipeWord("mourning")
+        service.nextWordPredictor.learn("quazzle", "mourning")
         assertEquals(listOf("mourning"), service.nextWordPredictor.predict("quazzle"))
 
         service.handleDelete()
@@ -1327,6 +1333,73 @@ class ComposeInputMethodServiceTest {
 
         assertEquals(0, service.suggestionsRevision)
         assertEquals(0, service.forgottenEvent)
+    }
+
+    // S5: forgetting a learned word drops it as a next-word follower from every
+    // context, and undo restores exactly what was removed (T10: no invented pairs).
+    @Test
+    fun forgettingALearnedWord_dropsItAsNextWordFollowerAndUndoRestores() {
+        val fake = FakeInputConnection()
+        val info = textFieldInfo(caret = 0)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.swipeDictionary = SwipeDictionaryTest.createTestDictionary()
+
+        // Type "i teh" twice so "teh" is predicted after "i" and "teh" is
+        // learned into the lexicon (two sightings promote it).
+        repeat(2) {
+            "i".forEach { service.handleTextInput(it.toString()) }
+            service.handleTextInput(" ")
+            "teh".forEach { service.handleTextInput(it.toString()) }
+            service.handleTextInput(" ")
+        }
+        assertTrue(service.swipeDictionary.getCompletions("teh").contains("teh"))
+        assertTrue("teh must be predicted after i", service.nextWordPredictor.predict("i").contains("teh"))
+
+        service.forgetSuggestion("teh")
+        awaitSuggestionsRevision(1)
+
+        // "teh" left the lexicon, so it is dropped as a follower of "i".
+        assertTrue("teh must no longer be predicted after i", !service.nextWordPredictor.predict("i").contains("teh"))
+        assertEquals("teh", service.undoForgetWord)
+
+        service.undoForget()
+        assertNull(service.undoForgetWord)
+        awaitSuggestionsRevision(2)
+        // Undo restores exactly what was removed: "teh" is predicted after "i" again.
+        assertTrue("teh must be predicted after i again", service.nextWordPredictor.predict("i").contains("teh"))
+        assertTrue(service.swipeDictionary.getCompletions("teh").contains("teh"))
+    }
+
+    // T10: undoForget must not invent a pair. If "teh" was never a follower of
+    // "a", forgetting "teh" and undoing must not create one.
+    @Test
+    fun undoForget_doesNotInventAPairThatNeverExisted() {
+        val fake = FakeInputConnection()
+        val info = textFieldInfo(caret = 0)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.swipeDictionary = SwipeDictionaryTest.createTestDictionary()
+
+        // Learn "teh" only after "i", never after "a".
+        repeat(2) {
+            "i".forEach { service.handleTextInput(it.toString()) }
+            service.handleTextInput(" ")
+            "teh".forEach { service.handleTextInput(it.toString()) }
+            service.handleTextInput(" ")
+        }
+        assertTrue("teh must be predicted after i", service.nextWordPredictor.predict("i").contains("teh"))
+        assertTrue("teh must not be predicted after a", !service.nextWordPredictor.predict("a").contains("teh"))
+
+        service.forgetSuggestion("teh")
+        awaitSuggestionsRevision(1)
+
+        service.undoForget()
+        assertNull(service.undoForgetWord)
+        awaitSuggestionsRevision(2)
+        // "teh" is restored as a follower of "i", but not invented as one of "a".
+        assertTrue("teh must be predicted after i again", service.nextWordPredictor.predict("i").contains("teh"))
+        assertTrue("teh must not be predicted after a", !service.nextWordPredictor.predict("a").contains("teh"))
     }
 
     // ---------------------------------------------------------------------

@@ -41,6 +41,18 @@ class NextWordPredictor internal constructor(
     /** One context's shipped followers, best first, in display casing. */
     private class SeedRow(val words: Array<String>, val scores: IntArray)
 
+    /**
+     * What [forgetWord] removed, so [restorePairs] can put exactly that back
+     * (S5). [word] is normalized.
+     */
+    data class ForgottenPairs(
+        val word: String,
+        /** (previous, count) pairs where word was a follower of that previous word. */
+        val asFollower: List<Pair<String, Int>>,
+        /** (next, count) pairs from word's own context row. */
+        val asContext: List<Pair<String, Int>>
+    )
+
     private val lock = Any()
 
     /** previous word → (next word → count), learned on this device. Guarded by [lock]. */
@@ -126,6 +138,52 @@ class NextWordPredictor internal constructor(
             val count = followers[word] ?: return
             if (count <= 1) followers.remove(word) else followers[word] = count - 1
             if (followers.isEmpty()) pairs.remove(prev)
+            version++
+        }
+    }
+
+    /**
+     * Drops [word] as a follower from every context and removes its own
+     * context row, returning what was removed so [restorePairs] can put
+     * exactly that back (S5). Returns null when [word] was never learned
+     * in any context.
+     */
+    fun forgetWord(word: String): ForgottenPairs? {
+        val key = normalize(word) ?: return null
+        synchronized(lock) {
+            val removedAsFollower = mutableListOf<Pair<String, Int>>()
+            val emptyContexts = mutableListOf<String>()
+
+            for ((prev, followers) in pairs) {
+                val count = followers.remove(key)
+                if (count != null) {
+                    removedAsFollower.add(prev to count)
+                    if (followers.isEmpty()) emptyContexts.add(prev)
+                }
+            }
+            for (prev in emptyContexts) pairs.remove(prev)
+
+            val removedOwnRow = pairs.remove(key)?.map { it.key to it.value } ?: emptyList()
+
+            if (removedAsFollower.isEmpty() && removedOwnRow.isEmpty()) return null
+
+            version++
+            return ForgottenPairs(key, removedAsFollower, removedOwnRow)
+        }
+    }
+
+    /**
+     * Puts back exactly what [forgetWord] removed: [word] as a follower in
+     * each of its previous contexts, and [word]'s own context row.
+     */
+    fun restorePairs(forgotten: ForgottenPairs) {
+        synchronized(lock) {
+            for ((prev, count) in forgotten.asFollower) {
+                pairs.getOrPut(prev) { HashMap() }[forgotten.word] = count
+            }
+            if (forgotten.asContext.isNotEmpty()) {
+                pairs[forgotten.word] = HashMap(forgotten.asContext.toMap())
+            }
             version++
         }
     }
