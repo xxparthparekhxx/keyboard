@@ -101,8 +101,26 @@ object OtpCodes {
         RegexOption.IGNORE_CASE
     )
 
-    /** How close a phrase and a code group must be to count as tied. */
-    private const val MAX_PHRASE_GAP = 20
+    /**
+     * What may sit between a phrase and the code after it for the two to be
+     * tied: "is", a colon or dash, or "for <up to three words> is" ("code: 5824",
+     * "code is 4821", "code for Notion is 482913"). Anything else, such as
+     * "code review is due 2026" or "OTP crash, ticket 4821", is not a tie.
+     */
+    private val TIE_AFTER_PHRASE = Regex(
+        """\s*(?:(?:for|to)\s+[^\s\d]+(?:\s+[^\s\d]+){0,2}\s+)?(?:is\b)?\s*[:=\-–]?\s*""",
+        RegexOption.IGNORE_CASE
+    )
+
+    /**
+     * What may sit between a code and the phrase after it: a dash or colon, or
+     * "is/as your <up to three words>" ("482913 is your Google verification
+     * code", "482913 - your WhatsApp Business code").
+     */
+    private val TIE_BEFORE_PHRASE = Regex(
+        """\s*(?:[-–:]|(?:is|as)(?:\s+your(?:\s+[^\s\d]+){0,3})?)?\s*""",
+        RegexOption.IGNORE_CASE
+    )
 
     private val TRAILING_WORD = Regex("""([\p{L}\d]+)\W*$""")
     private val WHITESPACE = Regex("""\s+""")
@@ -198,8 +216,8 @@ object OtpCodes {
      * hour, so a code group must be tied to a one-time-code phrase:
      *  1. the whole clip is a code ("482913", "482-913", "482 913");
      *  2. a phrase ([STRONG_OTP_TEXT], or "your … code" not named by a
-     *     [NON_OTP_CODE_QUALIFIERS] word) and a code group are at most
-     *     [MAX_PHRASE_GAP] characters apart, with no other digit between;
+     *     [NON_OTP_CODE_QUALIFIERS] word) and a code group joined only by
+     *     connecting words ("is", ":", "for Notion is", "is your Google");
      *  3. a phrase, then later "is <code>" or ": <code>" (bank OTPs);
      *  4. a bare "code" next to a code group, and a "don't share" warning
      *     anywhere ("Telegram code: 51234. Do not give this code to anyone");
@@ -227,16 +245,20 @@ object OtpCodes {
         return USE_GROUP_TO.containsMatchIn(trimmed) || USE_CODE_GROUP_TO_SIGN_IN.containsMatchIn(trimmed)
     }
 
-    /** True when some phrase and some code group are close, with no other digit between them. */
+    /**
+     * True when some phrase and some code group are joined only by connecting
+     * words ([TIE_AFTER_PHRASE], [TIE_BEFORE_PHRASE]), not merely nearby.
+     */
     private fun anyTied(text: String, phrases: List<IntRange>, groups: List<IntRange>): Boolean =
         phrases.any { phrase ->
             groups.any { group ->
-                val between = when {
-                    group.first > phrase.last -> text.substring(phrase.last + 1, group.first)
-                    phrase.first > group.last -> text.substring(group.last + 1, phrase.first)
-                    else -> null
+                when {
+                    group.first > phrase.last ->
+                        TIE_AFTER_PHRASE.matches(text.substring(phrase.last + 1, group.first))
+                    phrase.first > group.last ->
+                        TIE_BEFORE_PHRASE.matches(text.substring(group.last + 1, phrase.first))
+                    else -> false
                 }
-                between != null && between.length <= MAX_PHRASE_GAP && between.none { it.isDigit() }
             }
         }
 

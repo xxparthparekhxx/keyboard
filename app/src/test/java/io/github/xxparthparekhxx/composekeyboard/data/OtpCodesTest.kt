@@ -238,6 +238,10 @@ class OtpCodesTest {
             "Your employee code is 4821. Don't share it.",
             "Tax code 1257L for 2026",
             "Write code 2024 style",
+            // A phrase near a number is not a tie: only connecting words are.
+            "Your code review is due 2026",
+            "Fix OTP crash, ticket 4821",
+            "Your verification code expired in 2025",
             "Code: 7731"
         )
         for (text in ordinary) assertFalse(text, OtpCodes.isOtpClip(text))
