@@ -23,6 +23,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -96,10 +97,14 @@ fun VoiceInputView(
             )
             Box(
                 modifier = Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
+                    // 48 dp wide and the full header height to touch (U12); the
+                    // unbounded ripple keeps the old 32 dp circle.
+                    .size(48.dp)
                     .semantics { role = Role.Button }
-                    .clickable {
+                    .clickable(
+                        interactionSource = null,
+                        indication = ripple(bounded = false, radius = 16.dp)
+                    ) {
                         triggerHaptic()
                         onClose()
                     },
