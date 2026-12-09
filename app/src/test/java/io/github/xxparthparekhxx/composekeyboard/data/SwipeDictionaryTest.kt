@@ -94,6 +94,13 @@ class SwipeDictionaryTest {
     }
 
     @Test
+    fun learningAPossessive_boostsTheBareWord() {
+        val dict = loadedDictionary(newTempDir(), "dogs\t150\n")
+        assertEquals(156, dict.learn("dogs'"))
+        assertEquals(0, dict.scoreOf("dogs'"))
+    }
+
+    @Test
     fun keySequenceOf_validWord_returnsIndices() {
         val result = SwipeDictionary.keySequenceOf("cat")
         assertNotNull(result)
