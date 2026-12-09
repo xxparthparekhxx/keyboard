@@ -991,7 +991,12 @@ class ComposeInputMethodService : InputMethodService(),
         }
         if (currentWord.isNotEmpty()) {
             currentWord = currentWord.dropLast(1)
-            if (currentWord.isEmpty()) currentWordOpenedUnderShift = false
+            if (currentWord.isEmpty()) {
+                currentWordOpenedUnderShift = false
+                // A word re-read from the editor and deleted to nothing: what
+                // is typed in its place is the user's own, and is learned (R2T-4).
+                currentWordTypedHere = true
+            }
         } else {
             // Deleted back across a word boundary: the caret is now at the
             // end of an older word, which our own edits no longer describe.

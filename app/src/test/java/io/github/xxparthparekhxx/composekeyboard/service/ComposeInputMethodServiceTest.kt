@@ -976,6 +976,34 @@ class ComposeInputMethodServiceTest {
         assertEquals("vorpal", ReflectionHelpers.getField<String>(commit, "previous"))
     }
 
+    // R2T-4: taking back a swiped word re-reads the word before it, which is
+    // not the user's typing. Deleting that word and typing another in its
+    // place is, so the new word and its pair are learned.
+    @Test
+    fun wordRetypedAfterDeletingAReReadWord_isLearned() {
+        val fake = FakeInputConnection()
+        val info = textFieldInfo(caret = 0)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.swipeDictionary = SwipeDictionaryTest.loadedDictionary(tmp.root, "wombix\t100\n")
+
+        service.commitSwipeWord("skorp")
+        service.commitSwipeWord("trindle")
+        service.commitSwipeWord("yup")
+        service.handleDelete()
+        assertEquals("trindle", service.currentWord)
+        repeat("trindle".length) { service.handleDelete() }
+        assertEquals("skorp ", fake.text)
+
+        // One sighting from before, so the retyped pair is the second (S4).
+        service.nextWordPredictor.learn("skorp", "wombix")
+        "wombix ".forEach { service.handleTextInput(it.toString()) }
+
+        assertEquals("skorp wombix ", fake.text)
+        assertTrue(service.swipeDictionary.scoreOf("wombix") > 100)
+        assertTrue(service.nextWordPredictor.predict("skorp").contains("wombix"))
+    }
+
     // R2T-3: with the caret inside a word, the re-read text before it is a
     // fragment. A gesture there must not learn the fragment as a context, nor
     // fall back to the word before it.
