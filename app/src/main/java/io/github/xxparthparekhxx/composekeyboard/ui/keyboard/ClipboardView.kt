@@ -64,6 +64,7 @@ import io.github.xxparthparekhxx.composekeyboard.R
 import io.github.xxparthparekhxx.composekeyboard.data.ClipboardHistoryManager
 import io.github.xxparthparekhxx.composekeyboard.data.ClipboardItem
 import io.github.xxparthparekhxx.composekeyboard.theme.LocalKeyboardColors
+import io.github.xxparthparekhxx.composekeyboard.theme.fadedTextOn
 import io.github.xxparthparekhxx.composekeyboard.ui.app.clipboardTimestampPattern
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -406,7 +407,7 @@ fun ClipboardView(
                     )
                     Text(
                         text = if (isSearching) stringResource(R.string.clip_empty_search_body) else stringResource(R.string.clip_empty_body_ime),
-                        color = colors.secondaryOnBoard.copy(alpha = 0.6f),
+                        color = fadedTextOn(colors.secondaryOnBoard, colors.background, 0.6f),
                         fontSize = 11.sp
                     )
                 }
@@ -508,7 +509,7 @@ private fun ClipboardItemCard(
                 }
                 Text(
                     text = formattedTime,
-                    color = colors.secondaryOnKey.copy(alpha = 0.6f),
+                    color = fadedTextOn(colors.secondaryOnKey, colors.keyBackground, 0.6f),
                     fontSize = 10.sp
                 )
             }

@@ -2,6 +2,7 @@ package io.github.xxparthparekhxx.composekeyboard.ui.keyboard
 
 import android.content.Context
 import android.provider.Settings
+import android.text.format.DateFormat
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -16,8 +17,10 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.dp
 import io.github.xxparthparekhxx.composekeyboard.R
 import io.github.xxparthparekhxx.composekeyboard.data.ClipboardHistoryManager
+import io.github.xxparthparekhxx.composekeyboard.data.KeyboardThemeType
 import io.github.xxparthparekhxx.composekeyboard.data.awaitHistory
 import io.github.xxparthparekhxx.composekeyboard.theme.ComposeKeyboardTheme
+import io.github.xxparthparekhxx.composekeyboard.theme.buildKeyboardColors
 import io.github.xxparthparekhxx.composekeyboard.ui.app.clipboardTimestampPattern
 import org.json.JSONArray
 import org.json.JSONObject
@@ -355,6 +358,54 @@ class ClipboardViewTest {
                 Settings.System.TIME_12_24,
                 originalTimeFormat
             )
+        }
+    }
+
+    @Test
+    fun midGreyTheme_emptyStateBodyReadsOnTheBoard() {
+        // R3R-4: the body is drawn faded; at 60 % black over #7A7A7A it was ~3:1.
+        val manager = ClipboardHistoryManager(context)
+        setGreyClipboardView(manager)
+
+        val body = context.getString(R.string.clip_empty_body_ime)
+        val board = buildKeyboardColors(KeyboardThemeType.CUSTOM, MID_GREY_THEME).background
+        assertReadsOn("empty-state body", composeRule.onNodeWithText(body, useUnmergedTree = true).textColor(), board)
+    }
+
+    @Test
+    fun midGreyTheme_clipTimestampReadsOnTheKey() {
+        val originalLocale = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.US)
+            val timestamp = fixedAfternoonTimestamp()
+            val manager = seedSingleClip(timestamp)
+            setGreyClipboardView(manager)
+
+            val is24Hour = DateFormat.is24HourFormat(context)
+            val time = SimpleDateFormat(clipboardTimestampPattern(is24Hour, Locale.US), Locale.US)
+                .format(Date(timestamp))
+            val key = buildKeyboardColors(KeyboardThemeType.CUSTOM, MID_GREY_THEME).keyBackground
+            assertReadsOn("clip timestamp", composeRule.onNodeWithText(time, useUnmergedTree = true).textColor(), key)
+        } finally {
+            Locale.setDefault(originalLocale)
+        }
+    }
+
+    private fun setGreyClipboardView(manager: ClipboardHistoryManager) {
+        composeRule.setContent {
+            ComposeKeyboardTheme(themeType = KeyboardThemeType.CUSTOM, customColors = MID_GREY_THEME) {
+                ClipboardView(
+                    clipboardManager = manager,
+                    hapticEnabled = false,
+                    isSearching = false,
+                    searchQuery = "",
+                    onStartSearch = {},
+                    onClearQuery = {},
+                    onEndSearch = {},
+                    onClipSelected = {},
+                    onClose = {}
+                )
+            }
         }
     }
 

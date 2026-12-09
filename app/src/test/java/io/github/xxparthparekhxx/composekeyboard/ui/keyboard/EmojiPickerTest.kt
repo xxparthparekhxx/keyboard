@@ -14,6 +14,7 @@ import androidx.compose.ui.test.down
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -24,7 +25,10 @@ import androidx.compose.ui.test.up
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import io.github.xxparthparekhxx.composekeyboard.data.RecentEmojiManager
+import io.github.xxparthparekhxx.composekeyboard.R
+import io.github.xxparthparekhxx.composekeyboard.data.KeyboardThemeType
 import io.github.xxparthparekhxx.composekeyboard.theme.ComposeKeyboardTheme
+import io.github.xxparthparekhxx.composekeyboard.theme.buildKeyboardColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -180,5 +184,31 @@ class EmojiPickerTest {
         val chip = composeRule.onNode(hasText("laugh") and hasClickAction())
         chip.assertWidthIsAtLeast(48.dp)
         chip.assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun midGreyTheme_noResultsMessageReadsOnTheBoard() {
+        // R3R-4: the message is drawn at 75 %; black at 75 % over #7A7A7A is ~3.9:1.
+        val query = "zzqqxxjj"
+        composeRule.setContent {
+            ComposeKeyboardTheme(themeType = KeyboardThemeType.CUSTOM, customColors = MID_GREY_THEME) {
+                EmojiPicker(
+                    hapticEnabled = false,
+                    isSearching = true,
+                    searchQuery = query,
+                    onSearchingChange = {},
+                    onEmojiSelected = {},
+                    onDelete = {},
+                    onSwitchToKeyboard = {}
+                )
+            }
+        }
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val message = context.getString(R.string.emoji_no_results, query)
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithText(message).fetchSemanticsNodes().isNotEmpty()
+        }
+        val board = buildKeyboardColors(KeyboardThemeType.CUSTOM, MID_GREY_THEME).background
+        assertReadsOn("no results", composeRule.onNodeWithText(message, useUnmergedTree = true).textColor(), board)
     }
 }

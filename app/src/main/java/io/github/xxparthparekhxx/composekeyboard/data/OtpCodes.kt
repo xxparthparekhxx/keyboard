@@ -40,53 +40,104 @@ object OtpCodes {
      * Phrases that only a one-time-code message uses. Stricter than
      * [HINT_TEXT]: a bare "code" also appears in "zip code 94110" or "error
      * code 4031", which must still reach clipboard history, and a bare "one
-     * time" is ordinary English ("we only met one time").
+     * time", "OTP" or "2FA" also appears in ordinary notes ("we only met one
+     * time", "Fix OTP autofill crash"). So a phrase alone never excludes a
+     * clip: [isOtpClip] also needs a code group tied to it.
      */
-    private val STRONG_OTP_TEXT = Regex(
-        """\b(otp|2-?fa|one[-\s]?time[-\s]?(?:pass ?code|code|password|pin)|pass ?code|""" +
-            """verification code|security code|auth(?:entication)? code|log[-\s]?in code|""" +
-            """sign[-\s]?in code|confirmation code|""" +
-            """do not share|don[’']?t share|never share|not share this code)\b""",
+    private const val OTP_PHRASE =
+        """\b(?:otp|2fa code|one[-\s]?time[-\s]?(?:pass ?code|code|password|pin)|pass ?code|""" +
+            """verification code|security code|auth(?:entication)? code|""" +
+            """(?:log[-\s]?in|sign[-\s]?in) code|login pin|security pin|confirmation code|reset code)\b"""
+
+    private val STRONG_OTP_TEXT = Regex(OTP_PHRASE, RegexOption.IGNORE_CASE)
+
+    /** "Don't share this code"-style warnings. They only confirm a bare "code" next to a code group. */
+    private val DO_NOT_SHARE = Regex(
+        """\b(?:do not share|don[’']?t share|never share|do not give|don[’']?t give|never give)\b""",
         RegexOption.IGNORE_CASE
     )
 
-    /**
-     * Three SMS segments. The strong-signal requirement, not the length, is
-     * what keeps ordinary text out, so this only bounds the scan.
-     */
+    /** Bounds the scan; the tie between phrase and code, not the length, keeps ordinary text out. */
     private const val MAX_OTP_CLIP_CHARS = 480
 
-    /** A code as messages write it: 4–8 digits, or two groups of three ("482-913"). */
-    private const val CODE_GROUP = """(?<!\d)(?:\d{4,8}|\d{3}-\d{3})(?!\d)"""
+    /**
+     * A code as messages write it: 4–8 digits, or two groups of three ("482-913",
+     * "482 913"). Not part of a longer number, a word ("SAVE2024", "1257L"), a
+     * phone number ("415-555-0123", "555 1234") or an amount ("2500.00").
+     * "G-482913" still counts: only a digit before the separator rules it out.
+     */
+    private const val CODE_GROUP =
+        """(?<![\p{L}\d])(?<!\d[- ])(?<!\d[.,])(?:\d{3}[- ]\d{3}|\d{4,8})(?![\p{L}\d])(?![- ]\d)(?![.,]\d)"""
 
     private val BARE_CLIP_CODE = Regex("""^(?:\d{4,8}|\d{3}[- ]\d{3})$""")
     private val ANY_CODE_GROUP = Regex(CODE_GROUP)
 
-    /** "code" then a code group: "code 4821", "code: 5824", "code is 482-913". */
-    private val CODE_THEN_GROUP = Regex(
-        """\bcode\s*(?:is\b\s*)?[:=-]?\s*$CODE_GROUP""",
+    /** A word between "your" and "code"; a dot only inside a word ("Acme.com"), never ending a sentence. */
+    private const val YOUR_CODE_WORD = """[^\s\d.!?,;:]+(?:\.[^\s\d.!?,;:]+)*"""
+
+    /** "your code", "your Uber code", "your WhatsApp Business code": up to three words in between. */
+    private val YOUR_CODE = Regex(
+        """\byour((?:\s+$YOUR_CODE_WORD){0,3}?)\s+code\b""",
         RegexOption.IGNORE_CASE
     )
 
-    /** A code group, then "is your … code" ("4821 is your Acme.com code"). */
-    private val GROUP_IS_YOUR_CODE = Regex(
-        """$CODE_GROUP\s+is\s+your\b[^\n]{0,40}?\bcode\b""",
+    private val BARE_CODE = Regex("""\bcode\b""", RegexOption.IGNORE_CASE)
+
+    /** A phrase, then later "is 482913" or ": 482913" (bank texts put amounts and card digits between). */
+    private val PHRASE_LATER_IS_GROUP = Regex(
+        """$OTP_PHRASE[\s\S]*?(?:\bis\b\s*:?|:)\s*$CODE_GROUP""",
         RegexOption.IGNORE_CASE
     )
 
-    private val TRAILING_WORD = Regex("""([a-z]+)[\s-]*$""", RegexOption.IGNORE_CASE)
+    /** "Use 482913 to verify", "Enter 482913 as your PIN". */
+    private val USE_GROUP_TO = Regex(
+        """\b(?:use|enter)\s+$CODE_GROUP\s+(?:to|as|for)\b""",
+        RegexOption.IGNORE_CASE
+    )
+
+    /** "Use code 482913 to sign in": only with a sign-in or verify verb, so promo codes stay. */
+    private val USE_CODE_GROUP_TO_SIGN_IN = Regex(
+        """\b(?:use|enter)\s+(?:the\s+)?code\s+$CODE_GROUP\s+to\s+(?:(?:sign|log)[-\s]?in|verify|confirm)\b""",
+        RegexOption.IGNORE_CASE
+    )
 
     /**
-     * Words that, right before "code", name a code that is not a one-time code:
+     * What may sit between a phrase and the code after it for the two to be
+     * tied: "is", a colon or dash, or "for <up to three words> is" ("code: 5824",
+     * "code is 4821", "code for Notion is 482913"). Anything else, such as
+     * "code review is due 2026" or "OTP crash, ticket 4821", is not a tie.
+     */
+    private val TIE_AFTER_PHRASE = Regex(
+        """\s*(?:(?:for|to)\s+[^\s\d]+(?:\s+[^\s\d]+){0,2}\s+)?(?:is\b)?\s*[:=\-–]?\s*""",
+        RegexOption.IGNORE_CASE
+    )
+
+    /**
+     * What may sit between a code and the phrase after it: a dash or colon, or
+     * "is/as your <up to three words>" ("482913 is your Google verification
+     * code", "482913 - your WhatsApp Business code").
+     */
+    private val TIE_BEFORE_PHRASE = Regex(
+        """\s*(?:[-–:]|(?:is|as)(?:\s+your(?:\s+[^\s\d]+){0,3})?)?\s*""",
+        RegexOption.IGNORE_CASE
+    )
+
+    private val TRAILING_WORD = Regex("""([\p{L}\d]+)\W*$""")
+    private val WHITESPACE = Regex("""\s+""")
+
+    /**
+     * Words that, before "code", name a code that is not a one-time code:
      * addresses (zip, postal, the Indian postal "PIN code"), phone prefixes,
-     * shopping and bookings, and error or status codes. Keep them here only.
+     * shopping and bookings, error or status codes, and catalogue or record
+     * codes. Keep them here only.
      */
     private val NON_OTP_CODE_QUALIFIERS = setOf(
         "zip", "postal", "post", "area", "country", "dial",
         "promo", "promotional", "discount", "coupon", "voucher", "gift",
         "booking", "reference", "ref", "tracking",
         "error", "status", "pin",
-        "product", "item", "order", "source"
+        "product", "item", "order", "source",
+        "employee", "course", "tax", "hs", "section", "shipment"
     )
 
     private val STANDALONE_CODE = Regex("""^\d{4,8}$""")
@@ -160,28 +211,62 @@ object OtpCodes {
     /**
      * True when a clip should be kept out of clipboard history as a one-time
      * code. Stricter than [fromClipboardText], which only runs in a field
-     * already known to want a code:
-     *  - the whole clip is a code ("482913", "482-913");
-     *  - or it has a one-time-code phrase ([STRONG_OTP_TEXT]) and at least one
-     *    code group. Bank OTPs also carry amounts and card digits, so extra
-     *    numbers don't rescue it;
-     *  - or "code" sits right next to a code group ("Uber code: 5824", "4821
-     *    is your Acme.com code"), unless a [NON_OTP_CODE_QUALIFIERS] word
-     *    names it ("zip code 94110").
+     * already known to want a code. Precision over recall: dropping an
+     * ordinary clip is worse than keeping a code in local history for an
+     * hour, so a code group must be tied to a one-time-code phrase:
+     *  1. the whole clip is a code ("482913", "482-913", "482 913");
+     *  2. a phrase ([STRONG_OTP_TEXT], or "your … code" not named by a
+     *     [NON_OTP_CODE_QUALIFIERS] word) and a code group joined only by
+     *     connecting words ("is", ":", "for Notion is", "is your Google");
+     *  3. a phrase, then later "is <code>" or ": <code>" (bank OTPs);
+     *  4. a bare "code" next to a code group, and a "don't share" warning
+     *     anywhere ("Telegram code: 51234. Do not give this code to anyone");
+     *  5. "use/enter <code> to/as/for", or "use code <code> to sign in/verify".
      */
     fun isOtpClip(text: String): Boolean {
         val trimmed = text.trim()
         if (trimmed.isEmpty() || trimmed.length > MAX_OTP_CLIP_CHARS) return false
         if (BARE_CLIP_CODE.matches(trimmed)) return true
-        if (STRONG_OTP_TEXT.containsMatchIn(trimmed) && ANY_CODE_GROUP.containsMatchIn(trimmed)) return true
-        val nextToCode = CODE_THEN_GROUP.findAll(trimmed).map { it.range.first } +
-            GROUP_IS_YOUR_CODE.findAll(trimmed).map { it.range.last + 1 - "code".length }
-        return nextToCode.any { codeAt -> !isQualifiedCode(trimmed, codeAt) }
+        val groups = ANY_CODE_GROUP.findAll(trimmed).map { it.range }.toList()
+        if (groups.isEmpty()) return false
+        val phrases = STRONG_OTP_TEXT.findAll(trimmed).map { it.range }.toList() +
+            YOUR_CODE.findAll(trimmed)
+                .filterNot { match -> match.groupValues[1].trim().split(WHITESPACE).any(::isNonOtpQualifier) }
+                .map { it.range }
+        if (anyTied(trimmed, phrases, groups)) return true
+        if (PHRASE_LATER_IS_GROUP.containsMatchIn(trimmed)) return true
+        if (DO_NOT_SHARE.containsMatchIn(trimmed)) {
+            val codes = BARE_CODE.findAll(trimmed)
+                .filterNot { match -> isQualifiedCode(trimmed, match.range.first) }
+                .map { it.range }
+                .toList()
+            if (anyTied(trimmed, codes, groups)) return true
+        }
+        return USE_GROUP_TO.containsMatchIn(trimmed) || USE_CODE_GROUP_TO_SIGN_IN.containsMatchIn(trimmed)
     }
+
+    /**
+     * True when some phrase and some code group are joined only by connecting
+     * words ([TIE_AFTER_PHRASE], [TIE_BEFORE_PHRASE]), not merely nearby.
+     */
+    private fun anyTied(text: String, phrases: List<IntRange>, groups: List<IntRange>): Boolean =
+        phrases.any { phrase ->
+            groups.any { group ->
+                when {
+                    group.first > phrase.last ->
+                        TIE_AFTER_PHRASE.matches(text.substring(phrase.last + 1, group.first))
+                    phrase.first > group.last ->
+                        TIE_BEFORE_PHRASE.matches(text.substring(group.last + 1, phrase.first))
+                    else -> false
+                }
+            }
+        }
 
     /** True when the word right before the "code" at [codeAt] is a [NON_OTP_CODE_QUALIFIERS] word. */
     private fun isQualifiedCode(text: String, codeAt: Int): Boolean {
-        val word = TRAILING_WORD.find(text.substring(0, codeAt))?.groupValues?.get(1)?.lowercase()
-        return word != null && word in NON_OTP_CODE_QUALIFIERS
+        val word = TRAILING_WORD.find(text.substring(0, codeAt))?.groupValues?.get(1) ?: return false
+        return isNonOtpQualifier(word)
     }
+
+    private fun isNonOtpQualifier(word: String): Boolean = word.lowercase() in NON_OTP_CODE_QUALIFIERS
 }
