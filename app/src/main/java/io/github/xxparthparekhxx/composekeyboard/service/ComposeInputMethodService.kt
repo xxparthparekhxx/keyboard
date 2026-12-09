@@ -706,8 +706,11 @@ class ComposeInputMethodService : InputMethodService(),
         val afterWord = if (prefix.isEmpty()) 0 else wordCharactersIn(after)
         val next = after.getOrNull(afterWord)
 
-        // A space is only this keyboard's to add when nothing at all follows.
-        val needsSpace = next == null || !(next.isWhitespace() || closesAWord(next))
+        // A space is only this keyboard's to add when nothing at all follows,
+        // and never in an e-mail or URL field, where the next key is "@" or
+        // "." rather than a new word (T4).
+        val needsSpace = fieldTakesTrailingSpace() &&
+            (next == null || !(next.isWhitespace() || closesAWord(next)))
         val text = if (needsSpace) "$word " else word
         // With a space already in the text, step over it: the word is finished,
         // so the next key starts the next word rather than extending this one.
@@ -998,6 +1001,14 @@ class ComposeInputMethodService : InputMethodService(),
      * tight against the word before them.
      */
     private fun closesAWord(c: Char): Boolean = c in ".,!?:;)]}\"'"
+
+    /**
+     * Whether this field takes the space a picked word is followed by. An
+     * e-mail address or a URL is typed as one token, so there the space would
+     * only be something the next key has to survive (T4).
+     */
+    private fun fieldTakesTrailingSpace(): Boolean =
+        fieldInputKind != FieldInputKind.EMAIL && fieldInputKind != FieldInputKind.URI
 
     /**
      * Genuine closing punctuation that swaps back the automatic space. Quotes

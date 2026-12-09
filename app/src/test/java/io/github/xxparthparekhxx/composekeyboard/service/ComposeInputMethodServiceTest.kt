@@ -505,6 +505,39 @@ class ComposeInputMethodServiceTest {
         assertTrue(fake.deletions.isEmpty())
     }
 
+    // T4: an e-mail address or a URL is not prose, so a picked word does not
+    // get the space that would make "@" or "/" start a new token.
+    @Test
+    fun commitSuggestion_inAnEmailField_addsNoTrailingSpace() {
+        val fake = FakeInputConnection()
+        fake.seed("john.sm")
+        val info = emailFieldInfo(caret = 7)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        assertEquals("sm", service.currentWord)
+
+        service.commitSuggestion("small")
+
+        assertEquals("john.small", fake.text)
+        assertEquals(listOf("small"), fake.committedTexts)
+        assertEquals(10, fake.caret)
+    }
+
+    @Test
+    fun commitSuggestion_inAUrlField_addsNoTrailingSpace() {
+        val fake = FakeInputConnection()
+        fake.seed("example.co")
+        val info = uriFieldInfo(caret = 10)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        assertEquals("co", service.currentWord)
+
+        service.commitSuggestion("com")
+
+        assertEquals("example.com", fake.text)
+        assertEquals(listOf("com"), fake.committedTexts)
+    }
+
     @Test
     fun typedWords_trackCurrentAndPreviousWord() {
         val fake = FakeInputConnection()
@@ -1436,6 +1469,18 @@ class ComposeInputMethodServiceTest {
 
     private fun textFieldInfo(caret: Int): EditorInfo = EditorInfo().apply {
         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_NORMAL
+        initialSelStart = caret
+        initialSelEnd = caret
+    }
+
+    private fun emailFieldInfo(caret: Int): EditorInfo = EditorInfo().apply {
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+        initialSelStart = caret
+        initialSelEnd = caret
+    }
+
+    private fun uriFieldInfo(caret: Int): EditorInfo = EditorInfo().apply {
+        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
         initialSelStart = caret
         initialSelEnd = caret
     }
