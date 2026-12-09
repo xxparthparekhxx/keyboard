@@ -75,6 +75,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -91,6 +92,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -834,41 +836,50 @@ private fun EmojiBottomBar(
         }
 
         // Backspace with repeating delete on hold. Exposes a click action for
-        // accessibility services while keeping the press-and-hold repeat (F7).
+        // accessibility services while keeping the press-and-hold repeat (F7, U1).
         var isPressed by remember { mutableStateOf(false) }
+        val currentOnDelete by rememberUpdatedState(onDelete)
+        val deleteLabel = stringResource(R.string.desc_delete)
         BarKey(
             weight = 1.3f,
             background = colors.accentKeyBackground,
             pressedOverride = isPressed,
-            modifier = Modifier.pointerInput(Unit) {
-                detectTapGestures(
-                    onPress = {
-                        isPressed = true
-                        triggerHaptic()
-                        // onTap would also fire after a long hold, deleting
-                        // one extra character once auto-repeat has run.
-                        var repeated = false
-                        val repeatJob: Job = scope.launch {
-                            delay(400)
-                            while (isPressed) {
-                                repeated = true
-                                triggerHaptic()
-                                onDelete()
-                                delay(50)
-                            }
-                        }
-                        val released = tryAwaitRelease()
-                        repeatJob.cancel()
-                        isPressed = false
-                        if (released && !repeated) onDelete()
+            modifier = Modifier
+                .semantics(mergeDescendants = true) {
+                    role = Role.Button
+                    onClick(label = deleteLabel) {
+                        currentOnDelete()
+                        true
                     }
-                )
-            },
-            onClick = { onDelete() }
+                }
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onPress = {
+                            isPressed = true
+                            triggerHaptic()
+                            // onTap would also fire after a long hold, deleting
+                            // one extra character once auto-repeat has run.
+                            var repeated = false
+                            val repeatJob: Job = scope.launch {
+                                delay(400)
+                                while (isPressed) {
+                                    repeated = true
+                                    triggerHaptic()
+                                    currentOnDelete()
+                                    delay(50)
+                                }
+                            }
+                            val released = tryAwaitRelease()
+                            repeatJob.cancel()
+                            isPressed = false
+                            if (released && !repeated) currentOnDelete()
+                        }
+                    )
+                }
         ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.Backspace,
-                contentDescription = stringResource(R.string.desc_delete),
+                contentDescription = deleteLabel,
                 tint = colors.accentKeyTextColor,
                 modifier = Modifier.size(20.dp)
             )
