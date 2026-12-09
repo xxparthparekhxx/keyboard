@@ -360,7 +360,12 @@ class ComposeInputMethodService : InputMethodService(),
                 currentWord = currentWord,
                 previousWord = previousWord,
                 predictNextWords = { previous ->
-                    nextWordPredictor.predict(previous, maxCount = NEXT_WORD_SUGGESTIONS)
+                    // Learned pairs count only toward real words (S4). One-letter
+                    // words ("I", "a") and others the dictionary cannot hold are
+                    // not its to judge.
+                    nextWordPredictor.predict(previous, maxCount = NEXT_WORD_SUGGESTIONS) { follower ->
+                        SwipeDictionary.normalize(follower) == null || swipeDictionary.scoreOf(follower) > 0
+                    }
                 },
                 suggestionRevision = suggestionsRevision,
                 undoForgetWord = undoForgetWord,

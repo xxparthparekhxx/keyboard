@@ -19,11 +19,8 @@ class NextWordPredictorTest {
     @get:Rule
     val tmp = TemporaryFolder()
 
-    private fun predictor(
-        file: File = File(tmp.root, "pairs.txt"),
-        isKnownWord: ((String) -> Boolean)? = null
-    ) =
-        NextWordPredictor(file, isKnownWord = isKnownWord).also { it.load() }
+    private fun predictor(file: File = File(tmp.root, "pairs.txt")) =
+        NextWordPredictor(file).also { it.load() }
 
     @Test
     fun predict_ranksFollowersByHowOftenTheyFollowed() {
@@ -159,16 +156,19 @@ class NextWordPredictorTest {
 
     @Test
     fun twoSightings_ofKnownFollower_appearInPredictions() {
-        val p = predictor(isKnownWord = { it == "hello" })
+        val p = predictor()
         repeat(2) { p.learn("i", "hello") }
-        assertEquals(listOf("hello"), p.predict("i"))
+        assertEquals(listOf("hello"), p.predict("i", isKnownWord = { it == "hello" }))
     }
 
     @Test
     fun followerNotInLexicon_isNotPredictedEvenAfterTwoSightings() {
-        val p = predictor(isKnownWord = { it == "hello" })
+        val p = predictor()
         repeat(2) { p.learn("i", "thikn") }
-        assertTrue("unknown follower must not appear in predictions", p.predict("i").isEmpty())
+        assertTrue(
+            "unknown follower must not appear in predictions",
+            p.predict("i", isKnownWord = { it == "hello" }).isEmpty()
+        )
     }
 
     // --- S5: forgetting a word drops it as a follower everywhere ---

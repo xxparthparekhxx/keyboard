@@ -14,11 +14,12 @@ import java.io.InputStream
  * 20k most common words, so prediction works out of the box. On top of it,
  * the pairs this user types are learned: each sighting adds [USER_WEIGHT]
  * thousandths, but a pair only counts once it has been seen twice — a single
- * sighting is stored but not used by [predict]. Followers that are neither in
- * the lexicon nor promoted are skipped entirely. User learning is driven by
- * the service and gated exactly like [SwipeDictionary] learning (no passwords,
- * terminals or incognito fields), and it stays on the device: the learned file
- * is excluded from backups like the learned words.
+ * sighting is stored but not used by [predict], and [predict] skips followers
+ * its caller does not know as words (neither in the lexicon nor promoted).
+ * User learning is driven by the service and gated exactly like
+ * [SwipeDictionary] learning (no passwords, terminals or incognito fields),
+ * and it stays on the device: the learned file is excluded from backups like
+ * the learned words.
  *
  * Bounded on both axes so it cannot grow over the lifetime of a device:
  * at most [MAX_FOLLOWERS] followers per word, and at most [MAX_CONTEXTS]
@@ -29,13 +30,7 @@ import java.io.InputStream
  */
 class NextWordPredictor internal constructor(
     private val file: File,
-    private val openSeed: (() -> InputStream)? = null,
-    /**
-     * Whether a learned follower is in the lexicon or promoted, so pairs to
-     * unknown followers are stored but not predicted (S4). Null means no
-     * follower filter: every pair that meets the sighting threshold counts.
-     */
-    private val isKnownWord: ((String) -> Boolean)? = null
+    private val openSeed: (() -> InputStream)? = null
 ) {
 
     /** One context's shipped followers, best first, in display casing. */
@@ -188,8 +183,17 @@ class NextWordPredictor internal constructor(
         }
     }
 
-    /** Up to [maxCount] likely next words after [previous], most likely first. */
-    fun predict(previous: String, maxCount: Int = 3): List<String> {
+    /**
+     * Up to [maxCount] likely next words after [previous], most likely first.
+     * [isKnownWord] says whether a learned follower is a word at all (in the
+     * lexicon or promoted); learned pairs to anything else are stored but not
+     * offered (S4). Null skips that check.
+     */
+    fun predict(
+        previous: String,
+        maxCount: Int = 3,
+        isKnownWord: ((String) -> Boolean)? = null
+    ): List<String> {
         val prev = normalize(previous) ?: return emptyList()
         synchronized(lock) {
             val learned = pairs[prev]
@@ -207,10 +211,9 @@ class NextWordPredictor internal constructor(
                 }
             }
             learned?.forEach { (key, count) ->
-                // Below two sightings the pair is stored but not used (S4), and
-                // a follower that is neither in the lexicon nor promoted is
-                // skipped entirely.
-                if (count < 2) return@forEach
+                // Below two sightings the pair is stored but not used (S4): one
+                // typo after a context must not become a top-3 prediction.
+                if (count < MIN_SIGHTINGS) return@forEach
                 if (isKnownWord != null && !isKnownWord(key)) return@forEach
                 scores[key] = (scores[key] ?: 0) + count * USER_WEIGHT
                 if (key !in shown) shown[key] = displayForms[key] ?: key
@@ -316,6 +319,9 @@ class NextWordPredictor internal constructor(
          * the second sighting counts toward [predict] (S4).
          */
         const val USER_WEIGHT = 150
+
+        /** Sightings before a learned pair is offered at all (S4). */
+        const val MIN_SIGHTINGS = 2
 
         const val MAX_FOLLOWERS = 8
         const val MAX_CONTEXTS = 10_000
