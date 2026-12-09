@@ -6,6 +6,7 @@ import android.content.Intent
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -118,6 +119,7 @@ fun CompanionApp(
     val current = CompanionDestination.entries.firstOrNull { it.name == destination }
         ?: CompanionDestination.HOME
     val page = CompanionPage.entries.firstOrNull { it.name == pageName }
+    val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     val micPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { }
@@ -127,11 +129,19 @@ fun CompanionApp(
         pageName = target.name
     }
 
+    // A closed page starts over next time (U5): after Discard the custom-theme
+    // editor must show the saved colours, not the discarded ones. Tabs keep
+    // their state; only the page's own entry is dropped.
+    fun closePage() {
+        page?.let { screenStates.removeState("${current.name}/${it.name}") }
+        pageName = null
+    }
+
     BackHandler(
         enabled = page != null || current != CompanionDestination.HOME
     ) {
         if (page != null) {
-            pageName = null
+            closePage()
         } else {
             destination = CompanionDestination.HOME.name
         }
@@ -181,7 +191,9 @@ fun CompanionApp(
                 },
                 navigationIcon = {
                     if (page != null) {
-                        IconButton(onClick = { pageName = null }) {
+                        // Same path as system Back, so a page's own BackHandler
+                        // (the editor's discard prompt) runs first (U4).
+                        IconButton(onClick = { backDispatcher?.onBackPressed() }) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                                 contentDescription = stringResource(R.string.nav_back)
@@ -261,7 +273,7 @@ fun CompanionApp(
                     settings = settings,
                     onSaveCustomTheme = { colors ->
                         onSaveCustomTheme(colors)
-                        pageName = null
+                        closePage()
                     }
                 )
                 null -> when (dest) {
