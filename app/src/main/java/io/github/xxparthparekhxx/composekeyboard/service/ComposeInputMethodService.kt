@@ -767,7 +767,10 @@ class ComposeInputMethodService : InputMethodService(),
         currentWord = ""
         currentWordTypedHere = true
         currentWordOpenedUnderShift = false
-        previousWord = word
+        // In an e-mail or URL field the word stays glued to the address, so it
+        // is no context for a next word: a prediction tapped there would bring
+        // the space T4 keeps out (R1T-5).
+        previousWord = if (fieldTakesTrailingSpace()) word else null
     }
 
     /**

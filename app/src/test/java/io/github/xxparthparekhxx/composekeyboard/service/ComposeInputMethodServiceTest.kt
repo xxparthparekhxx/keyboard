@@ -523,6 +523,28 @@ class ComposeInputMethodServiceTest {
         assertEquals(10, fake.caret)
     }
 
+    // R1T-5: the picked word stays glued to the address, so it is no context
+    // for a next word: a prediction would add the space T4 keeps out.
+    @Test
+    fun commitSuggestion_inAnEmailOrUrlField_leavesNoNextWordContext() {
+        val fake = FakeInputConnection()
+        fake.seed("john.sm")
+        val email = emailFieldInfo(caret = 7)
+        attachInput(fake, email)
+        service.onStartInputView(email, false)
+        service.commitSuggestion("small")
+        assertEquals("john.small", fake.text)
+        assertNull(service.previousWord)
+
+        val url = FakeInputConnection()
+        url.seed("example.co")
+        val uri = uriFieldInfo(caret = 10)
+        attachInput(url, uri)
+        service.onStartInputView(uri, false)
+        service.commitSuggestion("com")
+        assertNull(service.previousWord)
+    }
+
     @Test
     fun commitSuggestion_inAUrlField_addsNoTrailingSpace() {
         val fake = FakeInputConnection()
