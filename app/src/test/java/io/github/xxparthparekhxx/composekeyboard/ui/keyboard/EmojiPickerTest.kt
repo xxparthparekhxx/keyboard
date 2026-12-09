@@ -7,7 +7,11 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.down
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -15,6 +19,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.up
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import io.github.xxparthparekhxx.composekeyboard.data.RecentEmojiManager
 import io.github.xxparthparekhxx.composekeyboard.theme.ComposeKeyboardTheme
@@ -126,5 +131,45 @@ class EmojiPickerTest {
             "Reopening search should refresh recents order ($reopenedHandsX vs $reopenedHundredX)",
             reopenedHandsX < reopenedHundredX
         )
+    }
+
+    @Test
+    fun categoryTabs_meetMinimumTouchTargetSize() {
+        composeRule.setContent {
+            ComposeKeyboardTheme {
+                EmojiPicker(
+                    hapticEnabled = false,
+                    onEmojiSelected = {},
+                    onDelete = {},
+                    onSwitchToKeyboard = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val recentTab = composeRule.onNodeWithContentDescription("Recent")
+        recentTab.assertWidthIsAtLeast(48.dp)
+        recentTab.assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun searchPopularChips_meetMinimumTouchTargetSize() {
+        composeRule.setContent {
+            ComposeKeyboardTheme {
+                EmojiPicker(
+                    hapticEnabled = false,
+                    isSearching = true,
+                    searchQuery = "",
+                    onEmojiSelected = {},
+                    onDelete = {},
+                    onSwitchToKeyboard = {}
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val chip = composeRule.onNode(hasText("laugh") and hasClickAction())
+        chip.assertWidthIsAtLeast(48.dp)
+        chip.assertHeightIsAtLeast(48.dp)
     }
 }

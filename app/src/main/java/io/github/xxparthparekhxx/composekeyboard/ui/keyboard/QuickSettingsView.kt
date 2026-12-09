@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -236,6 +238,7 @@ fun QuickSettingsView(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .sizeIn(minHeight = 48.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .background(colors.keyBackground)
                     .clickable {
@@ -328,7 +331,9 @@ private fun QuickSettingScaleRow(
 
         // Preset Chips
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             presets.forEach { value ->
@@ -342,10 +347,14 @@ private fun QuickSettingScaleRow(
                         .background(
                             if (isSelected) colors.indicator else colors.accentKeyBackground
                         )
-                        .clickable {
-                            triggerHaptic()
-                            onValueChanged(value)
-                        }
+                        .selectable(
+                            selected = isSelected,
+                            role = Role.RadioButton,
+                            onClick = {
+                                triggerHaptic()
+                                onValueChanged(value)
+                            }
+                        )
                         .padding(vertical = 5.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -376,14 +385,15 @@ private fun QuickSettingToggleRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .sizeIn(minHeight = 48.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(colors.keyBackground)
-            .padding(horizontal = 12.dp, vertical = 6.dp)
             .toggleable(
                 value = checked,
                 role = Role.Switch,
                 onValueChange = onCheckedChange
-            ),
+            )
+            .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {

@@ -15,6 +15,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -344,66 +346,74 @@ private fun EmojiCategoryTabs(
     onSelect: (Int) -> Unit
 ) {
     val colors = LocalKeyboardColors.current
-    // Ten tabs fit any phone width, so they share the row evenly instead of
-    // scrolling — every category is always one tap away.
-    Row(
+    // Tabs keep at least a 48 dp touch target while preserving the ~34 dp pill
+    // height; they fill wider screens evenly and scroll horizontally on narrow ones (U12).
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .height(44.dp)
+            .height(48.dp)
             .background(colors.headerBackground)
-            .padding(horizontal = 4.dp, vertical = 5.dp),
-        verticalAlignment = Alignment.CenterVertically
     ) {
-        categories.forEachIndexed { index, cat ->
-            val isSelected = index == selectedIndex
-            val pillColor by animateColorAsState(
-                if (isSelected) colors.indicator.copy(alpha = 0.22f) else Color.Transparent,
-                label = "tabPill"
-            )
-            // The selected tab uses the contrast-safe indicator colour; the
-            // unselected icon is kept opaque enough to clear 3:1 (F1, F2).
-            val tint by animateColorAsState(
-                if (isSelected) colors.indicator else colors.accentKeyTextColor.copy(alpha = 0.85f),
-                label = "tabTint"
-            )
-            val icons = if (index == 0) {
-                Icons.Outlined.History to Icons.Filled.History
-            } else {
-                CATEGORY_ICONS[cat.name]
-            }
-            val tabDescription = if (index == 0) recentLabel else stringResource(emojiGroupRes(cat.name))
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .padding(horizontal = 1.dp)
-                    .clip(CircleShape)
-                    .background(pillColor)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) { onSelect(index) }
-                    .semantics(mergeDescendants = true) {
-                        role = Role.Tab
-                        selected = isSelected
-                        contentDescription = tabDescription
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                if (icons != null) {
-                    Icon(
-                        imageVector = if (isSelected) icons.second else icons.first,
-                        contentDescription = null,
-                        tint = tint,
-                        modifier = Modifier.size(20.dp)
-                    )
+        val tabWidth = maxOf(48.dp, (maxWidth - 8.dp) / categories.size.coerceAtLeast(1))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            categories.forEachIndexed { index, cat ->
+                val isSelected = index == selectedIndex
+                val pillColor by animateColorAsState(
+                    if (isSelected) colors.indicator.copy(alpha = 0.22f) else Color.Transparent,
+                    label = "tabPill"
+                )
+                // The selected tab uses the contrast-safe indicator colour; the
+                // unselected icon is kept opaque enough to clear 3:1 (F1, F2).
+                val tint by animateColorAsState(
+                    if (isSelected) colors.indicator else colors.accentKeyTextColor.copy(alpha = 0.85f),
+                    label = "tabTint"
+                )
+                val icons = if (index == 0) {
+                    Icons.Outlined.History to Icons.Filled.History
                 } else {
-                    // Fallback catalog uses its own group names: show its emoji icon.
-                    Text(
-                        text = cat.icon,
-                        fontSize = 17.sp,
-                        modifier = Modifier.graphicsLayer { alpha = if (isSelected) 1f else 0.85f }
-                    )
+                    CATEGORY_ICONS[cat.name]
+                }
+                val tabDescription = if (index == 0) recentLabel else stringResource(emojiGroupRes(cat.name))
+                Box(
+                    modifier = Modifier
+                        .width(tabWidth)
+                        .fillMaxHeight()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { onSelect(index) }
+                        .semantics(mergeDescendants = true) {
+                            role = Role.Tab
+                            selected = isSelected
+                            contentDescription = tabDescription
+                        }
+                        .padding(horizontal = 6.dp, vertical = 7.dp)
+                        .clip(CircleShape)
+                        .background(pillColor),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (icons != null) {
+                        Icon(
+                            imageVector = if (isSelected) icons.second else icons.first,
+                            contentDescription = null,
+                            tint = tint,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    } else {
+                        // Fallback catalog uses its own group names: show its emoji icon.
+                        Text(
+                            text = cat.icon,
+                            fontSize = 17.sp,
+                            modifier = Modifier.graphicsLayer { alpha = if (isSelected) 1f else 0.85f }
+                        )
+                    }
                 }
             }
         }
@@ -672,33 +682,41 @@ private fun ColumnScope.EmojiSearchSuggestions(
         modifier = Modifier
             .fillMaxWidth()
             .weight(1f)
-            .padding(top = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+            .padding(top = 2.dp),
+        verticalArrangement = Arrangement.spacedBy(0.dp)
     ) {
         LazyRow(
             contentPadding = PaddingValues(horizontal = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             items(tags.size, key = { it.toString() }) { i ->
                 val tag = tags[i]
                 val emoji = emojis.getOrElse(i) { "" }
-                Row(
+                Box(
                     modifier = Modifier
-                        .height(34.dp)
+                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                         .clip(CircleShape)
-                        .background(colors.accentKeyBackground)
                         .clickable { onTagSelected(tag) }
-                        .padding(start = 10.dp, end = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(horizontal = 2.dp, vertical = 7.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text(text = emoji, fontSize = 16.sp)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = tag,
-                        color = colors.accentKeyTextColor,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium
-                    )
+                    Row(
+                        modifier = Modifier
+                            .height(34.dp)
+                            .clip(CircleShape)
+                            .background(colors.accentKeyBackground)
+                            .padding(start = 10.dp, end = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(text = emoji, fontSize = 16.sp)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = tag,
+                            color = colors.accentKeyTextColor,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
                 }
             }
         }
