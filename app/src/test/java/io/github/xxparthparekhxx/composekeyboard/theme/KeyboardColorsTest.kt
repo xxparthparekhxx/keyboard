@@ -1,6 +1,7 @@
 package io.github.xxparthparekhxx.composekeyboard.theme
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import io.github.xxparthparekhxx.composekeyboard.data.CustomThemeColors
 import io.github.xxparthparekhxx.composekeyboard.data.KeyboardThemeType
 import org.junit.Assert.assertEquals
@@ -149,5 +150,47 @@ class KeyboardColorsTest {
         val picked = readableOn(Color(0xFF808080), grey)
         assertEquals(Color.Black, picked)
         assertTrue(contrastRatio(picked, grey) >= MIN_INDICATOR_CONTRAST)
+    }
+
+    @Test
+    fun fadedTextOn_midGreyBoardAndKeys_raisesTheAlphaUntilTheTextReads() {
+        // R3R-4: on #7A7A7A the secondary roles are pure black (4.9:1 opaque),
+        // but black at 60 % blends to #313131, about 3:1.
+        val grey = buildKeyboardColors(
+            KeyboardThemeType.CUSTOM,
+            CustomThemeColors(background = 0xFF7A7A7A, keyBackground = 0xFF7A7A7A, accentKeyTextColor = 0xFFFFFFFF)
+        )
+        val faded = listOf(
+            Triple("board 60 %", grey.secondaryOnBoard, 0.6f) to grey.background,
+            Triple("keys 60 %", grey.secondaryOnKey, 0.6f) to grey.keyBackground,
+            Triple("board 75 %", grey.secondaryOnBoard, 0.75f) to grey.background
+        )
+        for ((role, surface) in faded) {
+            val (label, color, alpha) = role
+            val drawn = fadedTextOn(color, surface, alpha)
+            val ratio = contrastRatio(drawn.compositeOver(surface), surface)
+            assertTrue("$label: $ratio:1", ratio >= MIN_INDICATOR_CONTRAST)
+            assertTrue("$label keeps its hue", drawn.copy(alpha = 1f) == color)
+            assertTrue("$label only gets more opaque", drawn.alpha >= alpha)
+        }
+    }
+
+    @Test
+    fun fadedTextOn_presetThatAlreadyReads_keepsTheRequestedAlpha() {
+        val dark = buildKeyboardColors(KeyboardThemeType.MATERIAL_DARK)
+        assertEquals(
+            dark.secondaryOnBoard.copy(alpha = 0.6f),
+            fadedTextOn(dark.secondaryOnBoard, dark.background, 0.6f)
+        )
+        assertEquals(
+            dark.secondaryOnBoard.copy(alpha = 0.75f),
+            fadedTextOn(dark.secondaryOnBoard, dark.background, 0.75f)
+        )
+    }
+
+    @Test
+    fun fadedTextOn_colourThatNeverReads_isDrawnOpaque() {
+        val grey = Color(0xFF7A7A7A)
+        assertEquals(Color.White, fadedTextOn(Color.White, grey, 0.6f))
     }
 }

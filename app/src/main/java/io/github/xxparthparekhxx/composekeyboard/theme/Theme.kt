@@ -14,6 +14,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
@@ -114,6 +115,26 @@ internal fun readableOn(preferred: Color, surface: Color): Color {
     if (contrastRatio(fallback, surface) >= MIN_INDICATOR_CONTRAST) return fallback
     return if (contrastRatio(Color.Black, surface) > contrastRatio(fallback, surface)) Color.Black else fallback
 }
+
+/**
+ * [color] at the smallest alpha from [alpha] up (in steps of [FADE_STEP])
+ * whose blend over [surface] still reaches text-level contrast, or opaque if
+ * none does. [secondaryOnBoard][KeyboardColors.secondaryOnBoard] and
+ * [secondaryOnKey][KeyboardColors.secondaryOnKey] reach 4.5:1 only when
+ * opaque; faded to 60 % for body text on a mid-grey board they fell to about
+ * 3:1 (R3R-4). A colour that already passes keeps the requested alpha.
+ */
+fun fadedTextOn(color: Color, surface: Color, alpha: Float): Color {
+    var a = alpha
+    while (a < 1f) {
+        val faded = color.copy(alpha = a)
+        if (contrastRatio(faded.compositeOver(surface), surface) >= MIN_INDICATOR_CONTRAST) return faded
+        a += FADE_STEP
+    }
+    return color.copy(alpha = 1f)
+}
+
+private const val FADE_STEP = 0.05f
 
 val LocalKeyboardColors = staticCompositionLocalOf {
     KeyboardColors(

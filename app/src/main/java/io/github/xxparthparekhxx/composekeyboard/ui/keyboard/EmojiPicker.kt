@@ -110,6 +110,7 @@ import io.github.xxparthparekhxx.composekeyboard.data.EmojiCatalog
 import io.github.xxparthparekhxx.composekeyboard.data.EmojiCategory
 import io.github.xxparthparekhxx.composekeyboard.data.RecentEmojiManager
 import io.github.xxparthparekhxx.composekeyboard.theme.LocalKeyboardColors
+import io.github.xxparthparekhxx.composekeyboard.theme.fadedTextOn
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -768,7 +769,7 @@ private fun ColumnScope.EmojiSearchResults(
         ) {
             Text(
                 text = stringResource(R.string.emoji_no_results, searchQuery.trim()),
-                color = colors.secondaryOnBoard.copy(alpha = 0.75f),
+                color = fadedTextOn(colors.secondaryOnBoard, colors.background, 0.75f),
                 fontSize = 14.sp,
                 textAlign = TextAlign.Center
             )
