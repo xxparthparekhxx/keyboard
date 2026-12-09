@@ -64,6 +64,16 @@ fun contrastRatio(a: Color, b: Color): Float {
 /** Text-level contrast (WCAG AA for normal text), which also covers icons and borders. */
 const val MIN_INDICATOR_CONTRAST = 4.5f
 
+/** Picks white or near-black, whichever contrasts more with [background]. */
+fun contrastingText(background: Color): Color {
+    val nearBlack = Color(0xFF1A1A1A)
+    return if (contrastRatio(Color.White, background) >= contrastRatio(nearBlack, background)) {
+        Color.White
+    } else {
+        nearBlack
+    }
+}
+
 private fun indicatorFor(base: Color, background: Color, keyBackground: Color): Color {
     val towards = if (background.luminance() < 0.5f) Color.White else Color.Black
     var shade = base
@@ -77,6 +87,10 @@ private fun indicatorFor(base: Color, background: Color, keyBackground: Color): 
     }
     return shade
 }
+
+/** [preferred] when it reaches text-level contrast on [surface], otherwise [contrastingText]. */
+internal fun readableOn(preferred: Color, surface: Color): Color =
+    if (contrastRatio(preferred, surface) >= MIN_INDICATOR_CONTRAST) preferred else contrastingText(surface)
 
 val LocalKeyboardColors = staticCompositionLocalOf {
     KeyboardColors(
@@ -124,11 +138,13 @@ fun buildKeyboardColors(
                 actionKeyBackground = actionBg,
                 actionKeyTextColor = actionText,
                 headerBackground = bg,
-                headerIconColor = accentText,
+                // The accent text is derived against the accent key, but these two
+                // sit on the board and on the plain keys (U3).
+                headerIconColor = readableOn(accentText, bg),
                 keyShadow = Color.Black.copy(alpha = 0.25f),
                 popupBackground = accentBg,
                 popupTextColor = keyText,
-                spaceBarText = accentText.copy(alpha = 0.6f)
+                spaceBarText = readableOn(accentText, keyBg)
             )
         }
         KeyboardThemeType.MATERIAL_DARK -> getDarkColors()
