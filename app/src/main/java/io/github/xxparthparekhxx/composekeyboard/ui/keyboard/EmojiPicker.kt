@@ -15,7 +15,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -346,20 +345,20 @@ private fun EmojiCategoryTabs(
     onSelect: (Int) -> Unit
 ) {
     val colors = LocalKeyboardColors.current
-    // Tabs keep at least a 48 dp touch target while preserving the ~34 dp pill
-    // height; they fill wider screens evenly and scroll horizontally on narrow ones (U12).
-    BoxWithConstraints(
+    // Ten tabs share the row evenly instead of scrolling, so every category is
+    // always one tap away and the selected tab never scrolls out of view. Each
+    // tab's touch target is the full 48 dp row height and its whole share of
+    // the width; the pill drawn inside stays ~34 dp tall (U12).
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(48.dp)
             .background(colors.headerBackground)
     ) {
-        val tabWidth = maxOf(48.dp, (maxWidth - 8.dp) / categories.size.coerceAtLeast(1))
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .fillMaxHeight()
-                .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -383,7 +382,7 @@ private fun EmojiCategoryTabs(
                 val tabDescription = if (index == 0) recentLabel else stringResource(emojiGroupRes(cat.name))
                 Box(
                     modifier = Modifier
-                        .width(tabWidth)
+                        .weight(1f)
                         .fillMaxHeight()
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
@@ -945,6 +944,9 @@ private fun RowScope.BarKey(
             )
             .clip(shape)
             .background(if (pressed) lerp(background, colors.keyTextColor, 0.15f) else background)
+            // Always apply the caller's modifier: dropping it whenever onClick
+            // was set is what silently removed the backspace's hold-to-repeat (U1).
+            .then(modifier)
             .then(
                 if (onClick != null) {
                     Modifier.clickable(
@@ -953,7 +955,7 @@ private fun RowScope.BarKey(
                         onClick = onClick
                     )
                 } else {
-                    modifier
+                    Modifier
                 }
             ),
         contentAlignment = Alignment.Center

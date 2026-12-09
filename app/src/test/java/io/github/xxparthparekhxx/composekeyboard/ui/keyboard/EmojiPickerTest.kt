@@ -8,6 +8,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.down
 import androidx.compose.ui.test.hasClickAction
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
@@ -147,9 +149,16 @@ class EmojiPickerTest {
         }
         composeRule.waitForIdle()
 
+        // Tabs share the row instead of scrolling: the full 48 dp row height is
+        // the touch target, and the last tab is on screen without scrolling.
         val recentTab = composeRule.onNodeWithContentDescription("Recent")
-        recentTab.assertWidthIsAtLeast(48.dp)
         recentTab.assertHeightIsAtLeast(48.dp)
+        val flagsTab = composeRule.onNodeWithContentDescription("Flags")
+        flagsTab.assertIsDisplayed()
+        flagsTab.assertHeightIsAtLeast(48.dp)
+        val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
+        val flagsRight = flagsTab.fetchSemanticsNode().boundsInRoot.right
+        assertTrue("Flags tab is off screen at x=$flagsRight", flagsRight <= root.right)
     }
 
     @Test
