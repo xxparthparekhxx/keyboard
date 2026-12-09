@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -92,7 +93,8 @@ fun ThemePicker(
                 )
             }
 
-            // Close / Return to ABC
+            // Close / Return to ABC. Asks for 48 dp like Quick Settings' Done (U12);
+            // the 44 dp header caps the height and touch-target expansion covers the rest.
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
@@ -101,6 +103,7 @@ fun ThemePicker(
                         triggerHaptic()
                         onClose()
                     }
+                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                     .padding(horizontal = 14.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center
             ) {
