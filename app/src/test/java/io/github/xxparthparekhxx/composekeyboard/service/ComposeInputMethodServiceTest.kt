@@ -602,7 +602,9 @@ class ComposeInputMethodServiceTest {
         service.onStartInputView(info, false)
         service.swipeDictionary = SwipeDictionaryTest.createTestDictionary()
 
-        "quazzle frobnic ".forEach { service.handleTextInput(it.toString()) }
+        // Twice: one sighting is below both the promotion and the pair
+        // thresholds, so it would pass even where learning ran (R1T-3).
+        repeat(2) { "quazzle frobnic ".forEach { service.handleTextInput(it.toString()) } }
 
         assertEquals(0, service.swipeDictionary.scoreOf("quazzle"))
         assertTrue(service.nextWordPredictor.predict("quazzle").isEmpty())
@@ -616,7 +618,9 @@ class ComposeInputMethodServiceTest {
         service.onStartInputView(info, false)
         service.swipeDictionary = SwipeDictionaryTest.createTestDictionary()
 
-        "quibble flarnic ".forEach { service.handleTextInput(it.toString()) }
+        // Twice: one sighting is below both the promotion and the pair
+        // thresholds, so it would pass even where learning ran (R1T-3).
+        repeat(2) { "quibble flarnic ".forEach { service.handleTextInput(it.toString()) } }
 
         assertEquals(0, service.swipeDictionary.scoreOf("quibble"))
         assertTrue(service.nextWordPredictor.predict("quibble").isEmpty())
@@ -632,7 +636,9 @@ class ComposeInputMethodServiceTest {
         service.onStartInputView(info, false)
         service.swipeDictionary = SwipeDictionaryTest.createTestDictionary()
 
-        "snorkle blorptic ".forEach { service.handleTextInput(it.toString()) }
+        // Twice: one sighting is below both the promotion and the pair
+        // thresholds, so it would pass even where learning ran (R1T-3).
+        repeat(2) { "snorkle blorptic ".forEach { service.handleTextInput(it.toString()) } }
 
         assertEquals(0, service.swipeDictionary.scoreOf("snorkle"))
         assertTrue(service.nextWordPredictor.predict("snorkle").isEmpty())
