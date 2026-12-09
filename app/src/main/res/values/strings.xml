@@ -160,6 +160,10 @@
     <string name="clip_empty_body_ime">Copied text shows up here and is removed an hour after it was copied. Pin a clip to keep it.</string>
     <string name="desc_pin_clip">Pin clip</string>
     <string name="desc_unpin_clip">Unpin clip</string>
+    <plurals name="clip_pin_limit">
+        <item quantity="one">You can pin up to %1$d clip</item>
+        <item quantity="other">You can pin up to %1$d clips</item>
+    </plurals>
 
     <!-- Emoji picker -->
     <string name="emoji_search_hint">Search emoji</string>

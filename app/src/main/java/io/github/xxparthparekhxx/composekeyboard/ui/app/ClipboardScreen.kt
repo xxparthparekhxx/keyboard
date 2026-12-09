@@ -29,12 +29,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -49,7 +52,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.xxparthparekhxx.composekeyboard.R
+import io.github.xxparthparekhxx.composekeyboard.data.ClipboardHistoryManager
 import io.github.xxparthparekhxx.composekeyboard.data.ClipboardItem
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -65,6 +70,13 @@ fun ClipboardScreen(
 ) {
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var showClearDialog by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val pinLimitMessage = pluralStringResource(
+        R.plurals.clip_pin_limit,
+        ClipboardHistoryManager.MAX_PINNED,
+        ClipboardHistoryManager.MAX_PINNED
+    )
 
     val sortedItems = remember(clipboardItems) {
         clipboardItems.sortedWith(
@@ -101,7 +113,8 @@ fun ClipboardScreen(
         )
     }
 
-    Column(modifier = modifier.fillMaxSize()) {
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
         if (clipboardItems.isNotEmpty()) {
             Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 OutlinedTextField(
@@ -180,7 +193,18 @@ fun ClipboardScreen(
                             ClipboardHistoryRow(
                                 clip = clip,
                                 onCopy = { onCopyClip(clip.text) },
-                                onTogglePin = { onTogglePinClip(clip.id) },
+                                onTogglePin = {
+                                    if (!clip.isPinned &&
+                                        clipboardItems.count { it.isPinned } >= ClipboardHistoryManager.MAX_PINNED
+                                    ) {
+                                        scope.launch {
+                                            snackbarHostState.currentSnackbarData?.dismiss()
+                                            snackbarHostState.showSnackbar(pinLimitMessage)
+                                        }
+                                    } else {
+                                        onTogglePinClip(clip.id)
+                                    }
+                                },
                                 onDelete = { onDeleteClip(clip.id) },
                                 modifier = Modifier.animateItem()
                             )
@@ -189,6 +213,11 @@ fun ClipboardScreen(
                 }
             }
         }
+        }
+        SnackbarHost(
+            hostState = snackbarHostState,
+            modifier = Modifier.align(Alignment.BottomCenter)
+        )
     }
 }
 

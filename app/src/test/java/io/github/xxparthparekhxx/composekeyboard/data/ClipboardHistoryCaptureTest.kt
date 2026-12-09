@@ -289,6 +289,31 @@ class ClipboardHistoryCaptureTest {
         assertEquals("after the clock changed", manager.history.value.first().text)
     }
 
+    @Test
+    fun addClip_excludesSmsOtpMessagesAndBareCodes_keepsOrdinaryNumbersInText() {
+        val manager = freshManager()
+        manager.addClip("Your verification code is 123456")
+        manager.addClip("123456")
+        manager.addClip("Meet at 10, room 1234")
+
+        val history = awaitHistory(manager) { history ->
+            history.any { it.text == "Meet at 10, room 1234" }
+        }
+        assertEquals(listOf("Meet at 10, room 1234"), history.map { it.text })
+    }
+
+    @Test
+    fun capture_excludesSmsOtpMessages_keepsOrdinaryNumbersInText() {
+        val manager = freshManager()
+        setPrimaryText("Your verification code is 123456")
+        captureAndAwait(manager)
+        assertTrue(manager.history.value.isEmpty())
+
+        setPrimaryText("Meet at 10, room 1234")
+        captureAndAwait(manager)
+        assertEquals(listOf("Meet at 10, room 1234"), manager.history.value.map { it.text })
+    }
+
     private fun setPrimaryText(text: String) {
         clipboard.setPrimaryClip(ClipData.newPlainText("text", text))
         // The Robolectric clock (clip timestamps are uptime-based) does not
