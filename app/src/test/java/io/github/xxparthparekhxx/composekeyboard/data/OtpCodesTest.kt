@@ -110,4 +110,33 @@ class OtpCodesTest {
         assertFalse(OtpCodes.isBareOtpCode("Your code is 847291"))
         assertFalse(OtpCodes.isBareOtpCode("12ab56"))
     }
+
+    @Test
+    fun isOtpClip_excludesBareCodesAndStrongOtpMessages() {
+        assertTrue(OtpCodes.isOtpClip("123456"))
+        assertTrue(OtpCodes.isOtpClip("Your verification code is 482913"))
+        assertTrue(OtpCodes.isOtpClip("482913 is your Google verification code"))
+        assertTrue(OtpCodes.isOtpClip("G-482913 is your Google verification code."))
+        assertTrue(OtpCodes.isOtpClip("Use 7731 as your one-time passcode for Acme."))
+        assertTrue(OtpCodes.isOtpClip(LONG_OTP_SMS))
+    }
+
+    @Test
+    fun isOtpClip_keepsOrdinaryTextThatMentionsCode() {
+        assertFalse(OtpCodes.isOtpClip("Zip code 94110"))
+        assertFalse(OtpCodes.isOtpClip("Error code 4031 on checkout"))
+        assertFalse(OtpCodes.isOtpClip("Use promo code SAVE2024 by 2025"))
+        assertFalse(OtpCodes.isOtpClip("Meet at 10, room 1234"))
+        assertFalse(OtpCodes.isOtpClip("Your verification code is 482913, ref 55512"))
+        assertFalse(OtpCodes.isOtpClip("123"))
+        assertFalse(OtpCodes.isOtpClip("   "))
+    }
+
+    private companion object {
+        /** A real-shaped OTP SMS a little over one 160-character segment. */
+        val LONG_OTP_SMS: String =
+            "Acme Bank: 482913 is your one-time passcode to approve the payment to " +
+                "Example Store from your card ending in x. It expires in 10 minutes. " +
+                "Never share it with anyone, including Acme staff."
+    }
 }

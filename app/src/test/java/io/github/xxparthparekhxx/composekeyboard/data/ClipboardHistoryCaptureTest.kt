@@ -303,6 +303,21 @@ class ClipboardHistoryCaptureTest {
     }
 
     @Test
+    fun addClip_keepsOrdinaryClipsThatMentionCode() {
+        val manager = freshManager()
+        manager.addClip("Zip code 94110")
+        manager.addClip("Error code 4031 on checkout")
+        manager.addClip("Your verification code is 482913")
+
+        val history = awaitHistory(manager) { history -> history.size == 2 }
+        // Each addClip is its own coroutine, so the order is not guaranteed.
+        assertEquals(
+            setOf("Zip code 94110", "Error code 4031 on checkout"),
+            history.map { it.text }.toSet()
+        )
+    }
+
+    @Test
     fun capture_excludesSmsOtpMessages_keepsOrdinaryNumbersInText() {
         val manager = freshManager()
         setPrimaryText("Your verification code is 123456")
