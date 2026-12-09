@@ -20,6 +20,10 @@ __pycache__/
 # Session dumps & scratch
 context
 
+# Local agent worktrees and review reports
+.claude/
+.review/
+
 # Signing & Keystores
 *.keystore
 *.jks
