@@ -32,13 +32,18 @@ def _letters(word: str) -> bytes:
     return bytes(ord(c) - 97 for c in word.lower() if "a" <= c <= "z")
 
 
+def _n60(dur):
+    """Points in the 60 Hz pass for a trace lasting ``dur`` ms (at least 2)."""
+    return max(int(dur / 1000.0 * RESAMPLE_HZ) + 1, 2)
+
+
 def _resample(xs, ys, ts):
     """60 Hz pass, then T_IN points evenly spaced in time."""
     dur = ts[-1] - ts[0]
     if dur <= 0 or dur > MAX_DURATION_MS:
         return None
     t0 = ts - ts[0]
-    n60 = max(int(dur / 1000.0 * RESAMPLE_HZ) + 1, 2)
+    n60 = _n60(dur)
     g60 = np.linspace(0.0, dur, n60)
     x60 = np.interp(g60, t0, xs)
     y60 = np.interp(g60, t0, ys)

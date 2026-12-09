@@ -15,7 +15,7 @@ import numpy as np
 
 ML_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ML_ROOT))
-from swipe.preprocess import RESAMPLE_HZ, T_IN, _resample  # noqa: E402
+from swipe.preprocess import RESAMPLE_HZ, T_IN, _n60, _resample  # noqa: E402
 
 OUT = ML_ROOT.parent / "app" / "src" / "test" / "resources" / "swipe_resample_fixture.json"
 BOX = [0.0, 0.0, 1000.0, 1000.0]
@@ -65,8 +65,7 @@ def build():
     for c, (name, points) in enumerate(CASES):
         pts = np.array(points, dtype=np.float64)
         x, y, dur = _resample(pts[:, 1], pts[:, 2], pts[:, 0])
-        dur64 = pts[-1, 0] - pts[0, 0]
-        n60 = max(int(dur64 / 1000.0 * RESAMPLE_HZ) + 1, 2)
+        n60 = _n60(pts[-1, 0] - pts[0, 0])
         ex = x / BOX[2]
         ey = y / BOX[3]
         pairs = [f"[{_num(round(float(a), 9))}, {_num(round(float(b), 9))}]" for a, b in zip(ex, ey)]
