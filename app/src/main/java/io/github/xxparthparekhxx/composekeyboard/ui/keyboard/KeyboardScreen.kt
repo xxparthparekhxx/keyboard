@@ -488,7 +488,9 @@ fun KeyboardScreen(
                         Column(modifier = Modifier.fillMaxWidth()) {
                             // Space doubles as a cursor trackpad: horizontal drags move the caret.
                             var accumulatedDrag by remember { mutableFloatStateOf(0f) }
-                            val dragThreshold = SwipeConstants.DRAG_THRESHOLD_PX
+                            val dragThreshold = with(LocalDensity.current) {
+                                SwipeConstants.DRAG_THRESHOLD_DP.dp.toPx()
+                            }
                             val dragState = rememberDraggableState { delta ->
                                 accumulatedDrag += delta
                                 if (abs(accumulatedDrag) >= dragThreshold) {
