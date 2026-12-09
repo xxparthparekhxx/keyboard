@@ -878,12 +878,16 @@ class ComposeInputMethodService : InputMethodService(),
         // keyboard added after it: "hello ." becomes "hello." (A5). Quotes are
         // ambiguous — they may open a quotation — so they keep the space (L-1).
         if (wasAutoSpace && text.length == 1 && isClosingPunctuation(text[0]) && textBeforeCaretIs(ic, " ")) {
+            // Before a following word the space stays between the two:
+            // "big |world" + "." is "big. |world", not "big.world" (R1T-4).
+            val next = readTextAfterCaret(ic, 1).firstOrNull()
+            val replacement = if (next != null && WordContext.isWordChar(next)) "$text " else text
             ic.beginBatchEdit()
             ic.deleteSurroundingText(1, 0)
-            ic.commitText(text, 1)
+            ic.commitText(replacement, 1)
             ic.endBatchEdit()
             selection.onDeleteBefore(1)
-            selection.onCommitText(text.length)
+            selection.onCommitText(replacement.length)
             trackInput(text)
             return
         }

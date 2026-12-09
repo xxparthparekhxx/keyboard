@@ -790,8 +790,9 @@ class ComposeInputMethodServiceTest {
     }
 
     // R1T-4: the trailing space a gesture adds before a word is an automatic
-    // space like the one after a picked word: closing punctuation takes it
-    // back instead of landing in front of the next word ("big .world").
+    // space like the one after a picked word: closing punctuation goes onto
+    // the swiped word and the space stays before the next one ("big. world",
+    // not "big .world" or "big.world").
     @Test
     fun punctuationAfterSwipeBeforeAWord_takesBackTheTrailingSpace() {
         val fake = FakeInputConnection()
@@ -804,10 +805,10 @@ class ComposeInputMethodServiceTest {
 
         service.handleTextInput(".")
 
-        assertEquals("hello big.world", fake.text)
+        assertEquals("hello big. world", fake.text)
         assertEquals(listOf(1 to 0), fake.deletions)
-        assertEquals(listOf("big ", "."), fake.committedTexts)
-        assertEquals(10, fake.caret)
+        assertEquals(listOf("big ", ". "), fake.committedTexts)
+        assertEquals(11, fake.caret)
     }
 
     // R1T-4: a Space tapped out of habit after such a swipe is already there,
