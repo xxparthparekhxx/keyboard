@@ -145,13 +145,7 @@ fun QuickSettingsView(
                 icon = Icons.Default.Height,
                 title = stringResource(R.string.qs_height),
                 currentValue = settings.heightMultiplier,
-                presets = listOf(
-                    "75%" to 0.75f,
-                    "85%" to 0.85f,
-                    "100%" to 1.00f,
-                    "115%" to 1.15f,
-                    "130%" to 1.30f
-                ),
+                presets = listOf(0.75f, 0.85f, 1.00f, 1.15f, 1.30f),
                 hapticEnabled = hapticEnabled,
                 onValueChanged = onHeightMultiplierChanged
             )
@@ -161,13 +155,7 @@ fun QuickSettingsView(
                 icon = Icons.Default.TextFields,
                 title = stringResource(R.string.qs_font_size),
                 currentValue = settings.fontScale,
-                presets = listOf(
-                    "85%" to 0.85f,
-                    "100%" to 1.00f,
-                    "115%" to 1.15f,
-                    "130%" to 1.30f,
-                    "140%" to 1.40f
-                ),
+                presets = listOf(0.85f, 1.00f, 1.15f, 1.30f, 1.40f),
                 hapticEnabled = hapticEnabled,
                 onValueChanged = onFontScaleChanged
             )
@@ -177,13 +165,7 @@ fun QuickSettingsView(
                 icon = Icons.Default.SentimentSatisfiedAlt,
                 title = stringResource(R.string.qs_emoji_size),
                 currentValue = settings.emojiScale,
-                presets = listOf(
-                    "85%" to 0.85f,
-                    "100%" to 1.00f,
-                    "115%" to 1.15f,
-                    "130%" to 1.30f,
-                    "140%" to 1.40f
-                ),
+                presets = listOf(0.85f, 1.00f, 1.15f, 1.30f, 1.40f),
                 hapticEnabled = hapticEnabled,
                 onValueChanged = onEmojiScaleChanged
             )
@@ -287,7 +269,7 @@ private fun QuickSettingScaleRow(
     icon: ImageVector,
     title: String,
     currentValue: Float,
-    presets: List<Pair<String, Float>>,
+    presets: List<Float>,
     hapticEnabled: Boolean,
     onValueChanged: (Float) -> Unit
 ) {
@@ -347,8 +329,9 @@ private fun QuickSettingScaleRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            presets.forEach { (label, value) ->
+            presets.forEach { value ->
                 val isSelected = abs(currentValue - value) < 0.035f
+                val label = stringResource(R.string.percent, (value * 100).roundToInt())
                 Box(
                     modifier = Modifier
                         .weight(1f)
