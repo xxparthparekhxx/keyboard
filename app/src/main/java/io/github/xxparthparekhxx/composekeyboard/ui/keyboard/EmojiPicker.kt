@@ -371,7 +371,7 @@ private fun EmojiCategoryTabs(
                 // The selected tab uses the contrast-safe indicator colour; the
                 // unselected icon is kept opaque enough to clear 3:1 (F1, F2).
                 val tint by animateColorAsState(
-                    if (isSelected) colors.indicator else colors.accentKeyTextColor.copy(alpha = 0.85f),
+                    if (isSelected) colors.indicator else colors.secondaryOnBoard.copy(alpha = 0.85f),
                     label = "tabTint"
                 )
                 val icons = if (index == 0) {
@@ -447,7 +447,7 @@ private fun ColumnScope.EmojiCategoryGrid(
         item(key = "header", span = { GridItemSpan(maxLineSpan) }, contentType = "header") {
             Text(
                 text = headerText,
-                color = colors.accentKeyTextColor,
+                color = colors.secondaryOnBoard,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 0.4.sp,
@@ -465,13 +465,13 @@ private fun ColumnScope.EmojiCategoryGrid(
                     Icon(
                         imageVector = Icons.Outlined.History,
                         contentDescription = null,
-                        tint = colors.accentKeyTextColor.copy(alpha = 0.4f),
+                        tint = colors.secondaryOnBoard.copy(alpha = 0.4f),
                         modifier = Modifier.size(32.dp)
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = stringResource(R.string.emoji_recent_empty),
-                        color = colors.accentKeyTextColor,
+                        color = colors.secondaryOnBoard,
                         fontSize = 13.sp,
                         textAlign = TextAlign.Center
                     )
@@ -559,7 +559,7 @@ private fun EmojiSearchTopBar(
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                 contentDescription = stringResource(R.string.desc_close_search),
-                tint = colors.accentKeyTextColor,
+                tint = colors.secondaryOnBoard,
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -730,7 +730,7 @@ private fun ColumnScope.EmojiSearchSuggestions(
                     Icon(
                         imageVector = Icons.Outlined.History,
                         contentDescription = stringResource(R.string.emoji_recently_used),
-                        tint = colors.accentKeyTextColor.copy(alpha = 0.5f),
+                        tint = colors.secondaryOnBoard.copy(alpha = 0.5f),
                         modifier = Modifier
                             .padding(horizontal = 6.dp)
                             .size(18.dp)
@@ -768,7 +768,7 @@ private fun ColumnScope.EmojiSearchResults(
         ) {
             Text(
                 text = stringResource(R.string.emoji_no_results, searchQuery.trim()),
-                color = colors.accentKeyTextColor.copy(alpha = 0.75f),
+                color = colors.secondaryOnBoard.copy(alpha = 0.75f),
                 fontSize = 14.sp,
                 textAlign = TextAlign.Center
             )

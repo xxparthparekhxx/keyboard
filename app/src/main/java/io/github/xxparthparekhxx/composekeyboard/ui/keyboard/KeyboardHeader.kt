@@ -137,7 +137,7 @@ fun KeyboardHeader(
             Icon(
                 imageVector = Icons.Default.VisibilityOff,
                 contentDescription = stringResource(R.string.desc_incognito),
-                tint = colors.accentKeyTextColor,
+                tint = colors.secondaryOnBoard,
                 modifier = Modifier.size(18.dp)
             )
         }

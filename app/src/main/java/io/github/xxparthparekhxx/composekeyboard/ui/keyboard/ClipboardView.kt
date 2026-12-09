@@ -205,7 +205,7 @@ fun ClipboardView(
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = null,
-                            tint = colors.accentKeyTextColor,
+                            tint = colors.secondaryOnBoard,
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -394,19 +394,19 @@ fun ClipboardView(
                     Icon(
                         imageVector = if (isSearching) Icons.Default.Search else Icons.Default.ContentPaste,
                         contentDescription = null,
-                        tint = colors.accentKeyTextColor.copy(alpha = 0.4f),
+                        tint = colors.secondaryOnBoard.copy(alpha = 0.4f),
                         modifier = Modifier.size(36.dp)
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = if (isSearching) stringResource(R.string.clip_empty_search_title) else stringResource(R.string.clip_empty_title_ime),
-                        color = colors.accentKeyTextColor,
+                        color = colors.secondaryOnBoard,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium
                     )
                     Text(
                         text = if (isSearching) stringResource(R.string.clip_empty_search_body) else stringResource(R.string.clip_empty_body_ime),
-                        color = colors.accentKeyTextColor.copy(alpha = 0.6f),
+                        color = colors.secondaryOnBoard.copy(alpha = 0.6f),
                         fontSize = 11.sp
                     )
                 }
@@ -508,7 +508,7 @@ private fun ClipboardItemCard(
                 }
                 Text(
                     text = formattedTime,
-                    color = colors.accentKeyTextColor.copy(alpha = 0.6f),
+                    color = colors.secondaryOnKey.copy(alpha = 0.6f),
                     fontSize = 10.sp
                 )
             }
@@ -523,7 +523,7 @@ private fun ClipboardItemCard(
             Icon(
                 imageVector = if (item.isPinned) Icons.Default.PushPin else Icons.Outlined.PushPin,
                 contentDescription = null,
-                tint = if (item.isPinned) colors.indicator else colors.accentKeyTextColor.copy(alpha = 0.6f),
+                tint = if (item.isPinned) colors.indicator else colors.secondaryOnKey.copy(alpha = 0.6f),
                 modifier = Modifier.size(16.dp)
             )
         }
@@ -535,7 +535,7 @@ private fun ClipboardItemCard(
             Icon(
                 imageVector = Icons.Default.Delete,
                 contentDescription = null,
-                tint = colors.accentKeyTextColor.copy(alpha = 0.6f),
+                tint = colors.secondaryOnKey.copy(alpha = 0.6f),
                 modifier = Modifier.size(16.dp)
             )
         }

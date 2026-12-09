@@ -77,4 +77,77 @@ class KeyboardColorsTest {
         assertEquals(Color(defaults.accentKeyTextColor), custom.headerIconColor)
         assertEquals(Color(defaults.accentKeyTextColor), custom.spaceBarText)
     }
+
+    @Test
+    fun customTheme_secondaryTextReadsOnTheBoardAndOnTheKeys() {
+        // R2R-1: U3's palette. The accent text is white (derived for the dark
+        // accent key), but the clipboard, emoji and quick-settings panels draw
+        // it on the white board and on the white keys.
+        val custom = buildKeyboardColors(
+            KeyboardThemeType.CUSTOM,
+            CustomThemeColors(
+                background = 0xFFFFFFFF,
+                keyBackground = 0xFFFFFFFF,
+                keyTextColor = 0xFF000000,
+                accentKeyBackground = 0xFF3B3B3B,
+                accentKeyTextColor = 0xFFFFFFFF,
+                actionKeyBackground = 0xFF6366F1,
+                actionKeyTextColor = 0xFFFFFFFF
+            )
+        )
+        assertTrue(contrastRatio(custom.secondaryOnBoard, custom.background) >= MIN_INDICATOR_CONTRAST)
+        assertTrue(contrastRatio(custom.secondaryOnBoard, custom.headerBackground) >= MIN_INDICATOR_CONTRAST)
+        assertTrue(contrastRatio(custom.secondaryOnKey, custom.keyBackground) >= MIN_INDICATOR_CONTRAST)
+    }
+
+    @Test
+    fun customTheme_darkBoardWithLightAccent_secondaryTextReads() {
+        // The mirror case: a dark board and keys with a light accent key, whose
+        // derived accent text is near-black.
+        val custom = buildKeyboardColors(
+            KeyboardThemeType.CUSTOM,
+            CustomThemeColors(
+                background = 0xFF101010,
+                keyBackground = 0xFF202020,
+                keyTextColor = 0xFFFFFFFF,
+                accentKeyBackground = 0xFFE0E0E0,
+                accentKeyTextColor = 0xFF1A1A1A,
+                actionKeyBackground = 0xFF6366F1,
+                actionKeyTextColor = 0xFFFFFFFF
+            )
+        )
+        assertTrue(contrastRatio(custom.secondaryOnBoard, custom.background) >= MIN_INDICATOR_CONTRAST)
+        assertTrue(contrastRatio(custom.secondaryOnKey, custom.keyBackground) >= MIN_INDICATOR_CONTRAST)
+    }
+
+    @Test
+    fun presets_keepTheirAccentTextWhereItIsAlreadyReadable() {
+        for (theme in KeyboardThemeType.entries) {
+            val colors = buildKeyboardColors(theme)
+            if (contrastRatio(colors.accentKeyTextColor, colors.background) >= MIN_INDICATOR_CONTRAST) {
+                assertEquals("$theme board", colors.accentKeyTextColor, colors.secondaryOnBoard)
+            }
+            if (contrastRatio(colors.accentKeyTextColor, colors.keyBackground) >= MIN_INDICATOR_CONTRAST) {
+                assertEquals("$theme keys", colors.accentKeyTextColor, colors.secondaryOnKey)
+            }
+        }
+        // Two presets spelled out, so a silent re-derivation can't pass by
+        // also changing the accent text.
+        val dark = buildKeyboardColors(KeyboardThemeType.MATERIAL_DARK)
+        assertEquals(DarkAccentKeyText, dark.secondaryOnBoard)
+        assertEquals(DarkAccentKeyText, dark.secondaryOnKey)
+        val nord = buildKeyboardColors(KeyboardThemeType.NORD)
+        assertEquals(NordAccentKeyText, nord.secondaryOnBoard)
+        assertEquals(NordAccentKeyText, nord.secondaryOnKey)
+    }
+
+    @Test
+    fun readableOn_midGrey_fallsBackToPureBlackWhenNearBlackIsTooFaint() {
+        // On #7A7A7A neither white (4.3:1) nor #1A1A1A (4.0:1) reaches 4.5:1,
+        // but pure black (4.9:1) does.
+        val grey = Color(0xFF7A7A7A)
+        val picked = readableOn(Color(0xFF808080), grey)
+        assertEquals(Color.Black, picked)
+        assertTrue(contrastRatio(picked, grey) >= MIN_INDICATOR_CONTRAST)
+    }
 }

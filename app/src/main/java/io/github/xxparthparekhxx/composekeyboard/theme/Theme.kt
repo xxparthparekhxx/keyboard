@@ -44,6 +44,21 @@ data class KeyboardColors(
      * against its own background, so using it directly made markers vanish.
      */
     val indicator: Color = indicatorFor(actionKeyBackground, background, keyBackground)
+
+    /**
+     * Secondary text and icons drawn straight on the board: [background] and
+     * [headerBackground], which every theme sets to the same colour. Panel
+     * labels, empty states and header controls use it. [accentKeyTextColor] is
+     * chosen for the accent key only, so on a light board with a dark accent it
+     * came out white on white (R2R-1).
+     */
+    val secondaryOnBoard: Color = readableOn(accentKeyTextColor, background)
+
+    /**
+     * Secondary text and icons drawn on [keyBackground]: clip rows and
+     * quick-settings rows. Same reason as [secondaryOnBoard].
+     */
+    val secondaryOnKey: Color = readableOn(accentKeyTextColor, keyBackground)
 }
 
 /** Themes safe to offer on the given API level. Material You dynamic themes need API 31+. */
@@ -88,9 +103,17 @@ private fun indicatorFor(base: Color, background: Color, keyBackground: Color): 
     return shade
 }
 
-/** [preferred] when it reaches text-level contrast on [surface], otherwise [contrastingText]. */
-internal fun readableOn(preferred: Color, surface: Color): Color =
-    if (contrastRatio(preferred, surface) >= MIN_INDICATOR_CONTRAST) preferred else contrastingText(surface)
+/**
+ * [preferred] when it reaches text-level contrast on [surface], otherwise
+ * [contrastingText]. On mid greys (about #767676 to #828282) neither white nor
+ * its near-black reaches 4.5:1 but pure black does, so that is the last resort.
+ */
+internal fun readableOn(preferred: Color, surface: Color): Color {
+    if (contrastRatio(preferred, surface) >= MIN_INDICATOR_CONTRAST) return preferred
+    val fallback = contrastingText(surface)
+    if (contrastRatio(fallback, surface) >= MIN_INDICATOR_CONTRAST) return fallback
+    return if (contrastRatio(Color.Black, surface) > contrastRatio(fallback, surface)) Color.Black else fallback
+}
 
 val LocalKeyboardColors = staticCompositionLocalOf {
     KeyboardColors(
