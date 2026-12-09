@@ -1078,6 +1078,22 @@ class ComposeInputMethodServiceTest {
         assertEquals("quorble", service.swipeDictionary.getDisplayForm("quorble"))
     }
 
+    // S3: a word the user taught the dictionary is predicted in the casing
+    // they taught, not in the lexicon's lower-case spelling.
+    @Test
+    fun nextWordSuggestions_showTheLearnedCasing() {
+        val fake = FakeInputConnection()
+        val info = textFieldInfo(caret = 0)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.swipeDictionary = SwipeDictionaryTest.createTestDictionary()
+
+        repeat(2) { service.swipeDictionary.learn("Parth", deliberateCasing = true) }
+        repeat(4) { service.nextWordPredictor.learn("hi", "parth") }
+
+        assertTrue(service.nextWordSuggestions("hi").contains("Parth"))
+    }
+
     @Test
     fun pickedSuggestion_doesNotChangeTheDisplayCasing() {
         val fake = FakeInputConnection()

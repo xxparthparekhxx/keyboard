@@ -364,7 +364,7 @@ class ComposeInputMethodService : InputMethodService(),
                 currentWord = currentWord,
                 previousWord = previousWord,
                 predictNextWords = { previous ->
-                    nextWordPredictor.predict(previous, maxCount = NEXT_WORD_SUGGESTIONS)
+                    nextWordSuggestions(previous)
                 },
                 suggestionRevision = suggestionsRevision,
                 undoForgetWord = undoForgetWord,
@@ -1199,6 +1199,16 @@ class ComposeInputMethodService : InputMethodService(),
         // The letter itself is already in the editor.
         val upToLetter = before.subSequence(0, before.length - 1)
         return TextUtils.getCapsMode(upToLetter, upToLetter.length, TextUtils.CAP_MODE_SENTENCES) != 0
+    }
+
+    /**
+     * The next words after [previous] for the strip, in the casing the
+     * dictionary has learned for them: "Parth" and "iPhone" are names the user
+     * taught, and the lexicon only knows their lower-case spelling (S3).
+     */
+    internal fun nextWordSuggestions(previous: String): List<String> {
+        return nextWordPredictor.predict(previous, maxCount = NEXT_WORD_SUGGESTIONS)
+            .map { swipeDictionary.getDisplayForm(it) }
     }
 
     /** Records [previous] → [word] for next-word prediction, if the field allows learning. */
