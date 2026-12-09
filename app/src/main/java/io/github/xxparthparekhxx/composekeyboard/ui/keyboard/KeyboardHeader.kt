@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.SentimentSatisfiedAlt
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -151,12 +152,19 @@ private fun HeaderIconButton(
 ) {
     Box(
         modifier = modifier
-            .size(38.dp)
             .clip(CircleShape)
             .semantics { role = Role.Button }
-            .clickable { onClick() },
+            .clickable(onClick = onClick)
+            .minimumInteractiveComponentSize(),
         contentAlignment = Alignment.Center
     ) {
-        icon()
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            icon()
+        }
     }
 }

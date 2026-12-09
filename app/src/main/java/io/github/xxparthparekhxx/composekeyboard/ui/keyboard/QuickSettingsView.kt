@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -41,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalView
@@ -50,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.xxparthparekhxx.composekeyboard.R
 import io.github.xxparthparekhxx.composekeyboard.data.KeyboardSettings
+import io.github.xxparthparekhxx.composekeyboard.theme.KeyboardColors
 import io.github.xxparthparekhxx.composekeyboard.theme.LocalKeyboardColors
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -145,13 +149,7 @@ fun QuickSettingsView(
                 icon = Icons.Default.Height,
                 title = stringResource(R.string.qs_height),
                 currentValue = settings.heightMultiplier,
-                presets = listOf(
-                    "75%" to 0.75f,
-                    "85%" to 0.85f,
-                    "100%" to 1.00f,
-                    "115%" to 1.15f,
-                    "130%" to 1.30f
-                ),
+                presets = listOf(0.75f, 0.85f, 1.00f, 1.15f, 1.30f),
                 hapticEnabled = hapticEnabled,
                 onValueChanged = onHeightMultiplierChanged
             )
@@ -161,13 +159,7 @@ fun QuickSettingsView(
                 icon = Icons.Default.TextFields,
                 title = stringResource(R.string.qs_font_size),
                 currentValue = settings.fontScale,
-                presets = listOf(
-                    "85%" to 0.85f,
-                    "100%" to 1.00f,
-                    "115%" to 1.15f,
-                    "130%" to 1.30f,
-                    "140%" to 1.40f
-                ),
+                presets = listOf(0.85f, 1.00f, 1.15f, 1.30f, 1.40f),
                 hapticEnabled = hapticEnabled,
                 onValueChanged = onFontScaleChanged
             )
@@ -177,13 +169,7 @@ fun QuickSettingsView(
                 icon = Icons.Default.SentimentSatisfiedAlt,
                 title = stringResource(R.string.qs_emoji_size),
                 currentValue = settings.emojiScale,
-                presets = listOf(
-                    "85%" to 0.85f,
-                    "100%" to 1.00f,
-                    "115%" to 1.15f,
-                    "130%" to 1.30f,
-                    "140%" to 1.40f
-                ),
+                presets = listOf(0.85f, 1.00f, 1.15f, 1.30f, 1.40f),
                 hapticEnabled = hapticEnabled,
                 onValueChanged = onEmojiScaleChanged
             )
@@ -252,6 +238,7 @@ fun QuickSettingsView(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .sizeIn(minHeight = 48.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .background(colors.keyBackground)
                     .clickable {
@@ -287,7 +274,7 @@ private fun QuickSettingScaleRow(
     icon: ImageVector,
     title: String,
     currentValue: Float,
-    presets: List<Pair<String, Float>>,
+    presets: List<Float>,
     hapticEnabled: Boolean,
     onValueChanged: (Float) -> Unit
 ) {
@@ -344,11 +331,14 @@ private fun QuickSettingScaleRow(
 
         // Preset Chips
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            presets.forEach { (label, value) ->
+            presets.forEach { value ->
                 val isSelected = abs(currentValue - value) < 0.035f
+                val label = stringResource(R.string.percent, (value * 100).roundToInt())
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -357,10 +347,14 @@ private fun QuickSettingScaleRow(
                         .background(
                             if (isSelected) colors.indicator else colors.accentKeyBackground
                         )
-                        .clickable {
-                            triggerHaptic()
-                            onValueChanged(value)
-                        }
+                        .selectable(
+                            selected = isSelected,
+                            role = Role.RadioButton,
+                            onClick = {
+                                triggerHaptic()
+                                onValueChanged(value)
+                            }
+                        )
                         .padding(vertical = 5.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -391,14 +385,15 @@ private fun QuickSettingToggleRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .sizeIn(minHeight = 48.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(colors.keyBackground)
-            .padding(horizontal = 12.dp, vertical = 6.dp)
             .toggleable(
                 value = checked,
                 role = Role.Switch,
                 onValueChange = onCheckedChange
-            ),
+            )
+            .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -430,15 +425,33 @@ private fun QuickSettingToggleRow(
 
         Spacer(modifier = Modifier.width(8.dp))
 
+        val switchPalette = quickSettingsSwitchPalette(colors)
         Switch(
             checked = checked,
             onCheckedChange = null,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = colors.actionKeyTextColor,
-                checkedTrackColor = colors.actionKeyBackground,
-                uncheckedThumbColor = colors.accentKeyTextColor,
-                uncheckedTrackColor = colors.accentKeyBackground
+                checkedThumbColor = switchPalette.checkedThumb,
+                checkedTrackColor = switchPalette.checkedTrack,
+                uncheckedThumbColor = switchPalette.uncheckedThumb,
+                uncheckedTrackColor = switchPalette.uncheckedTrack
             )
         )
     }
 }
+
+internal data class QuickSettingsSwitchPalette(
+    val checkedThumb: Color,
+    val checkedTrack: Color,
+    val uncheckedThumb: Color,
+    val uncheckedTrack: Color
+)
+
+internal fun quickSettingsSwitchPalette(colors: KeyboardColors): QuickSettingsSwitchPalette =
+    QuickSettingsSwitchPalette(
+        // Indicator contrasts >= 4.5:1 with both keyBackground and background,
+        // keeping checked and unchecked tracks distinct in Dark Slate (U8).
+        checkedThumb = colors.background,
+        checkedTrack = colors.indicator,
+        uncheckedThumb = colors.accentKeyTextColor,
+        uncheckedTrack = colors.accentKeyBackground
+    )

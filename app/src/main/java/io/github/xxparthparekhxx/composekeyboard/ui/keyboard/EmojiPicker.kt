@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -75,6 +76,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -91,6 +93,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -168,16 +171,24 @@ fun EmojiPicker(
     var selectedIndex by remember {
         mutableIntStateOf(if (recentManager.recentEmojis.value.isEmpty()) 1 else 0)
     }
-    // Snapshot the recents when the Recent tab is shown so the grid never
-    // reorders under the user's finger while the picker is open (G2). Taps are
-    // still recorded to the manager in the background; the new order shows up
-    // the next time the Recent tab is shown.
+    // Snapshot the recents when the Recent tab or search opens so neither the
+    // grid nor the search strip reorders under the user's finger while open
+    // (G2, U10). Taps are still recorded to the manager in the background; the
+    // new order shows up the next time that view is shown.
     var displayedRecents by remember {
         mutableStateOf(if (selectedIndex == 0) liveRecents else emptyList<String>())
     }
     LaunchedEffect(selectedIndex) {
         if (selectedIndex == 0) {
             displayedRecents = liveRecents
+        }
+    }
+    var searchRecents by remember {
+        mutableStateOf(if (isSearching) liveRecents else emptyList<String>())
+    }
+    LaunchedEffect(isSearching) {
+        if (isSearching) {
+            searchRecents = liveRecents
         }
     }
 
@@ -242,7 +253,7 @@ fun EmojiPicker(
             )
             if (searchQuery.isBlank()) {
                 EmojiSearchSuggestions(
-                    recents = liveRecents,
+                    recents = searchRecents,
                     cellSize = cellSize,
                     emojiFontSize = emojiFontSize,
                     onTagSelected = {
@@ -334,66 +345,74 @@ private fun EmojiCategoryTabs(
     onSelect: (Int) -> Unit
 ) {
     val colors = LocalKeyboardColors.current
-    // Ten tabs fit any phone width, so they share the row evenly instead of
-    // scrolling — every category is always one tap away.
-    Row(
+    // Ten tabs share the row evenly instead of scrolling, so every category is
+    // always one tap away and the selected tab never scrolls out of view. Each
+    // tab's touch target is the full 48 dp row height and its whole share of
+    // the width; the pill drawn inside stays ~34 dp tall (U12).
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(44.dp)
+            .height(48.dp)
             .background(colors.headerBackground)
-            .padding(horizontal = 4.dp, vertical = 5.dp),
-        verticalAlignment = Alignment.CenterVertically
     ) {
-        categories.forEachIndexed { index, cat ->
-            val isSelected = index == selectedIndex
-            val pillColor by animateColorAsState(
-                if (isSelected) colors.indicator.copy(alpha = 0.22f) else Color.Transparent,
-                label = "tabPill"
-            )
-            // The selected tab uses the contrast-safe indicator colour; the
-            // unselected icon is kept opaque enough to clear 3:1 (F1, F2).
-            val tint by animateColorAsState(
-                if (isSelected) colors.indicator else colors.accentKeyTextColor.copy(alpha = 0.85f),
-                label = "tabTint"
-            )
-            val icons = if (index == 0) {
-                Icons.Outlined.History to Icons.Filled.History
-            } else {
-                CATEGORY_ICONS[cat.name]
-            }
-            val tabDescription = if (index == 0) recentLabel else stringResource(emojiGroupRes(cat.name))
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .padding(horizontal = 1.dp)
-                    .clip(CircleShape)
-                    .background(pillColor)
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null
-                    ) { onSelect(index) }
-                    .semantics(mergeDescendants = true) {
-                        role = Role.Tab
-                        selected = isSelected
-                        contentDescription = tabDescription
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                if (icons != null) {
-                    Icon(
-                        imageVector = if (isSelected) icons.second else icons.first,
-                        contentDescription = null,
-                        tint = tint,
-                        modifier = Modifier.size(20.dp)
-                    )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight()
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            categories.forEachIndexed { index, cat ->
+                val isSelected = index == selectedIndex
+                val pillColor by animateColorAsState(
+                    if (isSelected) colors.indicator.copy(alpha = 0.22f) else Color.Transparent,
+                    label = "tabPill"
+                )
+                // The selected tab uses the contrast-safe indicator colour; the
+                // unselected icon is kept opaque enough to clear 3:1 (F1, F2).
+                val tint by animateColorAsState(
+                    if (isSelected) colors.indicator else colors.accentKeyTextColor.copy(alpha = 0.85f),
+                    label = "tabTint"
+                )
+                val icons = if (index == 0) {
+                    Icons.Outlined.History to Icons.Filled.History
                 } else {
-                    // Fallback catalog uses its own group names: show its emoji icon.
-                    Text(
-                        text = cat.icon,
-                        fontSize = 17.sp,
-                        modifier = Modifier.graphicsLayer { alpha = if (isSelected) 1f else 0.85f }
-                    )
+                    CATEGORY_ICONS[cat.name]
+                }
+                val tabDescription = if (index == 0) recentLabel else stringResource(emojiGroupRes(cat.name))
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { onSelect(index) }
+                        .semantics(mergeDescendants = true) {
+                            role = Role.Tab
+                            selected = isSelected
+                            contentDescription = tabDescription
+                        }
+                        .padding(horizontal = 6.dp, vertical = 7.dp)
+                        .clip(CircleShape)
+                        .background(pillColor),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (icons != null) {
+                        Icon(
+                            imageVector = if (isSelected) icons.second else icons.first,
+                            contentDescription = null,
+                            tint = tint,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    } else {
+                        // Fallback catalog uses its own group names: show its emoji icon.
+                        Text(
+                            text = cat.icon,
+                            fontSize = 17.sp,
+                            modifier = Modifier.graphicsLayer { alpha = if (isSelected) 1f else 0.85f }
+                        )
+                    }
                 }
             }
         }
@@ -662,33 +681,41 @@ private fun ColumnScope.EmojiSearchSuggestions(
         modifier = Modifier
             .fillMaxWidth()
             .weight(1f)
-            .padding(top = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+            .padding(top = 2.dp),
+        verticalArrangement = Arrangement.spacedBy(0.dp)
     ) {
         LazyRow(
             contentPadding = PaddingValues(horizontal = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             items(tags.size, key = { it.toString() }) { i ->
                 val tag = tags[i]
                 val emoji = emojis.getOrElse(i) { "" }
-                Row(
+                Box(
                     modifier = Modifier
-                        .height(34.dp)
+                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                         .clip(CircleShape)
-                        .background(colors.accentKeyBackground)
                         .clickable { onTagSelected(tag) }
-                        .padding(start = 10.dp, end = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(horizontal = 2.dp, vertical = 7.dp),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text(text = emoji, fontSize = 16.sp)
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = tag,
-                        color = colors.accentKeyTextColor,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium
-                    )
+                    Row(
+                        modifier = Modifier
+                            .height(34.dp)
+                            .clip(CircleShape)
+                            .background(colors.accentKeyBackground)
+                            .padding(start = 10.dp, end = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(text = emoji, fontSize = 16.sp)
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = tag,
+                            color = colors.accentKeyTextColor,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
                 }
             }
         }
@@ -834,41 +861,50 @@ private fun EmojiBottomBar(
         }
 
         // Backspace with repeating delete on hold. Exposes a click action for
-        // accessibility services while keeping the press-and-hold repeat (F7).
+        // accessibility services while keeping the press-and-hold repeat (F7, U1).
         var isPressed by remember { mutableStateOf(false) }
+        val currentOnDelete by rememberUpdatedState(onDelete)
+        val deleteLabel = stringResource(R.string.desc_delete)
         BarKey(
             weight = 1.3f,
             background = colors.accentKeyBackground,
             pressedOverride = isPressed,
-            modifier = Modifier.pointerInput(Unit) {
-                detectTapGestures(
-                    onPress = {
-                        isPressed = true
-                        triggerHaptic()
-                        // onTap would also fire after a long hold, deleting
-                        // one extra character once auto-repeat has run.
-                        var repeated = false
-                        val repeatJob: Job = scope.launch {
-                            delay(400)
-                            while (isPressed) {
-                                repeated = true
-                                triggerHaptic()
-                                onDelete()
-                                delay(50)
-                            }
-                        }
-                        val released = tryAwaitRelease()
-                        repeatJob.cancel()
-                        isPressed = false
-                        if (released && !repeated) onDelete()
+            modifier = Modifier
+                .semantics(mergeDescendants = true) {
+                    role = Role.Button
+                    onClick(label = deleteLabel) {
+                        currentOnDelete()
+                        true
                     }
-                )
-            },
-            onClick = { onDelete() }
+                }
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onPress = {
+                            isPressed = true
+                            triggerHaptic()
+                            // onTap would also fire after a long hold, deleting
+                            // one extra character once auto-repeat has run.
+                            var repeated = false
+                            val repeatJob: Job = scope.launch {
+                                delay(400)
+                                while (isPressed) {
+                                    repeated = true
+                                    triggerHaptic()
+                                    currentOnDelete()
+                                    delay(50)
+                                }
+                            }
+                            val released = tryAwaitRelease()
+                            repeatJob.cancel()
+                            isPressed = false
+                            if (released && !repeated) currentOnDelete()
+                        }
+                    )
+                }
         ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.Backspace,
-                contentDescription = stringResource(R.string.desc_delete),
+                contentDescription = deleteLabel,
                 tint = colors.accentKeyTextColor,
                 modifier = Modifier.size(20.dp)
             )
@@ -908,6 +944,9 @@ private fun RowScope.BarKey(
             )
             .clip(shape)
             .background(if (pressed) lerp(background, colors.keyTextColor, 0.15f) else background)
+            // Always apply the caller's modifier: dropping it whenever onClick
+            // was set is what silently removed the backspace's hold-to-repeat (U1).
+            .then(modifier)
             .then(
                 if (onClick != null) {
                     Modifier.clickable(
@@ -916,7 +955,7 @@ private fun RowScope.BarKey(
                         onClick = onClick
                     )
                 } else {
-                    modifier
+                    Modifier
                 }
             ),
         contentAlignment = Alignment.Center
