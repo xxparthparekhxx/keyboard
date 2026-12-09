@@ -1,0 +1,93 @@
+package io.github.xxparthparekhxx.composekeyboard.ui.keyboard
+
+import android.content.Context
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollToNodeAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import io.github.xxparthparekhxx.composekeyboard.R
+import io.github.xxparthparekhxx.composekeyboard.data.ClipboardHistoryManager
+import io.github.xxparthparekhxx.composekeyboard.data.awaitHistory
+import io.github.xxparthparekhxx.composekeyboard.theme.ComposeKeyboardTheme
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import java.io.File
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class ClipboardViewTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val context: Context = RuntimeEnvironment.getApplication()
+    private val historyFile get() = File(context.filesDir, "clipboard_history.json")
+
+    @Before
+    fun resetHistoryFile() {
+        historyFile.delete()
+    }
+
+    @Test
+    fun pin21stClip_showsPinLimitBannerInPanel() {
+        val now = System.currentTimeMillis()
+        val persisted = JSONArray()
+        for (i in 1..ClipboardHistoryManager.MAX_PINNED) {
+            persisted.put(
+                JSONObject()
+                    .put("id", "pin$i")
+                    .put("text", "pinned $i")
+                    .put("timestamp", now - i * 1_000L)
+                    .put("isPinned", true)
+            )
+        }
+        persisted.put(
+            JSONObject()
+                .put("id", "clip21")
+                .put("text", "unpinned 21")
+                .put("timestamp", now)
+                .put("isPinned", false)
+        )
+        historyFile.writeText(persisted.toString())
+
+        val manager = ClipboardHistoryManager(context)
+        awaitHistory(manager) { it.size == ClipboardHistoryManager.MAX_PINNED + 1 }
+
+        composeRule.setContent {
+            ComposeKeyboardTheme {
+                ClipboardView(
+                    clipboardManager = manager,
+                    hapticEnabled = false,
+                    isSearching = false,
+                    searchQuery = "",
+                    onStartSearch = {},
+                    onClearQuery = {},
+                    onEndSearch = {},
+                    onClipSelected = {},
+                    onClose = {}
+                )
+            }
+        }
+
+        val pinDesc = context.getString(R.string.desc_pin_clip)
+        val limitMsg = context.getString(R.string.clip_pin_limit, ClipboardHistoryManager.MAX_PINNED)
+
+        composeRule.onNode(hasScrollToNodeAction()).performScrollToNode(hasText("unpinned 21"))
+        composeRule.onNodeWithContentDescription(pinDesc).performClick()
+        composeRule.waitUntil(timeoutMillis = 3_000L) {
+            runCatching { composeRule.onNodeWithText(limitMsg).assertIsDisplayed() }.isSuccess
+        }
+        composeRule.onNodeWithText(limitMsg).assertIsDisplayed()
+    }
+}

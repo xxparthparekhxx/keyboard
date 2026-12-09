@@ -34,15 +34,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -53,6 +57,7 @@ import io.github.xxparthparekhxx.composekeyboard.R
 import io.github.xxparthparekhxx.composekeyboard.data.ClipboardHistoryManager
 import io.github.xxparthparekhxx.composekeyboard.data.ClipboardItem
 import io.github.xxparthparekhxx.composekeyboard.theme.LocalKeyboardColors
+import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -73,6 +78,20 @@ fun ClipboardView(
     val colors = LocalKeyboardColors.current
     val view = LocalView.current
     val history by clipboardManager.history.collectAsState()
+    var pinLimitNoticeSeq by remember { mutableIntStateOf(0) }
+    val pinLimitMessage = stringResource(R.string.clip_pin_limit, ClipboardHistoryManager.MAX_PINNED)
+
+    LaunchedEffect(clipboardManager) {
+        clipboardManager.pinLimitReached.collect {
+            pinLimitNoticeSeq++
+        }
+    }
+    LaunchedEffect(pinLimitNoticeSeq) {
+        if (pinLimitNoticeSeq > 0) {
+            delay(3_000L)
+            pinLimitNoticeSeq = 0
+        }
+    }
 
     // Prioritize pinned clips first, then newest
     val sortedHistory = remember(history) {
@@ -282,6 +301,20 @@ fun ClipboardView(
                     }
                 }
             }
+        }
+
+        if (pinLimitNoticeSeq > 0) {
+            Text(
+                text = pinLimitMessage,
+                color = colors.indicator,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(colors.keyBackground)
+                    .semantics { liveRegion = LiveRegionMode.Polite }
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+            )
         }
 
         if (displayedItems.isEmpty()) {

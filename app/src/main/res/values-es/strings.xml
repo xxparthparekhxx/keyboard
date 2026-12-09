@@ -144,6 +144,7 @@
     <string name="clip_empty_body_ime">Lo que copies aparecerá aquí y se eliminará una hora después de copiarlo. Fija un clip para conservarlo.</string>
     <string name="desc_pin_clip">Fijar recorte</string>
     <string name="desc_unpin_clip">Soltar recorte</string>
+    <string name="clip_pin_limit">Puedes fijar hasta %1$d recortes</string>
 
     <string name="emoji_search_hint">Buscar emoji</string>
     <string name="emoji_no_results">Sin emojis para «%1$s»</string>

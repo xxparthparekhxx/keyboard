@@ -13,8 +13,11 @@ import io.github.xxparthparekhxx.composekeyboard.service.ComposeInputMethodServi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -42,6 +45,9 @@ class ClipboardHistoryManager(private val context: Context) {
 
     private val _history = MutableStateFlow<List<ClipboardItem>>(emptyList())
     val history: StateFlow<List<ClipboardItem>> = _history.asStateFlow()
+
+    private val _pinLimitReached = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val pinLimitReached: SharedFlow<Unit> = _pinLimitReached.asSharedFlow()
 
     private val clipboardManager = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
 
@@ -362,7 +368,13 @@ class ClipboardHistoryManager(private val context: Context) {
     fun togglePin(id: String) {
         scope.launch {
             mutex.withLock {
-                val updated = _history.value.map {
+                val current = _history.value
+                val target = current.firstOrNull { it.id == id } ?: return@withLock
+                if (!target.isPinned && current.count { it.isPinned } >= MAX_PINNED) {
+                    _pinLimitReached.tryEmit(Unit)
+                    return@withLock
+                }
+                val updated = current.map {
                     if (it.id == id) it.copy(isPinned = !it.isPinned) else it
                 }
                 _history.value = trim(updated)
