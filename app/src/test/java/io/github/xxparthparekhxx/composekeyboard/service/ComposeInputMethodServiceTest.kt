@@ -761,6 +761,35 @@ class ComposeInputMethodServiceTest {
         assertEquals(listOf("big ", "huge "), fake.committedTexts)
     }
 
+    // R1T-2: taking a swiped word back leaves the caret at the end of the word
+    // before it. Swiping again must pair the new word with that word, not with
+    // the one before it.
+    @Test
+    fun reswipe_afterTakingBackASwipedWord_learnsThePairWithTheWordBeforeIt() {
+        val fake = FakeInputConnection()
+        fake.seed("plinth ")
+        val info = textFieldInfo(caret = 7)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+
+        service.commitSwipeWord("vorpal")
+        service.commitSwipeWord("yup")
+        service.handleDelete()
+        assertEquals("plinth vorpal", fake.text)
+
+        // One sighting from before, so the re-swipe's pair is the second (S4).
+        service.nextWordPredictor.learn("vorpal", "gimble")
+        service.nextWordPredictor.learn("plinth", "gimble")
+        service.commitSwipeWord("gimble")
+
+        assertEquals("plinth vorpal gimble", fake.text)
+        assertEquals(listOf("gimble"), service.nextWordPredictor.predict("vorpal"))
+        assertFalse(service.nextWordPredictor.predict("plinth").contains("gimble"))
+        assertEquals("gimble", service.previousWord)
+        val commit = ReflectionHelpers.getField<Any>(service, "lastSwipeCommit")
+        assertEquals("vorpal", ReflectionHelpers.getField<String>(commit, "previous"))
+    }
+
     // R1T-1: edge quotes and apostrophes are not part of a word's casing.
     // Typed mid-sentence, where any casing counts as deliberate, they must
     // not become the way the bare word is shown everywhere.

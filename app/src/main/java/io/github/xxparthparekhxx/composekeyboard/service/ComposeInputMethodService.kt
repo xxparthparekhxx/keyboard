@@ -638,6 +638,10 @@ class ComposeInputMethodService : InputMethodService(),
         // in between, the word belongs to a field that no longer has focus.
         if (!inputViewVisible) return
         val ic = currentInputConnection ?: return
+        // A word read back from the editor that the caret sits at the end of
+        // (after a swiped word was taken back, or a caret move) is the word
+        // this one follows (R1T-2).
+        val rereadWord = currentWord.takeUnless { currentWordTypedHere }
         // Letters tapped before the gesture are abandoned, not learned.
         currentWord = ""
         currentWordTypedHere = true
@@ -659,7 +663,7 @@ class ComposeInputMethodService : InputMethodService(),
         ic.endBatchEdit()
         selection.onCommitText(committed.length)
 
-        val previous = previousWord
+        val previous = if (needsSpace && !rereadWord.isNullOrEmpty()) rereadWord else previousWord
         lastSwipeCommit = SwipeCommit(word, needsSpace, needsTrailingSpace, previous)
         learnPair(previous, word)
         previousWord = word
