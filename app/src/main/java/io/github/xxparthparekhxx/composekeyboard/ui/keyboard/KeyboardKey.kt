@@ -205,8 +205,9 @@ fun KeyboardKey(
     ) {
         val popupChars = (key.type as? KeyType.Character)?.popup.orEmpty()
         val previewText = if (key.type is KeyType.Character) {
-            if (isLongPressed && popupChars.isNotEmpty()) popupChars.first()
-            else when (mode) {
+            if (isLongPressed && popupChars.isNotEmpty()) {
+                TypingState.alternateCase(popupChars.first(), mode)
+            } else when (mode) {
                 KeyboardMode.UPPERCASE, KeyboardMode.CAPS_LOCKED -> key.type.primary.uppercase()
                 else -> key.type.primary
             }
@@ -277,7 +278,7 @@ fun KeyboardKey(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = alt,
+                                text = TypingState.alternateCase(alt, mode),
                                 color = colors.keyTextColor,
                                 fontSize = (20 * fontScale).sp,
                                 fontWeight = FontWeight.Bold

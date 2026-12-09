@@ -8,6 +8,8 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.down
@@ -184,5 +186,23 @@ class KeyboardKeyTest {
         imeAction.value = EditorInfo.IME_ACTION_UNSPECIFIED
         composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription("New line").assertExists()
+    }
+
+    // T2: the picker shows the alternate in the case it will type, so a capital
+    // accented letter is recognisable before it is picked. The pick itself is
+    // passed as stored; TypingState applies the case it commits.
+    @Test
+    fun longPressPicker_showsTheAlternateInTheCaseItWillType() {
+        mode.value = KeyboardMode.UPPERCASE
+        showKey(KeyModel(KeyType.Character("n", listOf("ñ"))))
+        composeRule.mainClock.autoAdvance = false
+
+        composeRule.onNodeWithContentDescription("N").performTouchInput { down(center) }
+        composeRule.mainClock.advanceTimeBy(600)
+        composeRule.onNodeWithText("Ñ").performClick()
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+
+        assertEquals(listOf("ñ"), alternates)
     }
 }

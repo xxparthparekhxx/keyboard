@@ -111,6 +111,48 @@ class TypingStateTest {
         assertEquals(KeyboardMode.LOWERCASE, s.mode)
     }
 
+    // T5: only two Shift taps in a row are a double tap. A key typed in between
+    // ends the pair, even inside the timing window, so Shift, O, Shift is two
+    // one-shot shifts and not caps lock.
+    @Test
+    fun shiftLetterShift_insideTheWindow_isTwoSingleTaps() {
+        val s = state()
+        s.onKey(KeyType.Shift, 1_000L)
+        s.onKey(KeyType.Character("o"), 1_050L)
+        s.onKey(KeyType.Shift, 1_100L)
+        assertEquals(KeyboardMode.UPPERCASE, s.mode)
+    }
+
+    @Test
+    fun otherKeys_breakTheShiftDoubleTap() {
+        // The space leaves shift on, so the Shift after it is a single tap that
+        // turns shift off — not the second tap of a double tap into caps lock.
+        val space = state()
+        space.onKey(KeyType.Shift, 1_000L)
+        space.onKey(KeyType.Space, 1_050L)
+        space.onKey(KeyType.Shift, 1_100L)
+        assertEquals("space", KeyboardMode.LOWERCASE, space.mode)
+
+        val popup = state()
+        popup.onKey(KeyType.Shift, 1_000L)
+        popup.onPopup("ñ")
+        popup.onKey(KeyType.Shift, 1_100L)
+        assertEquals("popup pick", KeyboardMode.UPPERCASE, popup.mode)
+
+        val pick = state()
+        pick.onKey(KeyType.Shift, 1_000L)
+        val shown = pick.suggestions("hel", null, true, { listOf("hello") }, { emptyList() })
+        pick.onSuggestionTapped(0, shown, 1_050L)
+        pick.onKey(KeyType.Shift, 1_100L)
+        assertEquals("suggestion pick", KeyboardMode.UPPERCASE, pick.mode)
+
+        val swipe = state()
+        swipe.onKey(KeyType.Shift, 1_000L)
+        swipe.onSwipeResult(listOf("hello"))
+        swipe.onKey(KeyType.Shift, 1_100L)
+        assertEquals("swipe result", KeyboardMode.UPPERCASE, swipe.mode)
+    }
+
     @Test
     fun doubleSpace_becomesPeriodAndCapitalizesNextWord() {
         val s = state()
@@ -121,6 +163,34 @@ class TypingStateTest {
         // single batched edit (A9).
         assertEquals(listOf("text:o", "text:k", "text: ", "period"), actions.log)
         assertEquals(KeyboardMode.UPPERCASE, s.mode)
+    }
+
+    // T6: the double-space period is a full stop, so it needs a word to stop:
+    // after a comma, colon or opening bracket there is nothing to end.
+    @Test
+    fun doubleSpace_isNotAPeriodAfterPunctuationThatOpensOrJoins() {
+        for (tail in listOf(",", ":", "(", "-", "§", "…")) {
+            actions.log.clear()
+            val s = state()
+            s.type("foo$tail")
+            s.onKey(KeyType.Space)
+            now += 100
+            s.onKey(KeyType.Space)
+            assertEquals("after '$tail'", "text: ", actions.log.last())
+        }
+    }
+
+    @Test
+    fun doubleSpace_isAPeriodAfterAWordDigitBracketOrClosingQuote() {
+        for (tail in listOf("k", "7", ")", "]", "}", "\"", "'", "”", "’", "»")) {
+            actions.log.clear()
+            val s = state()
+            s.type("foo$tail")
+            s.onKey(KeyType.Space)
+            now += 100
+            s.onKey(KeyType.Space)
+            assertEquals("after '$tail'", "period", actions.log.last())
+        }
     }
 
     @Test
@@ -237,6 +307,38 @@ class TypingStateTest {
         off.onKey(KeyType.Character("!"))
         off.onKey(KeyType.Space)
         assertEquals(KeyboardMode.LOWERCASE, off.mode)
+    }
+
+    // T3: caps lock is a deliberate lock; the sentence-end shift after ". " and
+    // the double-space period may only promote lowercase, never unlock.
+    @Test
+    fun capsLock_survivesTheSentencePeriod() {
+        val s = state()
+        s.onKey(KeyType.Shift)
+        now += 100
+        s.onKey(KeyType.Shift)
+        assertEquals(KeyboardMode.CAPS_LOCKED, s.mode)
+
+        s.type("ok")
+        s.onKey(KeyType.Character("."))
+        now += 1_000
+        s.onKey(KeyType.Space)
+        assertEquals(KeyboardMode.CAPS_LOCKED, s.mode)
+    }
+
+    @Test
+    fun capsLock_survivesTheDoubleSpacePeriod() {
+        val s = state()
+        s.onKey(KeyType.Shift)
+        now += 100
+        s.onKey(KeyType.Shift)
+        assertEquals(KeyboardMode.CAPS_LOCKED, s.mode)
+
+        s.type("ok ")
+        now += 100
+        s.onKey(KeyType.Space)
+        assertEquals("period", actions.log.last())
+        assertEquals(KeyboardMode.CAPS_LOCKED, s.mode)
     }
 
     @Test
@@ -495,6 +597,40 @@ class TypingStateTest {
         assertEquals(KeyboardMode.UPPERCASE, s.mode)
         s.type("abc")
         assertEquals(listOf("text:A", "text:B", "text:C"), actions.log)
+        assertEquals(KeyboardMode.UPPERCASE, s.mode)
+    }
+
+    // T2: a long-press pick types the alternate in the case a letter key would:
+    // capital under shift or caps lock, and one-shot shift drops after it.
+    @Test
+    fun popupWithShift_typesTheCapitalAndReleasesShift() {
+        val s = state()
+        s.onKey(KeyType.Shift)
+        s.onPopup("ñ")
+        assertEquals(listOf("text:Ñ"), actions.log)
+        assertEquals(KeyboardMode.LOWERCASE, s.mode)
+    }
+
+    @Test
+    fun popupWithCapsLock_typesTheCapitalAndStaysLocked() {
+        val s = state()
+        s.onKey(KeyType.Shift)
+        now += 100
+        s.onKey(KeyType.Shift)
+        assertEquals(KeyboardMode.CAPS_LOCKED, s.mode)
+
+        s.onPopup("é")
+        assertEquals(listOf("text:É"), actions.log)
+        assertEquals(KeyboardMode.CAPS_LOCKED, s.mode)
+    }
+
+    @Test
+    fun popupInAnAllCapsField_keepsShiftOn() {
+        val s = state()
+        s.fieldCapsCharacters = true
+        s.onKey(KeyType.Shift)
+        s.onPopup("ñ")
+        assertEquals(listOf("text:Ñ"), actions.log)
         assertEquals(KeyboardMode.UPPERCASE, s.mode)
     }
 
