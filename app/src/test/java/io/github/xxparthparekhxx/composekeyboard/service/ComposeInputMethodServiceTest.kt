@@ -606,6 +606,54 @@ class ComposeInputMethodServiceTest {
         assertTrue(service.nextWordPredictor.predict("quazzle").isEmpty())
     }
 
+    // T1: a swiped word is committed without a trailing space, so the
+    // prediction picked straight after it must bring its own.
+    @Test
+    fun commitSuggestion_afterASwipedWord_insertsTheMissingSpace() {
+        val fake = FakeInputConnection()
+        fake.seed("hi ")
+        val info = textFieldInfo(caret = 3)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+
+        service.commitSwipeWord("there")
+        assertEquals("hi there", fake.text)
+        assertEquals("there", service.previousWord)
+
+        // The alternatives were cleared by a tap on the selected one, so the
+        // strip shows predictions and the caret sits right after "there".
+        service.commitSuggestion("is")
+
+        assertEquals("hi there is ", fake.text)
+        assertEquals(listOf("there", " is "), fake.committedTexts)
+        assertEquals("is", service.previousWord)
+    }
+
+    // T1: taking back a swiped word leaves the caret inside the word before it,
+    // so typing on continues that word instead of starting a new one.
+    @Test
+    fun backspace_afterSwipe_rereadsTheWordTheCaretLandsIn() {
+        val fake = FakeInputConnection()
+        fake.seed("hi ")
+        val info = textFieldInfo(caret = 3)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+
+        service.commitSwipeWord("there")
+        service.commitSwipeWord("you")
+        assertEquals("hi there you", fake.text)
+
+        service.handleDelete()
+        assertEquals("hi there", fake.text)
+        assertEquals("there", service.currentWord)
+
+        service.handleTextInput("s")
+        assertEquals("theres", service.currentWord)
+        service.handleTextInput(" ")
+        // No (there, s) pair: "s" continued "there", it did not follow it.
+        assertFalse(service.nextWordPredictor.predict("there").contains("s"))
+    }
+
     @Test
     fun backspace_afterSwipe_whenTextChangedUnreported_deletesOneGraphemeOnly() {
         val fake = FakeInputConnection()

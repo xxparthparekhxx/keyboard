@@ -706,12 +706,17 @@ class ComposeInputMethodService : InputMethodService(),
         val afterWord = if (prefix.isEmpty()) 0 else wordCharactersIn(after)
         val next = after.getOrNull(afterWord)
 
+        // A next-word prediction follows a swiped word, which is committed
+        // without a trailing space: without this it would be glued to it
+        // ("hi there" + "is") (T1).
+        val needsLeadingSpace = prefix.isEmpty() && followsAWord(ic)
+
         // A space is only this keyboard's to add when nothing at all follows,
         // and never in an e-mail or URL field, where the next key is "@" or
         // "." rather than a new word (T4).
         val needsSpace = fieldTakesTrailingSpace() &&
             (next == null || !(next.isWhitespace() || closesAWord(next)))
-        val text = if (needsSpace) "$word " else word
+        val text = (if (needsLeadingSpace) " " else "") + word + if (needsSpace) " " else ""
         // With a space already in the text, step over it: the word is finished,
         // so the next key starts the next word rather than extending this one.
         val caretStep = if (!needsSpace && next != null && next.isWhitespace()) 1 else 0
@@ -900,10 +905,10 @@ class ComposeInputMethodService : InputMethodService(),
                 // Taken straight back, so the decoder got it wrong: forget
                 // the pair and predict from the word before it again.
                 unlearnPair(swipe.previous, swipe.word)
-                currentWord = ""
-                currentWordTypedHere = true
-                currentWordOpenedUnderShift = false
-                previousWord = swipe.previous
+                // The caret is back at the end of the word before the swiped
+                // one, so typing on continues that word rather than starting a
+                // new one glued to it (T1).
+                syncWordFromEditor()
                 return
             }
             Log.w(TAG, "Swiped word is no longer before the caret; deleting one character")
@@ -995,6 +1000,21 @@ class ComposeInputMethodService : InputMethodService(),
     /** True for characters a new word can follow without a space of its own. */
     private fun opensAWord(c: Char): Boolean =
         c.isWhitespace() || c in "([{<\"'“‘–—-/@#*"
+
+    /**
+     * True when the character before the caret is part of a word, so whatever
+     * this keyboard commits next needs a space in front of it. Unknown text
+     * (terminals, null) counts as no word: there is nothing to separate from.
+     */
+    private fun followsAWord(ic: InputConnection): Boolean {
+        val before = try {
+            ic.getTextBeforeCursor(1, 0)
+        } catch (e: Exception) {
+            Log.w(TAG, "Could not read text before the caret", e)
+            null
+        }
+        return !before.isNullOrEmpty() && WordContext.isWordChar(before[0])
+    }
 
     /**
      * True for characters that close a word: punctuation and quotes, which sit
