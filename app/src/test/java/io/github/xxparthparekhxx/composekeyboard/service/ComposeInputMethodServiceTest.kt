@@ -1301,6 +1301,40 @@ class ComposeInputMethodServiceTest {
         }
     }
 
+    // R3T-5: a capital right after an opening quote begins quoted speech,
+    // even where Android does not see a sentence start: after a comma, or
+    // after a curly quote it does not skip.
+    @Test
+    fun capitalAfterAnOpeningQuote_doesNotBecomeTheDisplayForm() {
+        for (typed in listOf("He said, \"Hello.\" ", "‘Hello,’ she said ", "He said, “Hello.” ")) {
+            val fake = FakeInputConnection()
+            val info = textFieldInfo(caret = 0)
+            attachInput(fake, info)
+            service.onStartInputView(info, false)
+            service.swipeDictionary = SwipeDictionaryTest.loadedDictionary(
+                tmp.newFolder(), "hello\t140\nsaid\t150\n"
+            )
+
+            typed.forEach { service.handleTextInput(it.toString()) }
+
+            assertEquals("typed \"$typed\"", "hello", service.swipeDictionary.getDisplayForm("hello"))
+        }
+    }
+
+    // R3T-5: a mid-sentence capital without a quote is still a deliberate name.
+    @Test
+    fun capitalMidSentenceWithoutAQuote_keepsItsCasing() {
+        val fake = FakeInputConnection()
+        val info = textFieldInfo(caret = 0)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.swipeDictionary = SwipeDictionaryTest.loadedDictionary(tmp.root, "met\t150\nthere\t150\n")
+
+        repeat(2) { "I met Vexlon there ".forEach { service.handleTextInput(it.toString()) } }
+
+        assertEquals("Vexlon", service.swipeDictionary.getDisplayForm("vexlon"))
+    }
+
     // R2T-1: trimming the quotes must not hide a capital the user did type.
     @Test
     fun quotedWordWithInnerCapital_midSentence_keepsItsCasing() {

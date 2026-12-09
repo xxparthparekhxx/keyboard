@@ -1277,6 +1277,10 @@ class ComposeInputMethodService : InputMethodService(),
      * sentence rules applied to the text before it. Fields this keyboard does
      * not learn from are never read; there, and when the editor cannot say,
      * the answer is "yes", which only ever keeps a casing from being learned.
+     *
+     * A letter right after an opening quote that follows a space (or nothing)
+     * begins quoted speech, which Android does not count after a comma
+     * ('He said, "Hello') or after a curly quote it does not skip (R3T-5).
      */
     private fun letterStartedASentence(): Boolean {
         if (!shouldLearnFromField(currentInputEditorInfo)) return true
@@ -1289,7 +1293,13 @@ class ComposeInputMethodService : InputMethodService(),
         if (before.isEmpty()) return true
         // The letter itself is already in the editor.
         val upToLetter = before.subSequence(0, before.length - 1)
-        return TextUtils.getCapsMode(upToLetter, upToLetter.length, TextUtils.CAP_MODE_SENTENCES) != 0
+        if (TextUtils.getCapsMode(upToLetter, upToLetter.length, TextUtils.CAP_MODE_SENTENCES) != 0) return true
+        // A straight ' is a word character, so it is the word's first
+        // character rather than something before it; it is never seen here.
+        val quote = upToLetter.lastOrNull() ?: return false
+        if (quote !in "\"‘“«") return false
+        val beforeQuote = upToLetter.getOrNull(upToLetter.length - 2)
+        return beforeQuote == null || beforeQuote.isWhitespace()
     }
 
     /**
