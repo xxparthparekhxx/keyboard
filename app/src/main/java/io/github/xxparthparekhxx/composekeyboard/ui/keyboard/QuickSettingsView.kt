@@ -41,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.platform.LocalView
@@ -50,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.xxparthparekhxx.composekeyboard.R
 import io.github.xxparthparekhxx.composekeyboard.data.KeyboardSettings
+import io.github.xxparthparekhxx.composekeyboard.theme.KeyboardColors
 import io.github.xxparthparekhxx.composekeyboard.theme.LocalKeyboardColors
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -413,15 +415,33 @@ private fun QuickSettingToggleRow(
 
         Spacer(modifier = Modifier.width(8.dp))
 
+        val switchPalette = quickSettingsSwitchPalette(colors)
         Switch(
             checked = checked,
             onCheckedChange = null,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = colors.actionKeyTextColor,
-                checkedTrackColor = colors.actionKeyBackground,
-                uncheckedThumbColor = colors.accentKeyTextColor,
-                uncheckedTrackColor = colors.accentKeyBackground
+                checkedThumbColor = switchPalette.checkedThumb,
+                checkedTrackColor = switchPalette.checkedTrack,
+                uncheckedThumbColor = switchPalette.uncheckedThumb,
+                uncheckedTrackColor = switchPalette.uncheckedTrack
             )
         )
     }
 }
+
+internal data class QuickSettingsSwitchPalette(
+    val checkedThumb: Color,
+    val checkedTrack: Color,
+    val uncheckedThumb: Color,
+    val uncheckedTrack: Color
+)
+
+internal fun quickSettingsSwitchPalette(colors: KeyboardColors): QuickSettingsSwitchPalette =
+    QuickSettingsSwitchPalette(
+        // Indicator contrasts >= 4.5:1 with both keyBackground and background,
+        // keeping checked and unchecked tracks distinct in Dark Slate (U8).
+        checkedThumb = colors.background,
+        checkedTrack = colors.indicator,
+        uncheckedThumb = colors.accentKeyTextColor,
+        uncheckedTrack = colors.accentKeyBackground
+    )
