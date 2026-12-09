@@ -1236,9 +1236,11 @@ class ComposeInputMethodService : InputMethodService(),
      */
     internal fun nextWordSuggestions(previous: String): List<String> {
         // Learned pairs count only toward real words (S4). One-letter words
-        // ("I", "a") and others the dictionary cannot hold are not its to judge.
+        // ("I", "a") are too short for the dictionary, so they are not its to
+        // judge. A longer word it cannot hold (accents, digits) is not offered:
+        // it could never be forgotten from the strip (R1T-8).
         return nextWordPredictor.predict(previous, maxCount = NEXT_WORD_SUGGESTIONS) { follower ->
-            SwipeDictionary.normalize(follower) == null || swipeDictionary.scoreOf(follower) > 0
+            follower.length == 1 || swipeDictionary.scoreOf(follower) > 0
         }.map { swipeDictionary.getDisplayForm(it) }
     }
 

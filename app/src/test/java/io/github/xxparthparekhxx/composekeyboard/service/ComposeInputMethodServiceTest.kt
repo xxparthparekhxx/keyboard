@@ -1220,6 +1220,25 @@ class ComposeInputMethodServiceTest {
         assertTrue(service.nextWordSuggestions("hi").contains("Parth"))
     }
 
+    // R1T-8: only one-letter followers ("I", "a") are exempt from the
+    // known-word check. A longer word the dictionary cannot hold (accents,
+    // digits) could never be forgotten from the strip, so it is not offered.
+    @Test
+    fun nextWordSuggestions_skipAFollowerTheDictionaryCannotHold() {
+        val fake = FakeInputConnection()
+        val info = textFieldInfo(caret = 0)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+        service.swipeDictionary = SwipeDictionaryTest.createTestDictionary()
+
+        repeat(2) { service.nextWordPredictor.learn("quexotl", "está") }
+        repeat(2) { service.nextWordPredictor.learn("quexotl", "a") }
+
+        val shown = service.nextWordSuggestions("quexotl")
+        assertFalse(shown.toString(), shown.contains("está"))
+        assertTrue(shown.toString(), shown.contains("a"))
+    }
+
     @Test
     fun pickedSuggestion_doesNotChangeTheDisplayCasing() {
         val fake = FakeInputConnection()
