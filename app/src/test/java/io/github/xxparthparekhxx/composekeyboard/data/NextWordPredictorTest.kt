@@ -11,6 +11,9 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 // Robolectric for android.util.Log, which the broken-table path logs through.
 @RunWith(RobolectricTestRunner::class)
@@ -169,6 +172,39 @@ class NextWordPredictorTest {
             "unknown follower must not appear in predictions",
             p.predict("i", isKnownWord = { it == "hello" }).isEmpty()
         )
+    }
+
+    // --- S7: overlapping saves ---
+
+    @Test
+    fun overlappingSaves_neverLeaveAnOlderSnapshotOnDiskMarkedSaved() {
+        val file = File(tmp.root, "pairs.txt")
+        val p = predictor(file)
+        p.learn("older", "save")
+        val parked = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val first = AtomicBoolean(true)
+        p.afterPersistSnapshot = {
+            if (first.getAndSet(false)) {
+                parked.countDown()
+                release.await(5, TimeUnit.SECONDS)
+            }
+        }
+        // The older save takes its snapshot, then stalls before writing.
+        val older = Thread { p.persist() }.apply { start() }
+        assertTrue(parked.await(5, TimeUnit.SECONDS))
+        p.learn("newer", "save")
+        val newerDone = CountDownLatch(1)
+        val newer = Thread { p.persist(); newerDone.countDown() }.apply { start() }
+        // Without the fix the newer save finishes here, and the older one then
+        // overwrites it; with it, the newer save waits for the older one.
+        newerDone.await(1, TimeUnit.SECONDS)
+        release.countDown()
+        older.join(5_000)
+        newer.join(5_000)
+        p.persist()
+
+        assertTrue("newer\tsave\t1" in file.readLines())
     }
 
     // --- S5: forgetting a word drops it as a follower everywhere ---

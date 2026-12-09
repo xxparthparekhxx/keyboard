@@ -61,6 +61,16 @@ class SwipeDictionary internal constructor(
 
     private val lock = Any()
 
+    /**
+     * Serializes whole saves, snapshot through write, so an older snapshot can
+     * never be written after a newer one (S7). Separate from [lock] so the
+     * main thread's [learn] and the decoder never wait on the disk.
+     */
+    private val saveLock = Any()
+
+    /** Test hook: runs inside [persistLearnedWords] between the snapshot and the write. */
+    internal var afterPersistSnapshot: (() -> Unit)? = null
+
     private var userVersion = 0
     private var savedVersion = 0
     private var casingVersion = 0
@@ -426,7 +436,7 @@ class SwipeDictionary internal constructor(
     }
 
     /** Blocking; call from a background dispatcher. No-op when nothing changed. */
-    fun persistLearnedWords() {
+    fun persistLearnedWords(): Unit = synchronized(saveLock) {
         val snapshot: Map<String, Int>
         val snapshotVersion: Int
         val displays: Map<String, String>
@@ -438,6 +448,7 @@ class SwipeDictionary internal constructor(
             snapshot = HashMap(userBoosts)
             displays = HashMap(displayForms)
         }
+        afterPersistSnapshot?.invoke()
         try {
             // The learned-words file stays in the old two-column format
             // (word<TAB>boost) so an older build that reads it never chokes on

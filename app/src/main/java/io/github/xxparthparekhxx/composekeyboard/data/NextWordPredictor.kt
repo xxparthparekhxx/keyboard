@@ -50,6 +50,16 @@ class NextWordPredictor internal constructor(
 
     private val lock = Any()
 
+    /**
+     * Serializes whole saves, snapshot through write, so an older snapshot can
+     * never be written after a newer one (S7). Separate from [lock] so the
+     * main thread's [learn] and [predict] never wait on the disk.
+     */
+    private val saveLock = Any()
+
+    /** Test hook: runs inside [persist] between taking the snapshot and writing it. */
+    internal var afterPersistSnapshot: (() -> Unit)? = null
+
     /** previous word → (next word → count), learned on this device. Guarded by [lock]. */
     private val pairs = HashMap<String, HashMap<String, Int>>()
 
@@ -266,7 +276,7 @@ class NextWordPredictor internal constructor(
     }
 
     /** Blocking; call from a background dispatcher. No-op when nothing changed. */
-    fun persist() {
+    fun persist(): Unit = synchronized(saveLock) {
         val snapshot: List<Triple<String, String, Int>>
         val snapshotVersion: Int
         synchronized(lock) {
@@ -277,6 +287,7 @@ class NextWordPredictor internal constructor(
                 followers.map { (next, count) -> Triple(prev, next, count) }
             }
         }
+        afterPersistSnapshot?.invoke()
         try {
             val text = buildString {
                 for ((prev, next, count) in snapshot) {

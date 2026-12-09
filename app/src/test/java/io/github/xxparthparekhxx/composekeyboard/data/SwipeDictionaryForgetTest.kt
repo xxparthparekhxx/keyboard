@@ -11,6 +11,9 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * B3: every hand-typed typo was learned, and nothing could take one back.
@@ -183,4 +186,36 @@ class SwipeDictionaryForgetTest {
         assertEquals(dict.allWords().first.toSet(), dictionary().allWords().first.toSet())
     }
 
+    // --- S7: overlapping saves ---
+
+    @Test
+    fun overlappingSaves_neverLeaveAnOlderSnapshotOnDiskMarkedSaved() {
+        val dict = dictionary()
+        dict.learn("older")
+        val parked = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val first = AtomicBoolean(true)
+        dict.afterPersistSnapshot = {
+            if (first.getAndSet(false)) {
+                parked.countDown()
+                release.await(5, TimeUnit.SECONDS)
+            }
+        }
+        // The older save takes its snapshot, then stalls before writing.
+        val older = Thread { dict.persistLearnedWords() }.apply { start() }
+        assertTrue(parked.await(5, TimeUnit.SECONDS))
+        dict.learn("newer")
+        val newerDone = CountDownLatch(1)
+        val newer = Thread { dict.persistLearnedWords(); newerDone.countDown() }.apply { start() }
+        // Without the fix the newer save finishes here, and the older one then
+        // overwrites it; with it, the newer save waits for the older one.
+        newerDone.await(1, TimeUnit.SECONDS)
+        release.countDown()
+        older.join(5_000)
+        newer.join(5_000)
+        dict.persistLearnedWords()
+
+        val saved = File(tmp.root, "swipe_user_words.txt").readLines().map { it.substringBefore('\t') }
+        assertTrue("newer" in saved)
+    }
 }
