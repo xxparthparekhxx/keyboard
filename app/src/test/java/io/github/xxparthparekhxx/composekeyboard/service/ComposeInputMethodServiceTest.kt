@@ -1371,8 +1371,9 @@ class ComposeInputMethodServiceTest {
         assertTrue(service.swipeDictionary.getCompletions("teh").contains("teh"))
     }
 
-    // T10: undoForget must not invent a pair. If "teh" was never a follower of
-    // "a", forgetting "teh" and undoing must not create one.
+    // T10: undoForget must not invent a pair. The word before a forget used to
+    // be paired with the forgotten word on undo, whether or not that pair had
+    // ever been typed. Made-up words: the predictor is a process-wide singleton.
     @Test
     fun undoForget_doesNotInventAPairThatNeverExisted() {
         val fake = FakeInputConnection()
@@ -1381,25 +1382,23 @@ class ComposeInputMethodServiceTest {
         service.onStartInputView(info, false)
         service.swipeDictionary = SwipeDictionaryTest.createTestDictionary()
 
-        // Learn "teh" only after "i", never after "a".
-        repeat(2) {
-            "i".forEach { service.handleTextInput(it.toString()) }
-            service.handleTextInput(" ")
-            "teh".forEach { service.handleTextInput(it.toString()) }
-            service.handleTextInput(" ")
-        }
-        assertTrue("teh must be predicted after i", service.nextWordPredictor.predict("i").contains("teh"))
-        assertTrue("teh must not be predicted after a", !service.nextWordPredictor.predict("a").contains("teh"))
+        // "blent" is learned only after "vorp"; at the forget, the word before
+        // the caret is "blent" itself, and blent → blent was never typed.
+        repeat(2) { "vorp blent ".forEach { service.handleTextInput(it.toString()) } }
+        assertEquals("blent", service.previousWord)
+        assertEquals(listOf("blent"), service.nextWordPredictor.predict("vorp"))
 
-        service.forgetSuggestion("teh")
+        service.forgetSuggestion("blent")
         awaitSuggestionsRevision(1)
-
         service.undoForget()
         assertNull(service.undoForgetWord)
         awaitSuggestionsRevision(2)
-        // "teh" is restored as a follower of "i", but not invented as one of "a".
-        assertTrue("teh must be predicted after i again", service.nextWordPredictor.predict("i").contains("teh"))
-        assertTrue("teh must not be predicted after a", !service.nextWordPredictor.predict("a").contains("teh"))
+
+        assertEquals(listOf("blent"), service.nextWordPredictor.predict("vorp"))
+        // One real sighting of blent → blent: had undo invented one, this would
+        // be the second and the pair would be offered.
+        service.nextWordPredictor.learn("blent", "blent")
+        assertFalse("blent" in service.nextWordPredictor.predict("blent"))
     }
 
     // ---------------------------------------------------------------------

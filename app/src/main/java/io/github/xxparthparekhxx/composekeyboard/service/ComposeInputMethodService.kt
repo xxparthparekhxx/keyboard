@@ -744,15 +744,15 @@ class ComposeInputMethodService : InputMethodService(),
     }
 
     /**
-     * Takes [word] back out of what this keyboard learned from the user (B3),
-     * along with the pair that predicted it from [previousWord]. Only a word
-     * the user taught can be taken back; the strip only long-presses those
-     * (see [SwipeDictionary.isForgettable]).
+     * Takes [word] back out of what this keyboard learned from the user (B3).
+     * Only a word the user taught can be taken back; the strip only
+     * long-presses those (see [SwipeDictionary.isForgettable]).
      *
-     * When the word left the lexicon (a word [learnWord] had promoted), it is
-     * announced and the strip offers an undo for [UNDO_WINDOW_MS] that puts
-     * back exactly what was removed. A shipped word only loses its boost and
-     * stays offered, so there is nothing to announce or undo (M-5, R2-M2).
+     * When the word left the lexicon (a word [learnWord] had promoted), every
+     * learned next-word pair it is part of goes too (S5), it is announced, and
+     * the strip offers an undo for [UNDO_WINDOW_MS] that puts back exactly
+     * what was removed. A shipped word only loses its boost and stays offered,
+     * so there is nothing to announce or undo (M-5, R2-M2).
      *
      * [SwipeDictionary.forget] writes the learned-word file before it returns,
      * so it runs on IO; [persistLearned] then rebuilds the decoder's trie.
@@ -761,15 +761,13 @@ class ComposeInputMethodService : InputMethodService(),
         val previous = previousWord
         cancelUndo()
         serviceScope.launch {
+            var forgottenPairs: NextWordPredictor.ForgottenPairs? = null
             val forgotten = withContext(Dispatchers.IO) {
-                swipeDictionary.forget(word)?.also { forgotten ->
-                    // S5: when the word left the lexicon, drop it as a follower
-                    // in every context and remove its own context row, so it
-                    // stops being predicted from any context. Keep what was
-                    // removed so undo can put exactly that back (T10).
-                    if (forgotten.leftLexicon) {
-                        undoPredictorSnapshot = nextWordPredictor.forgetWord(word)
-                    }
+                swipeDictionary.forget(word)?.also {
+                    // A word that left the lexicon must stop being predicted
+                    // from any context, not only after [previous] (S5). What
+                    // went is kept so undo restores exactly that (T10).
+                    if (it.leftLexicon) forgottenPairs = nextWordPredictor.forgetWord(it.word)
                 }
             } ?: return@launch
             // Saves the change and rebuilds the trie, so the word stops coming
@@ -780,6 +778,7 @@ class ComposeInputMethodService : InputMethodService(),
             undoForgetWord = word
             undoSnapshot = forgotten
             undoPrevious = previous
+            undoPredictorSnapshot = forgottenPairs
             forgottenEvent++
             keyboardView?.let { view ->
                 if (preferences.settings.value.hapticFeedback) {
