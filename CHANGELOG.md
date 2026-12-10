@@ -5,6 +5,8 @@ All notable changes to this project are documented here. Format follows
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-10
+
 ### Added
 
 - Next-word prediction: between words the suggestion strip offers likely
@@ -36,6 +38,10 @@ All notable changes to this project are documented here. Format follows
 - Emoji search ranking: every query word must match the start of a word in
   the emoji's name ("face" finds 😀, "hea red" finds ❤️). Aliases and exact
   names rank first. Substring matches need 3+ characters.
+- Swipe: the neural encoder runs as Kotlin compiled from the exported model by
+  castfile (`GeneratedSwipeEncoder`, weights in `swipe_encoder.castfile.bin`)
+  instead of the hand-written interpreter. Its output matches `SwipeNet.kt`
+  to within 1e-5, and a gesture decodes about 20% faster on a Galaxy M21.
 
 ### Fixed
 
@@ -92,6 +98,34 @@ All notable changes to this project are documented here. Format follows
   writes are fsync'd and safe across concurrent writers, the input view's old
   composition is disposed on configuration changes, and the OTP clipboard read
   is off the main thread.
+- Clipboard: one-time codes stay out of history (a clip that is only a code,
+  or a code tied to a phrase like "your verification code is" or "is your
+  OTP"), while ordinary clips with numbers or the word "code" ("Zip code
+  94110", ticket numbers) are kept. Panel timestamps follow the locale and
+  the 12/24-hour setting, clearing unpinned clips asks first, and pinning
+  past the limit says why it was refused.
+- Typing: punctuation typed in front of an existing word keeps one space
+  before it, and a Space tapped next does not double it; a number, mention
+  or emoji after the caret is spaced like a word; elisions ("o' clock") and
+  closing quotes are spaced correctly; a long-pressed ß under Shift types ß;
+  picking a word in an e-mail or URL field adds no trailing space.
+- Learning: a capital after an opening quote, or a word with edge quotes or
+  apostrophes, no longer changes how a word is shown; a word re-read from the
+  text and then corrected or retyped is learned; e-mail, URL and
+  no-suggestion fields teach nothing, and a next-word pair is learned only
+  once seen twice and never from a swipe inside a word.
+- Voice: dismissing the microphone dialog once no longer sends you to app
+  settings (only when Android stops showing it), and that memory is not
+  backed up; every dictation writes its own audio file, and a download cut
+  off by a killed process is cleaned up.
+- Readability and touch: hints, timestamps and empty-state text in the
+  keyboard panels meet 4.5:1 contrast on every theme, including custom ones,
+  and panel buttons are at least 48 dp.
+- More slurs and profane compounds are kept out of suggestions.
+- Swipe: touch samples that share a millisecond resample exactly as in
+  training, and the space-bar trackpad starts after 13 dp on every screen.
+- The unused `VIBRATE` permission is gone, and a release build without a
+  signing key fails instead of producing an unsigned APK.
 
 ### Migrating from 1.2.0
 
@@ -136,6 +170,7 @@ All notable changes to this project are documented here. Format follows
 - Voice input via on-device Whisper Tiny.
 - Companion app, theming, clipboard history, emoji picker.
 
-[Unreleased]: https://github.com/xxparthparekhxx/keyboard/compare/62bcbf0...HEAD
+[Unreleased]: https://github.com/xxparthparekhxx/keyboard/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/xxparthparekhxx/keyboard/compare/62bcbf0...v1.3.0
 [1.2.1]: https://github.com/xxparthparekhxx/keyboard/compare/v1.2.0...62bcbf0
 [1.2.0]: https://github.com/xxparthparekhxx/keyboard/releases/tag/v1.2.0
