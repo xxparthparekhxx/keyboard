@@ -10,7 +10,7 @@
 [![API](https://img.shields.io/badge/API-24%2B-brightgreen)](https://developer.android.com/about/versions/nougat)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-**Compose Keyboard** is a high-performance Android IME featuring a **custom-trained neural swipe decoder**: a 634K-parameter temporal convolutional network trained on ~900,000 real human swipe gestures, running entirely on-device in hand-written Kotlin with **zero inference dependencies**.
+**Compose Keyboard** is a high-performance Android IME featuring a **custom-trained neural swipe decoder**: a 633,697-parameter (634K) temporal convolutional network trained on ~900,000 real human swipe gestures, running entirely on-device in hand-written Kotlin with **zero inference dependencies**. (The FUTO Swipe paper's encoder is 635K.)
 
 
 [Screenshots](#screenshots) · [Features](#features) · [Neural Engine](#neural-swipe-engine) · [Architecture](#architecture) · [Getting Started](#getting-started) · [Model Weights](#model-weights-hugging-face) · [Training](#training-the-model) · [Contributing](#contributing)
@@ -34,7 +34,7 @@
 ## Features
 
 ### Neural Glide / Swipe Typing
-- **Custom-trained TCN encoder**: 634K parameters, trained from scratch on the [FUTO Swipe Dataset](https://huggingface.co/datasets/futo-org/swipe.futo.org) (~900,000 real human swipes)
+- **Custom-trained TCN encoder**: 633,697 parameters (634K), trained from scratch on the [FUTO Swipe Dataset](https://huggingface.co/datasets/futo-org/swipe.futo.org) (~900,000 real human swipes). The FUTO Swipe paper's encoder is 635K.
 - **Layout-agnostic by design**: the network emits spatial patterns via a 2D cosine basis, not per-key scores. The keyboard geometry is read at runtime, so the same weights serve any layout, screen size, or orientation with zero retraining
 - **CTC + trie-constrained beam search**: resolves doubled letters (*putt* vs *put*) from gesture **timing**, a distinction that is geometrically undecidable
 - **On-device, zero-dependency inference**: the entire forward pass is hand-written Kotlin (~430 lines), with no TFLite, ONNX, or any inference library
@@ -115,7 +115,7 @@ Touch Input (variable length, variable Hz)
 ┌─────────────────────────────┐
 │  TCN Backbone               │   5 ConvNeXt-v2 blocks (dilations 1,2,3,5,8)
 │  (128-dim, 7-wide depthwise)│   GRN + Squeeze-Excite + GLU MLP
-│  634K parameters            │   BatchNorm folded at export → zero norm layers
+│  633,697 (634K) parameters  │   BatchNorm folded at export → zero norm layers
 └─────────────────────────────┘
     │
     ▼
@@ -165,7 +165,7 @@ CTC blank semantics solve this: extending a prefix by the character it already e
 
 *Evaluated on 47,552 test gestures from the FUTO Swipe Dataset, re-run on 30 Oct 2026 against the 150,289-word dictionary shipped at the time (checkpoint step 92,500, beam width 100), matching `ml/MODEL_CARD.md`. "+ missing test words" adds every test word the dictionary lacks (`--extend`), so it measures the decoder with no out-of-vocabulary misses; the first row uses the dictionary the app ships. The app itself decodes at beam width 50 (`SwipeConstants.BEAM_WIDTH`), so its accuracy can differ slightly from these beam-100 figures.*
 
-*The shipped lexicon is now 146,846 words (tokenizer debris such as "'re" and "just-" was removed, and blocked words are filtered at load); re-run `tools/eval_neural.py` to refresh these figures against the current list.*
+*Re-run on 30 Oct 2026 against the 150,289-word dictionary shipped at the time (checkpoint step 92,500, beam 100), matching `ml/MODEL_CARD.md`. "+ missing test words" adds every test word the dictionary lacks (`--extend`), so it measures the decoder with no out-of-vocabulary misses; the first row is what the app did with that dictionary. (Training itself is lexicon-free greedy CTC; see `ml/swipe/train.py`.) The shipped lexicon is now 146,846 words (tokenizer debris such as "'re" and "just-" was removed, and blocked words are filtered at load); re-run `ml/tools/eval_neural.py` to refresh these figures against the current list.*
 
 ---
 
@@ -491,7 +491,7 @@ hf upload xxparthparekhxx/compose-keyboard-swipe-encoder \
 
 ### Synthetic Gesture Generation
 
-The training pipeline includes a physics-based gesture synthesizer ([`ml/swipe/synth.py`](ml/swipe/synth.py)) that generates realistic training data:
+A physics-based gesture synthesizer ([`ml/swipe/synth.py`](ml/swipe/synth.py)) exists in the pipeline, but it is used only for evaluation — [`ml/tools/eval_app_layout.py`](ml/tools/eval_app_layout.py) generates synthetic traces to test whether the encoder transfers to this app's keyboard layout. Training on `ml/swipe/train.py` uses real gestures from the FUTO Swipe Dataset only; `train.py` never consumes synthetic data.
 
 1. **2/3 Power Law**: finger speed falls as curvature rises (v ∝ κ⁻¹ᐟ³)
 2. **Doubled Letter Dwells**: the finger lingers on repeated keys, creating the only signal that separates "putt" from "put"
@@ -524,6 +524,7 @@ The next-word table (`app/src/main/assets/next_words.txt`) is derived from [C4](
 ## Acknowledgments
 
 - **[FUTO](https://futo.org)**: for the open [Swipe Gesture Dataset](https://huggingface.co/datasets/futo-org/swipe.futo.org) that made training possible
+- **[FUTO Swipe paper](https://arxiv.org/abs/2606.25247)**: David Lee Miller & Aleksandras Kostarevas, "FUTO Swipe: Layout-Agnostic Neural Swipe Decoding", arXiv:2606.25247 (2026) — the encoder architecture this project follows
 - **[Allen Institute for AI](https://allenai.org)**: for [C4](https://huggingface.co/datasets/allenai/c4) (ODC-BY 1.0), the source of the next-word table
 - **[ConvNeXt V2](https://arxiv.org/abs/2301.00808)**: Global Response Normalization (GRN) inspiration
 - **[SHARK²](https://dl.acm.org/doi/10.1145/1866029.1866043)**: foundational geometric swipe decoding research

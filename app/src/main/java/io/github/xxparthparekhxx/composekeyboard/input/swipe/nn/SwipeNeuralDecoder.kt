@@ -24,8 +24,10 @@ import io.github.xxparthparekhxx.composekeyboard.input.swipe.SwipeTrace
  * worse predictions. The two places that matter are the resampling (uniform in
  * *time*, via a 60 Hz intermediate) and the normalization box.
  *
- * MODEL ASSET: The encoder weights file `swipe_encoder.bin` is located in
- * `app/src/main/assets/swipe_encoder.bin`. To re-train or export updated weights:
+ * MODEL ASSET: [SwipeNet] is castfile-compiled Kotlin ([GeneratedSwipeEncoder]) and reads the weights blob
+ * `app/src/main/assets/swipe_encoder.castfile.bin`, which `castfile compile swipe_encoder.onnx --target kotlin`
+ * writes beside the class. The older hand-written format `swipe_encoder.bin` (below) is still what
+ * `ml/tools/export_weights.py` produces and what `ml/tests` check. To re-train or export updated weights:
  *
  * 1. Train the model using the ML pipeline in `ml/` (requires Python/PyTorch)
  * 2. Export weights using `ml/tools/export_weights.py` (outputs `swipe_encoder.bin`)
@@ -263,7 +265,7 @@ class SwipeNeuralDecoder internal constructor(
          */
         const val BEAM_WIDTH = SwipeConstants.BEAM_WIDTH
 
-        private const val ASSET_MODEL = "swipe_encoder.bin"
+        private const val ASSET_MODEL = "swipe_encoder.castfile.bin"
 
         /** Blocking; call from a background dispatcher. Null if the asset is missing. */
         fun load(context: Context, dictionary: SwipeDictionary): SwipeNeuralDecoder? {

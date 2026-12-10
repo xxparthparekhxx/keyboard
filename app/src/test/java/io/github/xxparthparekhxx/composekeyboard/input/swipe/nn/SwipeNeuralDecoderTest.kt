@@ -21,12 +21,12 @@ class SwipeNeuralDecoderTest {
     @Test
     fun decode_shortTrace_returnsEmpty() {
         val assetCandidates = listOf(
-            File("src/main/assets/swipe_encoder.bin"),
-            File("app/src/main/assets/swipe_encoder.bin"),
-            File("../app/src/main/assets/swipe_encoder.bin")
+            File("src/main/assets/swipe_encoder.castfile.bin"),
+            File("app/src/main/assets/swipe_encoder.castfile.bin"),
+            File("../app/src/main/assets/swipe_encoder.castfile.bin")
         )
         val assetFile = assetCandidates.firstOrNull { it.exists() }
-        assertNotNull("swipe_encoder.bin not found", assetFile)
+        assertNotNull("swipe_encoder.castfile.bin not found", assetFile)
 
         val net = FileInputStream(assetFile!!).use { SwipeNet.load(it) }
         val beam = SwipeBeam.build(listOf("hello", "world"), intArrayOf(100, 90))
@@ -55,12 +55,12 @@ class SwipeNeuralDecoderTest {
     @Test
     fun updateBeam_exercisesUpdateBeamAndRespectsLexiconVersionGate() {
         val assetCandidates = listOf(
-            File("src/main/assets/swipe_encoder.bin"),
-            File("app/src/main/assets/swipe_encoder.bin"),
-            File("../app/src/main/assets/swipe_encoder.bin")
+            File("src/main/assets/swipe_encoder.castfile.bin"),
+            File("app/src/main/assets/swipe_encoder.castfile.bin"),
+            File("../app/src/main/assets/swipe_encoder.castfile.bin")
         )
         val assetFile = assetCandidates.firstOrNull { it.exists() }
-        assertNotNull("swipe_encoder.bin not found", assetFile)
+        assertNotNull("swipe_encoder.castfile.bin not found", assetFile)
 
         val net = FileInputStream(assetFile!!).use { SwipeNet.load(it) }
         val dict = io.github.xxparthparekhxx.composekeyboard.data.SwipeDictionaryTest.createTestDictionary()
