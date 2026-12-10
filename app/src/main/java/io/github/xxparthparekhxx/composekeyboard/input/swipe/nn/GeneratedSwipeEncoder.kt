@@ -464,20 +464,6 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         op218()
         op219()
         op220()
-        op221()
-        op222()
-        op223()
-        op224()
-        op225()
-        op226()
-        op227()
-        op228()
-        op229()
-        op230()
-        op231()
-        op232()
-        op233()
-        op234()
     }
 
     private fun reluFloat(x: Float): Float = if (x > 0f) x else 0f
@@ -498,7 +484,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         val io0 = this.io0
         for (i0 in 0 until 128) {
             val x0 = io0[i0]
-            aF[384 + i0] = x0
+            aF[524 + i0] = x0
         }
     }
 
@@ -506,7 +492,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         val aF = this.aF
         for (i0 in 0 until 2) {
             for (i1 in 0 until 3) {
-                val x0 = aF[384 + (64 * i0)]
+                val x0 = aF[524 + (64 * i0)]
                 aF[82100 + (3 * i0 + i1)] = x0
             }
         }
@@ -526,7 +512,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         val aF = this.aF
         for (i0 in 0 until 2) {
             for (i1 in 0 until 64) {
-                val x0 = aF[384 + (64 * i0 + i1)]
+                val x0 = aF[524 + (64 * i0 + i1)]
                 aF[82106 + (3 + 67 * i0 + i1)] = x0
             }
         }
@@ -547,7 +533,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         for (i0 in 0 until 2) {
             for (i1 in 0 until 67) {
                 val x0 = aF[82106 + (67 * i0 + i1)]
-                aF[768 + (70 * i0 + i1)] = x0
+                aF[384 + (70 * i0 + i1)] = x0
             }
         }
     }
@@ -557,7 +543,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         for (i0 in 0 until 2) {
             for (i1 in 0 until 3) {
                 val x0 = aF[82240 + (3 * i0 + i1)]
-                aF[768 + (67 + 70 * i0 + i1)] = x0
+                aF[384 + (67 + 70 * i0 + i1)] = x0
             }
         }
     }
@@ -581,7 +567,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
                         val w = wF[wc + k0 * 1]
                         for (a0 in lo0 until hi0) {
                             val oi = ob + a0 * 1
-                            aF[oi] = aF[oi] + w * aF[768 + (xc + (a0 * 1 - 0 + k0 * 1) * 1)]
+                            aF[oi] = aF[oi] + w * aF[384 + (xc + (a0 * 1 - 0 + k0 * 1) * 1)]
                         }
                     }
                 }
@@ -591,9 +577,15 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
 
     private fun op8() {
         val aF = this.aF
-        for (i0 in 0 until 384) {
-            val x0 = aF[i0]
-            aF[384 + i0] = x0
+        val wL = this.wL
+        for (o in 0 until 2) {
+            for (q in 0 until 1) {
+                var ix = wL[q]
+                if (ix < 0L) ix += 3
+                if (ix < 0L || ix >= 3) throw IndexOutOfBoundsException("gather index $ix outside 0..3")
+                val ixi = ix.toInt()
+                for (i in 0 until 64) aF[8704 + ((o * 1 + q) * 64 + i)] = aF[(o * 3 + ixi) * 64 + i]
+            }
         }
     }
 
@@ -602,11 +594,11 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         val wL = this.wL
         for (o in 0 until 2) {
             for (q in 0 until 1) {
-                var ix = wL[q]
+                var ix = wL[2 + q]
                 if (ix < 0L) ix += 3
                 if (ix < 0L || ix >= 3) throw IndexOutOfBoundsException("gather index $ix outside 0..3")
                 val ixi = ix.toInt()
-                for (i in 0 until 64) aF[8704 + ((o * 1 + q) * 64 + i)] = aF[384 + ((o * 3 + ixi) * 64 + i)]
+                for (i in 0 until 64) aF[8832 + ((o * 1 + q) * 64 + i)] = aF[(o * 3 + ixi) * 64 + i]
             }
         }
     }
@@ -616,30 +608,16 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         val wL = this.wL
         for (o in 0 until 2) {
             for (q in 0 until 1) {
-                var ix = wL[2 + q]
+                var ix = wL[1 + q]
                 if (ix < 0L) ix += 3
                 if (ix < 0L || ix >= 3) throw IndexOutOfBoundsException("gather index $ix outside 0..3")
                 val ixi = ix.toInt()
-                for (i in 0 until 64) aF[8832 + ((o * 1 + q) * 64 + i)] = aF[384 + ((o * 3 + ixi) * 64 + i)]
+                for (i in 0 until 64) aF[8960 + ((o * 1 + q) * 64 + i)] = aF[(o * 3 + ixi) * 64 + i]
             }
         }
     }
 
     private fun op11() {
-        val aF = this.aF
-        val wL = this.wL
-        for (o in 0 until 2) {
-            for (q in 0 until 1) {
-                var ix = wL[1 + q]
-                if (ix < 0L) ix += 3
-                if (ix < 0L || ix >= 3) throw IndexOutOfBoundsException("gather index $ix outside 0..3")
-                val ixi = ix.toInt()
-                for (i in 0 until 64) aF[8960 + ((o * 1 + q) * 64 + i)] = aF[384 + ((o * 3 + ixi) * 64 + i)]
-            }
-        }
-    }
-
-    private fun op12() {
         val aF = this.aF
         val wL = this.wL
         for (o in 0 until 1) {
@@ -648,12 +626,36 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
                 if (ix < 0L) ix += 2
                 if (ix < 0L || ix >= 2) throw IndexOutOfBoundsException("gather index $ix outside 0..2")
                 val ixi = ix.toInt()
+                for (i in 0 until 64) aF[384 + ((o * 1 + q) * 64 + i)] = aF[8832 + ((o * 2 + ixi) * 64 + i)]
+            }
+        }
+    }
+
+    private fun op12() {
+        val aF = this.aF
+        val wF = this.wF
+        for (i in 0 until 64) {
+            val x0 = aF[384 + i]
+            val x1 = wF[631926]
+            aF[9088 + i] = Math.pow(x0.toDouble(), x1.toDouble()).toFloat()
+        }
+    }
+
+    private fun op13() {
+        val aF = this.aF
+        val wL = this.wL
+        for (o in 0 until 1) {
+            for (q in 0 until 1) {
+                var ix = wL[2 + q]
+                if (ix < 0L) ix += 2
+                if (ix < 0L || ix >= 2) throw IndexOutOfBoundsException("gather index $ix outside 0..2")
+                val ixi = ix.toInt()
                 for (i in 0 until 64) aF[(o * 1 + q) * 64 + i] = aF[8832 + ((o * 2 + ixi) * 64 + i)]
             }
         }
     }
 
-    private fun op13() {
+    private fun op14() {
         val aF = this.aF
         val wF = this.wF
         for (i in 0 until 64) {
@@ -663,96 +665,34 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op14() {
-        val aF = this.aF
-        val wL = this.wL
-        for (o in 0 until 1) {
-            for (q in 0 until 1) {
-                var ix = wL[2 + q]
-                if (ix < 0L) ix += 2
-                if (ix < 0L || ix >= 2) throw IndexOutOfBoundsException("gather index $ix outside 0..2")
-                val ixi = ix.toInt()
-                for (i in 0 until 64) aF[128 + ((o * 1 + q) * 64 + i)] = aF[8832 + ((o * 2 + ixi) * 64 + i)]
-            }
-        }
-    }
-
     private fun op15() {
         val aF = this.aF
-        val wF = this.wF
         for (i in 0 until 64) {
-            val x0 = aF[128 + i]
-            val x1 = wF[631926]
-            aF[192 + i] = Math.pow(x0.toDouble(), x1.toDouble()).toFloat()
+            val x0 = aF[9088 + i]
+            val x1 = aF[64 + i]
+            aF[9088 + i] = (x0 + x1)
         }
     }
 
     private fun op16() {
         val aF = this.aF
+        val wF = this.wF
         for (i in 0 until 64) {
-            val x0 = aF[64 + i]
-            val x1 = aF[192 + i]
-            aF[64 + i] = (x0 + x1)
+            val x0 = aF[9088 + i]
+            val x1 = wF[631927]
+            aF[9088 + i] = (x0 + x1)
         }
     }
 
     private fun op17() {
         val aF = this.aF
-        val wF = this.wF
         for (i in 0 until 64) {
-            val x0 = aF[64 + i]
-            val x1 = wF[631927]
-            aF[64 + i] = (x0 + x1)
+            val x0 = aF[9088 + i]
+            aF[9088 + i] = Math.sqrt(x0.toDouble()).toFloat()
         }
     }
 
     private fun op18() {
-        val aF = this.aF
-        for (i in 0 until 64) {
-            val x0 = aF[64 + i]
-            aF[64 + i] = Math.sqrt(x0.toDouble()).toFloat()
-        }
-    }
-
-    private fun op19() {
-        val aF = this.aF
-        for (i0 in 0 until 64) {
-            val x0 = aF[64 + i0]
-            aF[9088 + i0] = x0
-        }
-    }
-
-    private fun op20() {
-        val aF = this.aF
-        val wF = this.wF
-        for (i in 0 until 64) {
-            val x0 = wF[631928 + i]
-            val x1 = aF[128 + i]
-            aF[192 + i] = (x0 / x1)
-        }
-    }
-
-    private fun op21() {
-        val aF = this.aF
-        for (i in 0 until 64) {
-            val x0 = aF[128 + i]
-            val x1 = aF[192 + i]
-            aF[192 + i] = (x0 + x1)
-        }
-    }
-
-    private fun op22() {
-        val aF = this.aF
-        val wF = this.wF
-        val aB = this.aB
-        for (i in 0 until 64) {
-            val x0 = aF[192 + i]
-            val x1 = wF[631992]
-            aB[1792 + i] = (if ((if (x0 < x1) 1L else 0L) != 0L) 1 else 0).toByte()
-        }
-    }
-
-    private fun op23() {
         val aF = this.aF
         val wF = this.wF
         for (i in 0 until 64) {
@@ -762,7 +702,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op24() {
+    private fun op19() {
         val aF = this.aF
         for (i in 0 until 64) {
             val x0 = aF[i]
@@ -771,26 +711,48 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op25() {
+    private fun op20() {
         val aF = this.aF
         val wF = this.wF
         val aB = this.aB
         for (i in 0 until 64) {
             val x0 = aF[64 + i]
             val x1 = wF[631992]
+            aB[1792 + i] = (if ((if (x0 < x1) 1L else 0L) != 0L) 1 else 0).toByte()
+        }
+    }
+
+    private fun op21() {
+        val aF = this.aF
+        val wF = this.wF
+        for (i in 0 until 64) {
+            val x0 = wF[631928 + i]
+            val x1 = aF[384 + i]
+            aF[128 + i] = (x0 / x1)
+        }
+    }
+
+    private fun op22() {
+        val aF = this.aF
+        for (i in 0 until 64) {
+            val x0 = aF[384 + i]
+            val x1 = aF[128 + i]
+            aF[128 + i] = (x0 + x1)
+        }
+    }
+
+    private fun op23() {
+        val aF = this.aF
+        val wF = this.wF
+        val aB = this.aB
+        for (i in 0 until 64) {
+            val x0 = aF[128 + i]
+            val x1 = wF[631992]
             aB[1856 + i] = (if ((if (x0 < x1) 1L else 0L) != 0L) 1 else 0).toByte()
         }
     }
 
-    private fun op26() {
-        val aF = this.aF
-        for (i in 0 until 64) {
-            val x0 = aF[128 + i]
-            aF[192 + i] = Math.abs(x0)
-        }
-    }
-
-    private fun op27() {
+    private fun op24() {
         val aF = this.aF
         for (i in 0 until 64) {
             val x0 = aF[i]
@@ -798,56 +760,64 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op28() {
+    private fun op25() {
+        val aF = this.aF
+        for (i in 0 until 64) {
+            val x0 = aF[384 + i]
+            aF[128 + i] = Math.abs(x0)
+        }
+    }
+
+    private fun op26() {
         val aF = this.aF
         val aB = this.aB
         for (i in 0 until 64) {
-            val x0 = aF[192 + i]
-            val x1 = aF[64 + i]
+            val x0 = aF[64 + i]
+            val x1 = aF[128 + i]
             aB[1920 + i] = (if ((if (x0 > x1) 1L else 0L) != 0L) 1 else 0).toByte()
         }
     }
 
-    private fun op29() {
+    private fun op27() {
+        val aF = this.aF
+        val aB = this.aB
+        for (i in 0 until 64) {
+            val x0 = (aB[1920 + i].toInt() and 0xFF).toLong()
+            val x1 = aF[384 + i]
+            val x2 = aF[i]
+            aF[192 + i] = (if (x0 != 0L) x1 else x2)
+        }
+    }
+
+    private fun op28() {
         val aF = this.aF
         val aB = this.aB
         for (i in 0 until 64) {
             val x0 = (aB[1920 + i].toInt() and 0xFF).toLong()
             val x1 = aF[i]
-            val x2 = aF[128 + i]
-            aF[256 + i] = (if (x0 != 0L) x1 else x2)
+            val x2 = aF[384 + i]
+            aF[64 + i] = (if (x0 != 0L) x1 else x2)
+        }
+    }
+
+    private fun op29() {
+        val aF = this.aF
+        for (i in 0 until 64) {
+            val x0 = aF[192 + i]
+            val x1 = aF[64 + i]
+            aF[192 + i] = (x0 / x1)
         }
     }
 
     private fun op30() {
         val aF = this.aF
-        val aB = this.aB
         for (i in 0 until 64) {
-            val x0 = (aB[1920 + i].toInt() and 0xFF).toLong()
-            val x1 = aF[128 + i]
-            val x2 = aF[i]
-            aF[64 + i] = (if (x0 != 0L) x1 else x2)
+            val x0 = aF[192 + i]
+            aF[192 + i] = Math.atan(x0.toDouble()).toFloat()
         }
     }
 
     private fun op31() {
-        val aF = this.aF
-        for (i in 0 until 64) {
-            val x0 = aF[256 + i]
-            val x1 = aF[64 + i]
-            aF[256 + i] = (x0 / x1)
-        }
-    }
-
-    private fun op32() {
-        val aF = this.aF
-        for (i in 0 until 64) {
-            val x0 = aF[256 + i]
-            aF[256 + i] = Math.atan(x0.toDouble()).toFloat()
-        }
-    }
-
-    private fun op33() {
         val aF = this.aF
         val wF = this.wF
         val aB = this.aB
@@ -859,7 +829,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op34() {
+    private fun op32() {
         val aF = this.aF
         val wF = this.wF
         val aB = this.aB
@@ -867,11 +837,11 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
             val x0 = (aB[1792 + i].toInt() and 0xFF).toLong()
             val x1 = wF[632121 + i]
             val x2 = wF[632185 + i]
-            aF[192 + i] = (if (x0 != 0L) x1 else x2)
+            aF[128 + i] = (if (x0 != 0L) x1 else x2)
         }
     }
 
-    private fun op35() {
+    private fun op33() {
         val aF = this.aF
         val wF = this.wF
         val aB = this.aB
@@ -879,11 +849,11 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
             val x0 = (aB[1792 + i].toInt() and 0xFF).toLong()
             val x1 = wF[632249 + i]
             val x2 = wF[632313 + i]
-            aF[320 + i] = (if (x0 != 0L) x1 else x2)
+            aF[256 + i] = (if (x0 != 0L) x1 else x2)
         }
     }
 
-    private fun op36() {
+    private fun op34() {
         val aF = this.aF
         val wF = this.wF
         val aB = this.aB
@@ -891,245 +861,237 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
             val x0 = (aB[1792 + i].toInt() and 0xFF).toLong()
             val x1 = wF[632377 + i]
             val x2 = wF[632441 + i]
-            aF[384 + i] = (if (x0 != 0L) x1 else x2)
+            aF[320 + i] = (if (x0 != 0L) x1 else x2)
+        }
+    }
+
+    private fun op35() {
+        val aF = this.aF
+        for (i in 0 until 64) {
+            val x0 = aF[320 + i]
+            val x1 = aF[192 + i]
+            aF[320 + i] = (x0 - x1)
+        }
+    }
+
+    private fun op36() {
+        val aF = this.aF
+        for (i in 0 until 64) {
+            val x0 = aF[320 + i]
+            val x1 = aF[256 + i]
+            aF[320 + i] = (x0 + x1)
         }
     }
 
     private fun op37() {
         val aF = this.aF
         for (i in 0 until 64) {
-            val x0 = aF[384 + i]
-            val x1 = aF[256 + i]
-            aF[384 + i] = (x0 - x1)
+            val x0 = aF[192 + i]
+            val x1 = aF[128 + i]
+            aF[128 + i] = (x0 + x1)
         }
     }
 
     private fun op38() {
         val aF = this.aF
         for (i in 0 until 64) {
-            val x0 = aF[384 + i]
-            val x1 = aF[320 + i]
-            aF[384 + i] = (x0 + x1)
+            val x0 = aF[128 + i]
+            val x1 = aF[64 + i]
+            aF[128 + i] = (x0 + x1)
         }
     }
 
     private fun op39() {
         val aF = this.aF
+        val aB = this.aB
         for (i in 0 until 64) {
-            val x0 = aF[256 + i]
-            val x1 = aF[192 + i]
-            aF[192 + i] = (x0 + x1)
+            val x0 = (aB[1856 + i].toInt() and 0xFF).toLong()
+            val x1 = aF[128 + i]
+            val x2 = aF[192 + i]
+            aF[128 + i] = (if (x0 != 0L) x1 else x2)
         }
     }
 
     private fun op40() {
         val aF = this.aF
+        val aB = this.aB
         for (i in 0 until 64) {
-            val x0 = aF[192 + i]
-            val x1 = aF[64 + i]
-            aF[192 + i] = (x0 + x1)
+            val x0 = (aB[1920 + i].toInt() and 0xFF).toLong()
+            val x1 = aF[320 + i]
+            val x2 = aF[128 + i]
+            aF[320 + i] = (if (x0 != 0L) x1 else x2)
         }
     }
 
     private fun op41() {
         val aF = this.aF
+        val wF = this.wF
         val aB = this.aB
         for (i in 0 until 64) {
-            val x0 = (aB[1856 + i].toInt() and 0xFF).toLong()
-            val x1 = aF[192 + i]
-            val x2 = aF[256 + i]
-            aF[192 + i] = (if (x0 != 0L) x1 else x2)
+            val x0 = aF[384 + i]
+            val x1 = wF[631992]
+            aB[768 + i] = (if ((if (x0 == x1) 1L else 0L) != 0L) 1 else 0).toByte()
         }
     }
 
     private fun op42() {
-        val aF = this.aF
-        val aB = this.aB
-        for (i in 0 until 64) {
-            val x0 = (aB[1920 + i].toInt() and 0xFF).toLong()
-            val x1 = aF[384 + i]
-            val x2 = aF[192 + i]
-            aF[384 + i] = (if (x0 != 0L) x1 else x2)
-        }
-    }
-
-    private fun op43() {
         val aF = this.aF
         val wF = this.wF
         val aB = this.aB
         for (i in 0 until 64) {
             val x0 = aF[i]
             val x1 = wF[631992]
-            aB[1024 + i] = (if ((if (x0 == x1) 1L else 0L) != 0L) 1 else 0).toByte()
+            aB[832 + i] = (if ((if (x0 == x1) 1L else 0L) != 0L) 1 else 0).toByte()
+        }
+    }
+
+    private fun op43() {
+        val aB = this.aB
+        for (i in 0 until 64) {
+            val x0 = (aB[768 + i].toInt() and 0xFF).toLong()
+            val x1 = (aB[832 + i].toInt() and 0xFF).toLong()
+            aB[768 + i] = (if ((if (x0 != 0L && x1 != 0L) 1L else 0L) != 0L) 1 else 0).toByte()
         }
     }
 
     private fun op44() {
         val aF = this.aF
-        val wF = this.wF
         val aB = this.aB
         for (i in 0 until 64) {
-            val x0 = aF[128 + i]
-            val x1 = wF[631992]
-            aB[768 + i] = (if ((if (x0 == x1) 1L else 0L) != 0L) 1 else 0).toByte()
+            val x0 = (aB[1856 + i].toInt() and 0xFF).toLong()
+            val x1 = aF[64 + i]
+            val x2 = aF[i]
+            aF[128 + i] = (if (x0 != 0L) x1 else x2)
         }
     }
 
     private fun op45() {
+        val aF = this.aF
         val aB = this.aB
         for (i in 0 until 64) {
-            val x0 = (aB[1024 + i].toInt() and 0xFF).toLong()
-            val x1 = (aB[768 + i].toInt() and 0xFF).toLong()
-            aB[1024 + i] = (if ((if (x0 != 0L && x1 != 0L) 1L else 0L) != 0L) 1 else 0).toByte()
+            val x0 = (aB[768 + i].toInt() and 0xFF).toLong()
+            val x1 = aF[128 + i]
+            val x2 = aF[320 + i]
+            aF[128 + i] = (if (x0 != 0L) x1 else x2)
         }
     }
 
     private fun op46() {
         val aF = this.aF
-        val aB = this.aB
-        for (i in 0 until 64) {
-            val x0 = (aB[1856 + i].toInt() and 0xFF).toLong()
-            val x1 = aF[64 + i]
-            val x2 = aF[128 + i]
-            aF[i] = (if (x0 != 0L) x1 else x2)
+        for (i in 0 until 63) {
+            val x0 = aF[128 + (i + 1)]
+            aF[i] = x0
         }
     }
 
     private fun op47() {
         val aF = this.aF
-        val aB = this.aB
-        for (i in 0 until 64) {
-            val x0 = (aB[1024 + i].toInt() and 0xFF).toLong()
-            val x1 = aF[i]
-            val x2 = aF[384 + i]
-            aF[i] = (if (x0 != 0L) x1 else x2)
+        for (i in 0 until 63) {
+            val x0 = aF[128 + i]
+            aF[64 + i] = x0
         }
     }
 
     private fun op48() {
         val aF = this.aF
         for (i in 0 until 63) {
-            val x0 = aF[i + 1]
-            aF[64 + i] = x0
+            val x0 = aF[i]
+            val x1 = aF[64 + i]
+            aF[i] = (x0 - x1)
         }
     }
 
     private fun op49() {
         val aF = this.aF
+        val wF = this.wF
+        val aB = this.aB
         for (i in 0 until 63) {
             val x0 = aF[i]
-            aF[128 + i] = x0
+            val x1 = wF[632505]
+            aB[512 + i] = (if ((if (x0 > x1) 1L else 0L) != 0L) 1 else 0).toByte()
         }
     }
 
     private fun op50() {
         val aF = this.aF
+        val wF = this.wF
         for (i in 0 until 63) {
-            val x0 = aF[64 + i]
-            val x1 = aF[128 + i]
+            val x0 = aF[i]
+            val x1 = wF[632506 + i]
             aF[64 + i] = (x0 - x1)
         }
     }
 
     private fun op51() {
         val aF = this.aF
-        val wF = this.wF
         val aB = this.aB
         for (i in 0 until 63) {
-            val x0 = aF[64 + i]
-            val x1 = wF[632505]
-            aB[i] = (if ((if (x0 > x1) 1L else 0L) != 0L) 1 else 0).toByte()
+            val x0 = (aB[512 + i].toInt() and 0xFF).toLong()
+            val x1 = aF[64 + i]
+            val x2 = aF[i]
+            aF[64 + i] = (if (x0 != 0L) x1 else x2)
         }
     }
 
     private fun op52() {
         val aF = this.aF
         val wF = this.wF
+        val aB = this.aB
         for (i in 0 until 63) {
             val x0 = aF[64 + i]
-            val x1 = wF[632506 + i]
-            aF[128 + i] = (x0 - x1)
+            val x1 = wF[632569]
+            aB[576 + i] = (if ((if (x0 < x1) 1L else 0L) != 0L) 1 else 0).toByte()
         }
     }
 
     private fun op53() {
         val aF = this.aF
-        val aB = this.aB
+        val wF = this.wF
         for (i in 0 until 63) {
-            val x0 = (aB[i].toInt() and 0xFF).toLong()
-            val x1 = aF[128 + i]
-            val x2 = aF[64 + i]
-            aF[128 + i] = (if (x0 != 0L) x1 else x2)
+            val x0 = aF[64 + i]
+            val x1 = wF[632506 + i]
+            aF[i] = (x0 + x1)
         }
     }
 
     private fun op54() {
         val aF = this.aF
-        val wF = this.wF
         val aB = this.aB
         for (i in 0 until 63) {
-            val x0 = aF[128 + i]
-            val x1 = wF[632569]
-            aB[768 + i] = (if ((if (x0 < x1) 1L else 0L) != 0L) 1 else 0).toByte()
+            val x0 = (aB[576 + i].toInt() and 0xFF).toLong()
+            val x1 = aF[i]
+            val x2 = aF[64 + i]
+            aF[i] = (if (x0 != 0L) x1 else x2)
         }
     }
 
     private fun op55() {
         val aF = this.aF
         val wF = this.wF
-        for (i in 0 until 63) {
-            val x0 = aF[128 + i]
-            val x1 = wF[632506 + i]
-            aF[64 + i] = (x0 + x1)
-        }
+        val x0 = wF[632570]
+        aF[9152] = x0
     }
 
     private fun op56() {
         val aF = this.aF
-        val aB = this.aB
-        for (i in 0 until 63) {
-            val x0 = (aB[768 + i].toInt() and 0xFF).toLong()
-            val x1 = aF[64 + i]
-            val x2 = aF[128 + i]
-            aF[64 + i] = (if (x0 != 0L) x1 else x2)
+        for (i0 in 0 until 63) {
+            val x0 = aF[i0]
+            aF[9152 + (1 + i0)] = x0
         }
     }
 
     private fun op57() {
         val aF = this.aF
         val wF = this.wF
-        val x0 = wF[632570]
-        aF[0] = x0
+        for (i in 0 until 64) {
+            val x0 = aF[9152 + i]
+            val x1 = wF[632571]
+            val x2 = wF[631926]
+            aF[9152 + i] = (if ((if ((if ((if (x0 < x1) 1L else 0L) != 0L) x1 else x0) > x2) 1L else 0L) != 0L) x2 else (if ((if (x0 < x1) 1L else 0L) != 0L) x1 else x0))
+        }
     }
 
     private fun op58() {
-        val aF = this.aF
-        for (i0 in 0 until 63) {
-            val x0 = aF[64 + i0]
-            aF[1 + i0] = x0
-        }
-    }
-
-    private fun op59() {
-        val aF = this.aF
-        val wF = this.wF
-        for (i in 0 until 64) {
-            val x0 = aF[i]
-            val x1 = wF[632571]
-            val x2 = wF[631926]
-            aF[i] = (if ((if ((if ((if (x0 < x1) 1L else 0L) != 0L) x1 else x0) > x2) 1L else 0L) != 0L) x2 else (if ((if (x0 < x1) 1L else 0L) != 0L) x1 else x0))
-        }
-    }
-
-    private fun op60() {
-        val aF = this.aF
-        for (i0 in 0 until 64) {
-            val x0 = aF[i0]
-            aF[9152 + i0] = x0
-        }
-    }
-
-    private fun op61() {
         val aF = this.aF
         for (i0 in 0 until 2) {
             for (i1 in 0 until 64) {
@@ -1139,7 +1101,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op62() {
+    private fun op59() {
         val aF = this.aF
         for (i0 in 0 until 2) {
             for (i1 in 0 until 64) {
@@ -1149,7 +1111,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op63() {
+    private fun op60() {
         val aF = this.aF
         for (i0 in 0 until 2) {
             for (i1 in 0 until 64) {
@@ -1159,7 +1121,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op64() {
+    private fun op61() {
         val aF = this.aF
         for (i0 in 0 until 64) {
             val x0 = aF[9088 + i0]
@@ -1167,7 +1129,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op65() {
+    private fun op62() {
         val aF = this.aF
         for (i0 in 0 until 64) {
             val x0 = aF[9152 + i0]
@@ -1175,7 +1137,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op66() {
+    private fun op63() {
         val aF = this.aF
         val wF = this.wF
         for (b in 0 until 1) {
@@ -1202,7 +1164,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op67() {
+    private fun op64() {
         val aF = this.aF
         for (i0 in 0 until 64) {
             for (i1 in 0 until 128) {
@@ -1212,7 +1174,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op68() {
+    private fun op65() {
         val aF = this.aF
         val wF = this.wF
         for (b in 0 until 1) {
@@ -1239,7 +1201,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op69() {
+    private fun op66() {
         val aF = this.aF
         for (i0 in 0 until 64) {
             for (i1 in 0 until 128) {
@@ -1249,7 +1211,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op70() {
+    private fun op67() {
         val aF = this.aF
         val wF = this.wF
         for (bb in 0 until 1) {
@@ -1332,7 +1294,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op71() {
+    private fun op68() {
         val aF = this.aF
         val wF = this.wF
         for (i0 in 0 until 64) {
@@ -1344,7 +1306,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op72() {
+    private fun op69() {
         val aF = this.aF
         for (i0 in 0 until 64) {
             for (i1 in 0 until 256) {
@@ -1354,7 +1316,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op73() {
+    private fun op70() {
         val aF = this.aF
         for (i0 in 0 until 64) {
             for (i1 in 0 until 256) {
@@ -1364,7 +1326,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op74() {
+    private fun op71() {
         val aF = this.aF
         for (i in 0 until 16384) {
             val x0 = aF[49152 + i]
@@ -1372,7 +1334,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op75() {
+    private fun op72() {
         val aF = this.aF
         for (i in 0 until 16384) {
             val x0 = aF[32768 + i]
@@ -1381,7 +1343,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op76() {
+    private fun op73() {
         val aF = this.aF
         for (q in 0 until 256) {
             var rem = q
@@ -1401,7 +1363,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op77() {
+    private fun op74() {
         val aF = this.aF
         for (q in 0 until 1) {
             var rem = q
@@ -1420,7 +1382,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op78() {
+    private fun op75() {
         val aF = this.aF
         val wF = this.wF
         for (i in 0 until 1) {
@@ -1430,7 +1392,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op79() {
+    private fun op76() {
         val aF = this.aF
         for (i in 0 until 256) {
             val x0 = aF[16384 + i]
@@ -1439,7 +1401,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op80() {
+    private fun op77() {
         val aF = this.aF
         for (i0 in 0 until 64) {
             for (i1 in 0 until 256) {
@@ -1450,7 +1412,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op81() {
+    private fun op78() {
         val aF = this.aF
         val wF = this.wF
         for (i0 in 0 until 64) {
@@ -1462,7 +1424,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op82() {
+    private fun op79() {
         val aF = this.aF
         val wF = this.wF
         for (i0 in 0 until 64) {
@@ -1474,7 +1436,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op83() {
+    private fun op80() {
         val aF = this.aF
         for (i in 0 until 16384) {
             val x0 = aF[i]
@@ -1483,7 +1445,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op84() {
+    private fun op81() {
         val aF = this.aF
         val wF = this.wF
         for (bb in 0 until 1) {
@@ -1566,7 +1528,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op85() {
+    private fun op82() {
         val aF = this.aF
         val wF = this.wF
         for (i0 in 0 until 64) {
@@ -1578,7 +1540,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op86() {
+    private fun op83() {
         val aF = this.aF
         for (q in 0 until 128) {
             var rem = q
@@ -1597,7 +1559,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op87() {
+    private fun op84() {
         val aF = this.aF
         val wF = this.wF
         for (bb in 0 until 1) {
@@ -1635,7 +1597,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op88() {
+    private fun op85() {
         val aF = this.aF
         for (i in 0 until 32) {
             val x0 = aF[128 + i]
@@ -1643,7 +1605,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op89() {
+    private fun op86() {
         val aF = this.aF
         val wF = this.wF
         for (bb in 0 until 1) {
@@ -1681,7 +1643,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op90() {
+    private fun op87() {
         val aF = this.aF
         for (i in 0 until 128) {
             val x0 = aF[8192 + i]
@@ -1689,26 +1651,18 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op91() {
-        val aF = this.aF
-        for (i0 in 0 until 128) {
-            val x0 = aF[8192 + i0]
-            aF[8320 + i0] = x0
-        }
-    }
-
-    private fun op92() {
+    private fun op88() {
         val aF = this.aF
         for (i0 in 0 until 64) {
             for (i1 in 0 until 128) {
                 val x0 = aF[16384 + (128 * i0 + i1)]
-                val x1 = aF[8320 + i1]
+                val x1 = aF[8192 + i1]
                 aF[128 * i0 + i1] = (x0 * x1)
             }
         }
     }
 
-    private fun op93() {
+    private fun op89() {
         val aF = this.aF
         for (i in 0 until 8192) {
             val x0 = aF[65536 + i]
@@ -1717,7 +1671,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op94() {
+    private fun op90() {
         val aF = this.aF
         for (i0 in 0 until 128) {
             for (i1 in 0 until 64) {
@@ -1727,7 +1681,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op95() {
+    private fun op91() {
         val aF = this.aF
         val wF = this.wF
         for (b in 0 until 1) {
@@ -1754,7 +1708,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op96() {
+    private fun op92() {
         val aF = this.aF
         for (i0 in 0 until 64) {
             for (i1 in 0 until 128) {
@@ -1764,7 +1718,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op97() {
+    private fun op93() {
         val aF = this.aF
         val wF = this.wF
         for (bb in 0 until 1) {
@@ -1847,7 +1801,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op98() {
+    private fun op94() {
         val aF = this.aF
         val wF = this.wF
         for (i0 in 0 until 64) {
@@ -1859,7 +1813,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op99() {
+    private fun op95() {
         val aF = this.aF
         for (i0 in 0 until 64) {
             for (i1 in 0 until 256) {
@@ -1869,7 +1823,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op100() {
+    private fun op96() {
         val aF = this.aF
         for (i0 in 0 until 64) {
             for (i1 in 0 until 256) {
@@ -1879,7 +1833,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op101() {
+    private fun op97() {
         val aF = this.aF
         for (i in 0 until 16384) {
             val x0 = aF[49152 + i]
@@ -1887,7 +1841,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op102() {
+    private fun op98() {
         val aF = this.aF
         for (i in 0 until 16384) {
             val x0 = aF[32768 + i]
@@ -1896,7 +1850,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op103() {
+    private fun op99() {
         val aF = this.aF
         for (q in 0 until 256) {
             var rem = q
@@ -1916,7 +1870,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op104() {
+    private fun op100() {
         val aF = this.aF
         for (q in 0 until 1) {
             var rem = q
@@ -1935,7 +1889,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op105() {
+    private fun op101() {
         val aF = this.aF
         val wF = this.wF
         for (i in 0 until 1) {
@@ -1945,7 +1899,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op106() {
+    private fun op102() {
         val aF = this.aF
         for (i in 0 until 256) {
             val x0 = aF[16384 + i]
@@ -1954,7 +1908,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op107() {
+    private fun op103() {
         val aF = this.aF
         for (i0 in 0 until 64) {
             for (i1 in 0 until 256) {
@@ -1965,7 +1919,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op108() {
+    private fun op104() {
         val aF = this.aF
         val wF = this.wF
         for (i0 in 0 until 64) {
@@ -1977,7 +1931,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op109() {
+    private fun op105() {
         val aF = this.aF
         val wF = this.wF
         for (i0 in 0 until 64) {
@@ -1989,7 +1943,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op110() {
+    private fun op106() {
         val aF = this.aF
         for (i in 0 until 16384) {
             val x0 = aF[i]
@@ -1998,7 +1952,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op111() {
+    private fun op107() {
         val aF = this.aF
         val wF = this.wF
         for (bb in 0 until 1) {
@@ -2081,7 +2035,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op112() {
+    private fun op108() {
         val aF = this.aF
         val wF = this.wF
         for (i0 in 0 until 64) {
@@ -2093,7 +2047,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op113() {
+    private fun op109() {
         val aF = this.aF
         for (q in 0 until 128) {
             var rem = q
@@ -2112,7 +2066,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op114() {
+    private fun op110() {
         val aF = this.aF
         val wF = this.wF
         for (bb in 0 until 1) {
@@ -2150,7 +2104,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op115() {
+    private fun op111() {
         val aF = this.aF
         for (i in 0 until 32) {
             val x0 = aF[128 + i]
@@ -2158,7 +2112,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op116() {
+    private fun op112() {
         val aF = this.aF
         val wF = this.wF
         for (bb in 0 until 1) {
@@ -2196,7 +2150,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op117() {
+    private fun op113() {
         val aF = this.aF
         for (i in 0 until 128) {
             val x0 = aF[i]
@@ -2204,26 +2158,18 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op118() {
-        val aF = this.aF
-        for (i0 in 0 until 128) {
-            val x0 = aF[i0]
-            aF[128 + i0] = x0
-        }
-    }
-
-    private fun op119() {
+    private fun op114() {
         val aF = this.aF
         for (i0 in 0 until 64) {
             for (i1 in 0 until 128) {
                 val x0 = aF[16384 + (128 * i0 + i1)]
-                val x1 = aF[128 + i1]
+                val x1 = aF[i1]
                 aF[73728 + (128 * i0 + i1)] = (x0 * x1)
             }
         }
     }
 
-    private fun op120() {
+    private fun op115() {
         val aF = this.aF
         for (i in 0 until 8192) {
             val x0 = aF[65536 + i]
@@ -2232,7 +2178,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op121() {
+    private fun op116() {
         val aF = this.aF
         for (i0 in 0 until 128) {
             for (i1 in 0 until 64) {
@@ -2242,7 +2188,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op122() {
+    private fun op117() {
         val aF = this.aF
         val wF = this.wF
         for (b in 0 until 1) {
@@ -2269,7 +2215,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op123() {
+    private fun op118() {
         val aF = this.aF
         for (i0 in 0 until 64) {
             for (i1 in 0 until 128) {
@@ -2279,7 +2225,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op124() {
+    private fun op119() {
         val aF = this.aF
         val wF = this.wF
         for (bb in 0 until 1) {
@@ -2362,7 +2308,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op125() {
+    private fun op120() {
         val aF = this.aF
         val wF = this.wF
         for (i0 in 0 until 64) {
@@ -2374,7 +2320,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op126() {
+    private fun op121() {
         val aF = this.aF
         for (i0 in 0 until 64) {
             for (i1 in 0 until 256) {
@@ -2384,7 +2330,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op127() {
+    private fun op122() {
         val aF = this.aF
         for (i0 in 0 until 64) {
             for (i1 in 0 until 256) {
@@ -2394,7 +2340,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op128() {
+    private fun op123() {
         val aF = this.aF
         for (i in 0 until 16384) {
             val x0 = aF[49152 + i]
@@ -2402,7 +2348,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op129() {
+    private fun op124() {
         val aF = this.aF
         for (i in 0 until 16384) {
             val x0 = aF[32768 + i]
@@ -2411,7 +2357,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op130() {
+    private fun op125() {
         val aF = this.aF
         for (q in 0 until 256) {
             var rem = q
@@ -2431,7 +2377,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op131() {
+    private fun op126() {
         val aF = this.aF
         for (q in 0 until 1) {
             var rem = q
@@ -2450,7 +2396,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op132() {
+    private fun op127() {
         val aF = this.aF
         val wF = this.wF
         for (i in 0 until 1) {
@@ -2460,7 +2406,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op133() {
+    private fun op128() {
         val aF = this.aF
         for (i in 0 until 256) {
             val x0 = aF[16384 + i]
@@ -2469,7 +2415,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op134() {
+    private fun op129() {
         val aF = this.aF
         for (i0 in 0 until 64) {
             for (i1 in 0 until 256) {
@@ -2480,7 +2426,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op135() {
+    private fun op130() {
         val aF = this.aF
         val wF = this.wF
         for (i0 in 0 until 64) {
@@ -2492,7 +2438,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op136() {
+    private fun op131() {
         val aF = this.aF
         val wF = this.wF
         for (i0 in 0 until 64) {
@@ -2504,7 +2450,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op137() {
+    private fun op132() {
         val aF = this.aF
         for (i in 0 until 16384) {
             val x0 = aF[i]
@@ -2513,7 +2459,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op138() {
+    private fun op133() {
         val aF = this.aF
         val wF = this.wF
         for (bb in 0 until 1) {
@@ -2596,7 +2542,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op139() {
+    private fun op134() {
         val aF = this.aF
         val wF = this.wF
         for (i0 in 0 until 64) {
@@ -2608,7 +2554,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op140() {
+    private fun op135() {
         val aF = this.aF
         for (q in 0 until 128) {
             var rem = q
@@ -2627,7 +2573,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op141() {
+    private fun op136() {
         val aF = this.aF
         val wF = this.wF
         for (bb in 0 until 1) {
@@ -2665,7 +2611,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op142() {
+    private fun op137() {
         val aF = this.aF
         for (i in 0 until 32) {
             val x0 = aF[128 + i]
@@ -2673,7 +2619,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op143() {
+    private fun op138() {
         val aF = this.aF
         val wF = this.wF
         for (bb in 0 until 1) {
@@ -2711,7 +2657,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op144() {
+    private fun op139() {
         val aF = this.aF
         for (i in 0 until 128) {
             val x0 = aF[i]
@@ -2719,26 +2665,18 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op145() {
-        val aF = this.aF
-        for (i0 in 0 until 128) {
-            val x0 = aF[i0]
-            aF[128 + i0] = x0
-        }
-    }
-
-    private fun op146() {
+    private fun op140() {
         val aF = this.aF
         for (i0 in 0 until 64) {
             for (i1 in 0 until 128) {
                 val x0 = aF[16384 + (128 * i0 + i1)]
-                val x1 = aF[128 + i1]
+                val x1 = aF[i1]
                 aF[65536 + (128 * i0 + i1)] = (x0 * x1)
             }
         }
     }
 
-    private fun op147() {
+    private fun op141() {
         val aF = this.aF
         for (i in 0 until 8192) {
             val x0 = aF[73728 + i]
@@ -2747,7 +2685,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op148() {
+    private fun op142() {
         val aF = this.aF
         for (i0 in 0 until 128) {
             for (i1 in 0 until 64) {
@@ -2757,7 +2695,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op149() {
+    private fun op143() {
         val aF = this.aF
         val wF = this.wF
         for (b in 0 until 1) {
@@ -2784,7 +2722,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op150() {
+    private fun op144() {
         val aF = this.aF
         for (i0 in 0 until 64) {
             for (i1 in 0 until 128) {
@@ -2794,7 +2732,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op151() {
+    private fun op145() {
         val aF = this.aF
         val wF = this.wF
         for (bb in 0 until 1) {
@@ -2877,7 +2815,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op152() {
+    private fun op146() {
         val aF = this.aF
         val wF = this.wF
         for (i0 in 0 until 64) {
@@ -2889,7 +2827,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op153() {
+    private fun op147() {
         val aF = this.aF
         for (i0 in 0 until 64) {
             for (i1 in 0 until 256) {
@@ -2899,7 +2837,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op154() {
+    private fun op148() {
         val aF = this.aF
         for (i0 in 0 until 64) {
             for (i1 in 0 until 256) {
@@ -2909,7 +2847,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op155() {
+    private fun op149() {
         val aF = this.aF
         for (i in 0 until 16384) {
             val x0 = aF[49152 + i]
@@ -2917,7 +2855,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op156() {
+    private fun op150() {
         val aF = this.aF
         for (i in 0 until 16384) {
             val x0 = aF[32768 + i]
@@ -2926,7 +2864,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op157() {
+    private fun op151() {
         val aF = this.aF
         for (q in 0 until 256) {
             var rem = q
@@ -2946,7 +2884,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op158() {
+    private fun op152() {
         val aF = this.aF
         for (q in 0 until 1) {
             var rem = q
@@ -2965,7 +2903,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op159() {
+    private fun op153() {
         val aF = this.aF
         val wF = this.wF
         for (i in 0 until 1) {
@@ -2975,7 +2913,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op160() {
+    private fun op154() {
         val aF = this.aF
         for (i in 0 until 256) {
             val x0 = aF[16384 + i]
@@ -2984,7 +2922,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op161() {
+    private fun op155() {
         val aF = this.aF
         for (i0 in 0 until 64) {
             for (i1 in 0 until 256) {
@@ -2995,7 +2933,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op162() {
+    private fun op156() {
         val aF = this.aF
         val wF = this.wF
         for (i0 in 0 until 64) {
@@ -3007,7 +2945,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op163() {
+    private fun op157() {
         val aF = this.aF
         val wF = this.wF
         for (i0 in 0 until 64) {
@@ -3019,7 +2957,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op164() {
+    private fun op158() {
         val aF = this.aF
         for (i in 0 until 16384) {
             val x0 = aF[i]
@@ -3028,7 +2966,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op165() {
+    private fun op159() {
         val aF = this.aF
         val wF = this.wF
         for (bb in 0 until 1) {
@@ -3111,7 +3049,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op166() {
+    private fun op160() {
         val aF = this.aF
         val wF = this.wF
         for (i0 in 0 until 64) {
@@ -3123,7 +3061,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op167() {
+    private fun op161() {
         val aF = this.aF
         for (q in 0 until 128) {
             var rem = q
@@ -3142,7 +3080,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op168() {
+    private fun op162() {
         val aF = this.aF
         val wF = this.wF
         for (bb in 0 until 1) {
@@ -3180,7 +3118,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op169() {
+    private fun op163() {
         val aF = this.aF
         for (i in 0 until 32) {
             val x0 = aF[128 + i]
@@ -3188,7 +3126,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op170() {
+    private fun op164() {
         val aF = this.aF
         val wF = this.wF
         for (bb in 0 until 1) {
@@ -3226,7 +3164,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op171() {
+    private fun op165() {
         val aF = this.aF
         for (i in 0 until 128) {
             val x0 = aF[i]
@@ -3234,26 +3172,18 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op172() {
-        val aF = this.aF
-        for (i0 in 0 until 128) {
-            val x0 = aF[i0]
-            aF[128 + i0] = x0
-        }
-    }
-
-    private fun op173() {
+    private fun op166() {
         val aF = this.aF
         for (i0 in 0 until 64) {
             for (i1 in 0 until 128) {
                 val x0 = aF[16384 + (128 * i0 + i1)]
-                val x1 = aF[128 + i1]
+                val x1 = aF[i1]
                 aF[73728 + (128 * i0 + i1)] = (x0 * x1)
             }
         }
     }
 
-    private fun op174() {
+    private fun op167() {
         val aF = this.aF
         for (i in 0 until 8192) {
             val x0 = aF[65536 + i]
@@ -3262,7 +3192,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op175() {
+    private fun op168() {
         val aF = this.aF
         for (i0 in 0 until 128) {
             for (i1 in 0 until 64) {
@@ -3272,7 +3202,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op176() {
+    private fun op169() {
         val aF = this.aF
         val wF = this.wF
         for (b in 0 until 1) {
@@ -3299,7 +3229,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op177() {
+    private fun op170() {
         val aF = this.aF
         for (i0 in 0 until 64) {
             for (i1 in 0 until 128) {
@@ -3309,7 +3239,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op178() {
+    private fun op171() {
         val aF = this.aF
         val wF = this.wF
         for (bb in 0 until 1) {
@@ -3392,7 +3322,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op179() {
+    private fun op172() {
         val aF = this.aF
         val wF = this.wF
         for (i0 in 0 until 64) {
@@ -3404,7 +3334,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op180() {
+    private fun op173() {
         val aF = this.aF
         for (i0 in 0 until 64) {
             for (i1 in 0 until 256) {
@@ -3414,7 +3344,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op181() {
+    private fun op174() {
         val aF = this.aF
         for (i0 in 0 until 64) {
             for (i1 in 0 until 256) {
@@ -3424,7 +3354,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op182() {
+    private fun op175() {
         val aF = this.aF
         for (i in 0 until 16384) {
             val x0 = aF[49152 + i]
@@ -3432,7 +3362,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op183() {
+    private fun op176() {
         val aF = this.aF
         for (i in 0 until 16384) {
             val x0 = aF[32768 + i]
@@ -3441,7 +3371,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op184() {
+    private fun op177() {
         val aF = this.aF
         for (q in 0 until 256) {
             var rem = q
@@ -3461,7 +3391,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op185() {
+    private fun op178() {
         val aF = this.aF
         for (q in 0 until 1) {
             var rem = q
@@ -3480,7 +3410,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op186() {
+    private fun op179() {
         val aF = this.aF
         val wF = this.wF
         for (i in 0 until 1) {
@@ -3490,7 +3420,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op187() {
+    private fun op180() {
         val aF = this.aF
         for (i in 0 until 256) {
             val x0 = aF[16384 + i]
@@ -3499,7 +3429,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op188() {
+    private fun op181() {
         val aF = this.aF
         for (i0 in 0 until 64) {
             for (i1 in 0 until 256) {
@@ -3510,7 +3440,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op189() {
+    private fun op182() {
         val aF = this.aF
         val wF = this.wF
         for (i0 in 0 until 64) {
@@ -3522,7 +3452,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op190() {
+    private fun op183() {
         val aF = this.aF
         val wF = this.wF
         for (i0 in 0 until 64) {
@@ -3534,7 +3464,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op191() {
+    private fun op184() {
         val aF = this.aF
         for (i in 0 until 16384) {
             val x0 = aF[i]
@@ -3543,7 +3473,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op192() {
+    private fun op185() {
         val aF = this.aF
         val wF = this.wF
         for (bb in 0 until 1) {
@@ -3626,7 +3556,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op193() {
+    private fun op186() {
         val aF = this.aF
         val wF = this.wF
         for (i0 in 0 until 64) {
@@ -3638,7 +3568,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op194() {
+    private fun op187() {
         val aF = this.aF
         for (q in 0 until 128) {
             var rem = q
@@ -3657,7 +3587,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op195() {
+    private fun op188() {
         val aF = this.aF
         val wF = this.wF
         for (bb in 0 until 1) {
@@ -3695,7 +3625,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op196() {
+    private fun op189() {
         val aF = this.aF
         for (i in 0 until 32) {
             val x0 = aF[128 + i]
@@ -3703,7 +3633,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op197() {
+    private fun op190() {
         val aF = this.aF
         val wF = this.wF
         for (bb in 0 until 1) {
@@ -3741,7 +3671,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op198() {
+    private fun op191() {
         val aF = this.aF
         for (i in 0 until 128) {
             val x0 = aF[8192 + i]
@@ -3749,26 +3679,18 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op199() {
-        val aF = this.aF
-        for (i0 in 0 until 128) {
-            val x0 = aF[8192 + i0]
-            aF[8320 + i0] = x0
-        }
-    }
-
-    private fun op200() {
+    private fun op192() {
         val aF = this.aF
         for (i0 in 0 until 64) {
             for (i1 in 0 until 128) {
                 val x0 = aF[16384 + (128 * i0 + i1)]
-                val x1 = aF[8320 + i1]
+                val x1 = aF[8192 + i1]
                 aF[128 * i0 + i1] = (x0 * x1)
             }
         }
     }
 
-    private fun op201() {
+    private fun op193() {
         val aF = this.aF
         for (i in 0 until 8192) {
             val x0 = aF[73728 + i]
@@ -3777,7 +3699,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op202() {
+    private fun op194() {
         val aF = this.aF
         for (i0 in 0 until 128) {
             for (i1 in 0 until 64) {
@@ -3787,7 +3709,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op203() {
+    private fun op195() {
         val aF = this.aF
         val wF = this.wF
         for (b in 0 until 1) {
@@ -3814,7 +3736,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op204() {
+    private fun op196() {
         val aF = this.aF
         for (i0 in 0 until 32) {
             for (i1 in 0 until 256) {
@@ -3824,7 +3746,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op205() {
+    private fun op197() {
         val aF = this.aF
         val wF = this.wF
         for (bb in 0 until 1) {
@@ -3907,7 +3829,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op206() {
+    private fun op198() {
         val aF = this.aF
         val wF = this.wF
         for (i0 in 0 until 32) {
@@ -3919,7 +3841,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op207() {
+    private fun op199() {
         val aF = this.aF
         val wF = this.wF
         for (bb in 0 until 1) {
@@ -4018,7 +3940,7 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op208() {
+    private fun op200() {
         val aF = this.aF
         val wF = this.wF
         for (i in 0 until 32) {
@@ -4028,85 +3950,38 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op209() {
-        val aF = this.aF
-        for (i0 in 0 until 32) {
-            val x0 = aF[10240 + i0]
-            aF[4160 + i0] = x0
-        }
-    }
-
-    private fun op210() {
+    private fun op201() {
         val aF = this.aF
         val io1 = this.io1
         for (i in 0 until 26) {
             val x0 = io1[2 * i]
-            aF[208 + i] = x0
+            aF[i] = x0
         }
     }
 
-    private fun op211() {
+    private fun op202() {
         val aF = this.aF
         val wF = this.wF
         for (i in 0 until 26) {
-            val x0 = aF[208 + i]
-            val x1 = wF[632505]
-            aF[208 + i] = (x0 * x1)
-        }
-    }
-
-    private fun op212() {
-        val aF = this.aF
-        val wF = this.wF
-        for (i0 in 0 until 26) {
-            for (i1 in 0 until 8) {
-                val x0 = aF[208 + i0]
-                val x1 = wF[632573 + i1]
-                aF[8 * i0 + i1] = (x0 * x1)
-            }
-        }
-    }
-
-    private fun op213() {
-        val aF = this.aF
-        for (i in 0 until 208) {
             val x0 = aF[i]
-            aF[i] = Math.cos(x0.toDouble()).toFloat()
-        }
-    }
-
-    private fun op214() {
-        val aF = this.aF
-        val io1 = this.io1
-        for (i in 0 until 26) {
-            val x0 = io1[2 * i + 1]
-            aF[208 + i] = x0
-        }
-    }
-
-    private fun op215() {
-        val aF = this.aF
-        val wF = this.wF
-        for (i in 0 until 26) {
-            val x0 = aF[208 + i]
             val x1 = wF[632505]
-            aF[208 + i] = (x0 * x1)
+            aF[i] = (x0 * x1)
         }
     }
 
-    private fun op216() {
+    private fun op203() {
         val aF = this.aF
         val wF = this.wF
         for (i0 in 0 until 26) {
             for (i1 in 0 until 8) {
-                val x0 = aF[208 + i0]
+                val x0 = aF[i0]
                 val x1 = wF[632573 + i1]
                 aF[1664 + (8 * i0 + i1)] = (x0 * x1)
             }
         }
     }
 
-    private fun op217() {
+    private fun op204() {
         val aF = this.aF
         for (i in 0 until 208) {
             val x0 = aF[1664 + i]
@@ -4114,44 +3989,59 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
         }
     }
 
-    private fun op218() {
+    private fun op205() {
         val aF = this.aF
-        for (i0 in 0 until 208) {
-            val x0 = aF[i0]
-            aF[3328 + i0] = x0
+        val io1 = this.io1
+        for (i in 0 until 26) {
+            val x0 = io1[2 * i + 1]
+            aF[i] = x0
         }
     }
 
-    private fun op219() {
+    private fun op206() {
         val aF = this.aF
-        for (i0 in 0 until 208) {
-            val x0 = aF[1664 + i0]
-            aF[3536 + i0] = x0
+        val wF = this.wF
+        for (i in 0 until 26) {
+            val x0 = aF[i]
+            val x1 = wF[632505]
+            aF[i] = (x0 * x1)
         }
     }
 
-    private fun op220() {
+    private fun op207() {
+        val aF = this.aF
+        val wF = this.wF
+        for (i0 in 0 until 26) {
+            for (i1 in 0 until 8) {
+                val x0 = aF[i0]
+                val x1 = wF[632573 + i1]
+                aF[1872 + (8 * i0 + i1)] = (x0 * x1)
+            }
+        }
+    }
+
+    private fun op208() {
+        val aF = this.aF
+        for (i in 0 until 208) {
+            val x0 = aF[1872 + i]
+            aF[1872 + i] = Math.cos(x0.toDouble()).toFloat()
+        }
+    }
+
+    private fun op209() {
         val aF = this.aF
         for (i0 in 0 until 26) {
             for (i1 in 0 until 8) {
                 for (i2 in 0 until 8) {
-                    val x0 = aF[3328 + (8 * i0 + i1)]
-                    val x1 = aF[3536 + (8 * i0 + i2)]
+                    val x0 = aF[1664 + (8 * i0 + i1)]
+                    val x1 = aF[1872 + (8 * i0 + i2)]
                     aF[64 * i0 + 8 * i1 + i2] = (x0 * x1)
                 }
             }
         }
     }
 
-    private fun op221() {
-        val aF = this.aF
-        for (i0 in 0 until 1664) {
-            val x0 = aF[i0]
-            aF[1664 + i0] = x0
-        }
-    }
-
-    private fun op222() {
+    private fun op210() {
         val aF = this.aF
         for (bb in 0 until 1) {
             var q = 0
@@ -4184,10 +4074,10 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
                         val av1 = aF[8192 + a1]
                         val av2 = aF[8192 + a2]
                         val av3 = aF[8192 + a3]
-                        val bw0 = aF[1664 + (bi + 0)]
-                        val bw1 = aF[1664 + (bi + 64)]
-                        val bw2 = aF[1664 + (bi + 128)]
-                        val bw3 = aF[1664 + (bi + 192)]
+                        val bw0 = aF[bi + 0]
+                        val bw1 = aF[bi + 64]
+                        val bw2 = aF[bi + 128]
+                        val bw3 = aF[bi + 192]
                         s0_0 = s0_0 + bw0 * av0
                         s0_1 = s0_1 + bw1 * av0
                         s0_2 = s0_2 + bw2 * av0
@@ -4210,22 +4100,22 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
                         a3 += 1
                         bi += 1
                     }
-                    aF[3328 + ((bb * 32 + r) * 26 + q)] = s0_0
-                    aF[3328 + ((bb * 32 + r) * 26 + (q + 1))] = s0_1
-                    aF[3328 + ((bb * 32 + r) * 26 + (q + 2))] = s0_2
-                    aF[3328 + ((bb * 32 + r) * 26 + (q + 3))] = s0_3
-                    aF[3328 + ((bb * 32 + (r + 1)) * 26 + q)] = s1_0
-                    aF[3328 + ((bb * 32 + (r + 1)) * 26 + (q + 1))] = s1_1
-                    aF[3328 + ((bb * 32 + (r + 1)) * 26 + (q + 2))] = s1_2
-                    aF[3328 + ((bb * 32 + (r + 1)) * 26 + (q + 3))] = s1_3
-                    aF[3328 + ((bb * 32 + (r + 2)) * 26 + q)] = s2_0
-                    aF[3328 + ((bb * 32 + (r + 2)) * 26 + (q + 1))] = s2_1
-                    aF[3328 + ((bb * 32 + (r + 2)) * 26 + (q + 2))] = s2_2
-                    aF[3328 + ((bb * 32 + (r + 2)) * 26 + (q + 3))] = s2_3
-                    aF[3328 + ((bb * 32 + (r + 3)) * 26 + q)] = s3_0
-                    aF[3328 + ((bb * 32 + (r + 3)) * 26 + (q + 1))] = s3_1
-                    aF[3328 + ((bb * 32 + (r + 3)) * 26 + (q + 2))] = s3_2
-                    aF[3328 + ((bb * 32 + (r + 3)) * 26 + (q + 3))] = s3_3
+                    aF[1664 + ((bb * 32 + r) * 26 + q)] = s0_0
+                    aF[1664 + ((bb * 32 + r) * 26 + (q + 1))] = s0_1
+                    aF[1664 + ((bb * 32 + r) * 26 + (q + 2))] = s0_2
+                    aF[1664 + ((bb * 32 + r) * 26 + (q + 3))] = s0_3
+                    aF[1664 + ((bb * 32 + (r + 1)) * 26 + q)] = s1_0
+                    aF[1664 + ((bb * 32 + (r + 1)) * 26 + (q + 1))] = s1_1
+                    aF[1664 + ((bb * 32 + (r + 1)) * 26 + (q + 2))] = s1_2
+                    aF[1664 + ((bb * 32 + (r + 1)) * 26 + (q + 3))] = s1_3
+                    aF[1664 + ((bb * 32 + (r + 2)) * 26 + q)] = s2_0
+                    aF[1664 + ((bb * 32 + (r + 2)) * 26 + (q + 1))] = s2_1
+                    aF[1664 + ((bb * 32 + (r + 2)) * 26 + (q + 2))] = s2_2
+                    aF[1664 + ((bb * 32 + (r + 2)) * 26 + (q + 3))] = s2_3
+                    aF[1664 + ((bb * 32 + (r + 3)) * 26 + q)] = s3_0
+                    aF[1664 + ((bb * 32 + (r + 3)) * 26 + (q + 1))] = s3_1
+                    aF[1664 + ((bb * 32 + (r + 3)) * 26 + (q + 2))] = s3_2
+                    aF[1664 + ((bb * 32 + (r + 3)) * 26 + (q + 3))] = s3_3
                     r += 4
                 }
                 q += 4
@@ -4237,128 +4127,112 @@ class GeneratedSwipeEncoder(weights: ByteBuffer) {
                     var bi = (q) * 64 + 0
                     for (kk in 0 until 64) {
                         val av0 = aF[8192 + a0]
-                        val bw0 = aF[1664 + (bi + 0)]
+                        val bw0 = aF[bi + 0]
                         s0_0 = s0_0 + bw0 * av0
                         a0 += 1
                         bi += 1
                     }
-                    aF[3328 + ((bb * 32 + r) * 26 + q)] = s0_0
+                    aF[1664 + ((bb * 32 + r) * 26 + q)] = s0_0
                 }
                 q++
             }
         }
     }
 
-    private fun op223() {
+    private fun op211() {
         val aF = this.aF
         for (i in 0 until 32) {
-            val x0 = aF[4160 + i]
-            aF[i] = (-x0)
+            val x0 = aF[10240 + i]
+            aF[3328 + i] = (-x0)
         }
     }
 
-    private fun op224() {
+    private fun op212() {
         val aF = this.aF
         for (i in 0 until 32) {
-            val x0 = aF[i]
-            aF[i] = softplus(x0)
+            val x0 = aF[3328 + i]
+            aF[3328 + i] = softplus(x0)
         }
     }
 
-    private fun op225() {
-        val aF = this.aF
-        for (i0 in 0 until 32) {
-            val x0 = aF[i0]
-            aF[1696 + i0] = x0
-        }
-    }
-
-    private fun op226() {
+    private fun op213() {
         val aF = this.aF
         for (i in 0 until 32) {
-            val x0 = aF[1696 + i]
-            aF[1696 + i] = (-x0)
+            val x0 = aF[3328 + i]
+            aF[3328 + i] = (-x0)
         }
     }
 
-    private fun op227() {
+    private fun op214() {
         val aF = this.aF
         for (i in 0 until 32) {
-            val x0 = aF[4160 + i]
-            aF[i] = softplus(x0)
+            val x0 = aF[10240 + i]
+            aF[864 + i] = softplus(x0)
         }
     }
 
-    private fun op228() {
-        val aF = this.aF
-        for (i0 in 0 until 32) {
-            val x0 = aF[i0]
-            aF[1728 + i0] = x0
-        }
-    }
-
-    private fun op229() {
+    private fun op215() {
         val aF = this.aF
         for (i in 0 until 32) {
-            val x0 = aF[1728 + i]
-            aF[1728 + i] = (-x0)
+            val x0 = aF[864 + i]
+            aF[864 + i] = (-x0)
         }
     }
 
-    private fun op230() {
+    private fun op216() {
         val aF = this.aF
         for (o in 0 until 32) {
             for (q in 0 until 1) {
                 val base = o * 26 + q
                 var mx = Float.NEGATIVE_INFINITY
                 for (j in 0 until 26) {
-                    val v = aF[3328 + (base + j * 1)]
+                    val v = aF[1664 + (base + j * 1)]
                     if (v > mx) mx = v
                 }
                 var sum = 0f
-                for (j in 0 until 26) sum += Math.exp((aF[3328 + (base + j * 1)] - mx).toDouble()).toFloat()
+                for (j in 0 until 26) sum += Math.exp((aF[1664 + (base + j * 1)] - mx).toDouble()).toFloat()
                 val lsum = Math.log(sum.toDouble()).toFloat()
-                for (j in 0 until 26) aF[864 + (base + j * 1)] = (aF[3328 + (base + j * 1)] - mx) - lsum
+                for (j in 0 until 26) aF[2496 + (base + j * 1)] = (aF[1664 + (base + j * 1)] - mx) - lsum
             }
         }
     }
 
-    private fun op231() {
+    private fun op217() {
         val aF = this.aF
         for (i0 in 0 until 32) {
             for (i1 in 0 until 26) {
-                val x0 = aF[864 + (26 * i0 + i1)]
-                val x1 = aF[1696 + i0]
-                aF[864 + (26 * i0 + i1)] = (x0 + x1)
+                val x0 = aF[2496 + (26 * i0 + i1)]
+                val x1 = aF[3328 + i0]
+                aF[2496 + (26 * i0 + i1)] = (x0 + x1)
             }
         }
     }
 
-    private fun op232() {
+    private fun op218() {
         val aF = this.aF
         val io323 = this.io323
         for (i0 in 0 until 32) {
             for (i1 in 0 until 26) {
-                val x0 = aF[864 + (26 * i0 + i1)]
+                val x0 = aF[2496 + (26 * i0 + i1)]
                 io323[27 * i0 + i1] = x0
             }
         }
     }
 
-    private fun op233() {
+    private fun op219() {
         val aF = this.aF
         val io323 = this.io323
         for (i0 in 0 until 32) {
-            val x0 = aF[1728 + i0]
+            val x0 = aF[864 + i0]
             io323[26 + 27 * i0] = x0
         }
     }
 
-    private fun op234() {
+    private fun op220() {
         val aF = this.aF
         val io324 = this.io324
         for (i in 0 until 32) {
-            val x0 = aF[4160 + i]
+            val x0 = aF[10240 + i]
             io324[i] = sigmoid(x0)
         }
     }
