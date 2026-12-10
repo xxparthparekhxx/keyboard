@@ -35,7 +35,6 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.io.File
 import java.text.SimpleDateFormat
-import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
@@ -278,7 +277,7 @@ class ClipboardViewTest {
                 Settings.System.TIME_12_24,
                 "12"
             )
-            val timestamp = fixedAfternoonTimestamp()
+            val timestamp = recentTimestamp()
             val manager = seedSingleClip(timestamp)
             val expected = SimpleDateFormat(
                 clipboardTimestampPattern(is24Hour = false, locale = Locale.US),
@@ -302,7 +301,11 @@ class ClipboardViewTest {
             }
 
             composeRule.onNodeWithText(expected).assertIsDisplayed()
-            composeRule.onNodeWithText("14:30").assertDoesNotExist()
+            val twentyFourHour = SimpleDateFormat(
+                clipboardTimestampPattern(is24Hour = true, locale = Locale.US),
+                Locale.US
+            ).format(Date(timestamp))
+            composeRule.onNodeWithText(twentyFourHour).assertDoesNotExist()
         } finally {
             Locale.setDefault(originalLocale)
             Settings.System.putString(
@@ -327,7 +330,7 @@ class ClipboardViewTest {
                 Settings.System.TIME_12_24,
                 "24"
             )
-            val timestamp = fixedAfternoonTimestamp()
+            val timestamp = recentTimestamp()
             val manager = seedSingleClip(timestamp)
             val expected = SimpleDateFormat(
                 clipboardTimestampPattern(is24Hour = true, locale = Locale.US),
@@ -377,7 +380,7 @@ class ClipboardViewTest {
         val originalLocale = Locale.getDefault()
         try {
             Locale.setDefault(Locale.US)
-            val timestamp = fixedAfternoonTimestamp()
+            val timestamp = recentTimestamp()
             val manager = seedSingleClip(timestamp)
             setGreyClipboardView(manager)
 
@@ -409,13 +412,14 @@ class ClipboardViewTest {
         }
     }
 
-    private fun fixedAfternoonTimestamp(): Long =
-        Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, 14)
-            set(Calendar.MINUTE, 30)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
+    /**
+     * A clip copied a few minutes ago, on a whole minute. Unpinned clips expire
+     * an hour after they were copied ([ClipboardHistoryManager.UNPINNED_TTL_MS]),
+     * so a fixed time of day only rendered while the clock was within an hour
+     * of it and these tests failed for the rest of the day.
+     */
+    private fun recentTimestamp(): Long =
+        (System.currentTimeMillis() - 5 * 60_000L).let { it - it % 60_000L }
 
     private fun seedSingleClip(timestamp: Long): ClipboardHistoryManager {
         val persisted = JSONArray().put(
