@@ -112,12 +112,12 @@ class SwipeResampleParityTest {
 
     private fun newDecoder(): SwipeNeuralDecoder {
         val candidates = listOf(
-            File("src/main/assets/swipe_encoder.bin"),
-            File("app/src/main/assets/swipe_encoder.bin"),
-            File("../app/src/main/assets/swipe_encoder.bin")
+            File("src/main/assets/swipe_encoder.castfile.bin"),
+            File("app/src/main/assets/swipe_encoder.castfile.bin"),
+            File("../app/src/main/assets/swipe_encoder.castfile.bin")
         )
         val file = candidates.firstOrNull { it.exists() }
-            ?: error("swipe_encoder.bin not found in $candidates")
+            ?: error("swipe_encoder.castfile.bin not found in $candidates")
         val net = FileInputStream(file).use { SwipeNet.load(it) }
         val beam = SwipeBeam.build(listOf("hello"), intArrayOf(100))
         val ctor = SwipeNeuralDecoder::class.java.getDeclaredConstructor(
