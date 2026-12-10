@@ -93,10 +93,13 @@ fun KeyboardScreen(
     neuralDecoder: SwipeNeuralDecoder? = null,
     imeAction: Int = EditorInfo.IME_ACTION_UNSPECIFIED,
     inputSession: Int = 0,
+    hiddenSession: Int = 0,
     externalCaretMoves: Int = 0,
     cursorWantsShift: Boolean = false,
     fieldInputKind: FieldInputKind = FieldInputKind.TEXT,
     fieldAllowsSuggestions: Boolean = true,
+    fieldAllowsCaps: Boolean = true,
+    fieldCapsCharacters: Boolean = false,
     isOtpField: Boolean = false,
     isIncognito: Boolean = false,
     otpCode: String? = null,
@@ -105,7 +108,13 @@ fun KeyboardScreen(
     currentWord: String = "",
     previousWord: String? = null,
     predictNextWords: (previous: String) -> List<String> = { emptyList() },
+    suggestionRevision: Int = 0,
+    undoForgetWord: String? = null,
+    onUndoForget: () -> Unit = {},
     onSuggestionPicked: (String) -> Unit = {},
+    onSuggestionForgotten: (String) -> Unit = {},
+    onDoubleSpacePeriod: () -> Unit = {},
+    onDictationCommitted: (String) -> Unit = onTextInput,
     onHeightMultiplierChanged: (Float) -> Unit = {},
     onFontScaleChanged: (Float) -> Unit = {},
     onEmojiScaleChanged: (Float) -> Unit = {},
@@ -130,9 +139,17 @@ fun KeyboardScreen(
         val currentOnSwipeWord by rememberUpdatedState(onSwipeWord)
         val currentOnSwipeWordReplaced by rememberUpdatedState(onSwipeWordReplaced)
         val currentOnSuggestionPicked by rememberUpdatedState(onSuggestionPicked)
+        val currentOnDoubleSpacePeriod by rememberUpdatedState(onDoubleSpacePeriod)
         val typing = remember(inputSession) {
             TypingState(
                 initialMode = Capitalization.initialMode(fieldInputKind.opensAsNumpad, cursorWantsShift),
+                // Seed cursorWantsShift from the editor's caps mode so a
+                // re-opened sentence-start field starts in shift (A2), and a
+                // CAP_CHARACTERS field stays uppercase letter after letter (A3).
+                initialCursorWantsShift = cursorWantsShift,
+                // Preferred display casing for offered words ("i'm" -> "I'm",
+                // learned names as the user typed them) (A6).
+                displayForm = { swipeDictionary.getDisplayForm(it) },
                 actions = object : TypingActions {
                     override fun commitText(text: String) = currentOnTextInput(text)
                     override fun deleteBackward() = currentOnDelete()
@@ -141,6 +158,7 @@ fun KeyboardScreen(
                     override fun commitSwipeWord(word: String) = currentOnSwipeWord(word)
                     override fun replaceSwipeWord(word: String) = currentOnSwipeWordReplaced(word)
                     override fun pickSuggestion(word: String) = currentOnSuggestionPicked(word)
+                    override fun doubleSpacePeriod() = currentOnDoubleSpacePeriod()
                 }
             ).apply {
                 // Enter inserts the result EmojiPicker highlights first.
@@ -149,7 +167,11 @@ fun KeyboardScreen(
                         ?.let { EmojiCatalog.search(it, emojiSearchQuery, maxCount = 1) }
                         ?.firstOrNull()
                     if (top != null) {
-                        RecentEmojiManager.getInstance(context).recordEmoji(top)
+                        // Incognito and secret fields still get the emoji, just
+                        // not a recents entry (L-3, R2-L1).
+                        if (!isIncognito && !fieldInputKind.isSecret) {
+                            RecentEmojiManager.getInstance(context).recordEmoji(top)
+                        }
                         currentOnTextInput(top)
                     }
                 }
@@ -157,6 +179,8 @@ fun KeyboardScreen(
         }
         SideEffect {
             typing.autoCapitalization = settings.autoCapitalization
+            typing.fieldAllowsCaps = fieldAllowsCaps
+            typing.fieldCapsCharacters = fieldCapsCharacters
             typing.imeAction = imeAction
         }
         val mode = typing.mode
@@ -175,6 +199,9 @@ fun KeyboardScreen(
             SwipeController(geometry, swipeDictionary, scope)
         }
         val swipeEnabled = settings.swipeTypingEnabled && isAlphaMode && fieldInputKind.allowsSwipe
+        // A preview bubble shows the character just typed on a 48 dp popup;
+        // in a password or PIN field that enlarges every secret on screen (C2).
+        val showKeyPopups = settings.showKeyPopups && !fieldInputKind.isSecret
 
         LaunchedEffect(inputSession, fieldInputKind) {
             typing.onFieldStart(fieldInputKind)
@@ -193,10 +220,23 @@ fun KeyboardScreen(
                 }
             }
             swipeController.onResult = { words -> typing.onSwipeResult(words) }
+            // A recognised gesture too short to decode was a drifting tap, so
+            // type the letter it began on — cased exactly as a tap would be,
+            // including caps lock (A12) — and, like a tap, behind any word a
+            // previous gesture is still decoding (A7).
+            swipeController.onShortGesture = { startKey ->
+                swipeController.runAfterPendingDecodes { typing.onShortGestureLetter(startKey) }
+            }
         }
 
         // A new field: a gesture decoded for the old one must not land here.
         LaunchedEffect(inputSession) {
+            swipeController.reset()
+        }
+
+        // The input view was hidden: drop any taps parked behind a pending
+        // decode so they cannot run after the keyboard has closed (S-taps-after-hide).
+        LaunchedEffect(hiddenSession) {
             swipeController.reset()
         }
 
@@ -216,7 +256,10 @@ fun KeyboardScreen(
 
         val swipeAlternatives = typing.swipeAlternatives
         val suggestions = remember(
-            currentWord, previousWord, mode, swipeAlternatives, fieldAllowsSuggestions
+            currentWord, previousWord, mode, swipeAlternatives, fieldAllowsSuggestions,
+            // A forgotten word leaves the dictionary, but the prefix is the
+            // same, so the memo has to be told to look again (B3).
+            suggestionRevision
         ) {
             typing.suggestions(
                 currentWord = currentWord,
@@ -232,9 +275,14 @@ fun KeyboardScreen(
             )
         }
 
-        val stableKeyPress = remember(typing) { { type: KeyType -> typing.onKey(type) } }
-        val stableKeyLongPress = remember(typing) { { type: KeyType -> typing.onLongPress(type) } }
-        val stablePopup = remember(typing) { { alt: String -> typing.onPopup(alt) } }
+        // Every tap goes through the dispatcher so it cannot overtake a swipe
+        // decode that is still running (A7).
+        val dispatcher = remember(typing, swipeController) {
+            TypingDispatcher(swipeController, typing)
+        }
+        val stableKeyPress = remember(dispatcher) { { type: KeyType -> dispatcher.onKeyPress(type) } }
+        val stableKeyLongPress = remember(dispatcher) { { type: KeyType -> dispatcher.onKeyLongPress(type) } }
+        val stablePopup = remember(dispatcher) { { alt: String -> dispatcher.onPopupSelected(alt) } }
 
         Column(
             modifier = modifier
@@ -244,7 +292,8 @@ fun KeyboardScreen(
             // The suggestion strip stands in for the toolbar rather than adding a
             // row, so suggestions never shift the keys under the finger.
             if (swipeController.isSwiping || suggestions.isNotEmpty() ||
-                !otpCode.isNullOrEmpty() || inlineSuggestions.isNotEmpty()
+                !otpCode.isNullOrEmpty() || inlineSuggestions.isNotEmpty() ||
+                undoForgetWord != null
             ) {
                 SuggestionBar(
                     suggestions = suggestions,
@@ -257,12 +306,29 @@ fun KeyboardScreen(
                     fontScale = settings.fontScale,
                     otpCode = otpCode,
                     inlineSuggestions = inlineSuggestions,
+                    undoWord = undoForgetWord,
+                    onUndo = onUndoForget,
                     onOtpSelected = { code ->
-                        onOtpSelected(code)
-                        typing.clearSwipeAlternatives()
+                        // Gate the OTP paste behind any pending swipe decode so the
+                        // code can't land before a word the user swiped earlier (L-8).
+                        swipeController.runAfterPendingDecodes {
+                            onOtpSelected(code)
+                            typing.clearSwipeAlternatives()
+                        }
                     },
                     onSuggestionSelected = { index ->
-                        typing.onSuggestionTapped(index, suggestions)
+                        dispatcher.onSuggestionSelected(index, suggestions)
+                    },
+                    onSuggestionLongPressed = { word ->
+                        // Only a word the user taught can be taken back; a slow
+                        // tap on any other suggestion still picks it (R2-M2).
+                        // The service gives the haptic once something went.
+                        if (swipeDictionary.isForgettable(word)) {
+                            onSuggestionForgotten(word)
+                        } else {
+                            val index = suggestions.indexOf(word)
+                            if (index >= 0) dispatcher.onSuggestionSelected(index, suggestions)
+                        }
                     }
                 )
             } else {
@@ -292,8 +358,10 @@ fun KeyboardScreen(
                             },
                             onSearchQueryChange = { typing.emojiSearchQuery = it },
                             hideBottomBar = typing.emojiSearching,
+                            // Never record recents in incognito or password fields (C3).
+                            recordRecents = !isIncognito && !fieldInputKind.isSecret,
                             onEmojiSelected = { emoji ->
-                                onTextInput(emoji)
+                                dispatcher.onTextInput(emoji)
                             },
                             onDelete = onDelete,
                             onSwitchToKeyboard = { typing.showLetters() },
@@ -302,7 +370,7 @@ fun KeyboardScreen(
                             )
                         )
                         if (typing.emojiSearching) {
-                            EmojiSearchKeyboard(
+                            SearchKeyboard(
                                 settings = settings,
                                 // Enter picks the top result, not the field's action.
                                 imeAction = EditorInfo.IME_ACTION_DONE,
@@ -315,21 +383,44 @@ fun KeyboardScreen(
                     }
                 }
                 KeyboardMode.CLIPBOARD -> {
-                    ClipboardView(
-                        clipboardManager = clipboardManager,
-                        hapticEnabled = settings.hapticFeedback,
-                        onClipSelected = { text ->
-                            onTextInput(text)
-                        },
-                        onClose = { typing.showLetters() },
-                        modifier = Modifier.height(panelHeight)
-                    )
+                    val searching = typing.clipboardSearching
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        ClipboardView(
+                            clipboardManager = clipboardManager,
+                            hapticEnabled = settings.hapticFeedback,
+                            isSearching = searching,
+                            searchQuery = typing.clipboardSearchQuery,
+                            onStartSearch = { typing.startClipboardSearch() },
+                            onClearQuery = { typing.clearClipboardSearchQuery() },
+                            onEndSearch = { typing.closeClipboardSearch() },
+                            onClipSelected = { text ->
+                                dispatcher.onTextInput(text)
+                            },
+                            onClose = { typing.showLetters() },
+                            // Two rows of clips while searching, so the key rows
+                            // that type the query still fit on screen (E1).
+                            modifier = Modifier.height(
+                                if (searching) 46.dp + rowHeight * 2 + 20.dp else panelHeight
+                            )
+                        )
+                        if (searching) {
+                            SearchKeyboard(
+                                settings = settings,
+                                // Enter ends the search; this only labels the key.
+                                imeAction = EditorInfo.IME_ACTION_SEARCH,
+                                rowHeight = rowHeight,
+                                onKeyPress = stableKeyPress,
+                                onKeyLongPress = stableKeyLongPress,
+                                onPopupSelected = stablePopup
+                            )
+                        }
+                    }
                 }
                 KeyboardMode.VOICE -> {
                     VoiceInputView(
                         hapticEnabled = settings.hapticFeedback,
                         onTextCommitted = { text ->
-                            onTextInput(text)
+                            onDictationCommitted(text)
                         },
                         onRequestMicPermission = onRequestMicPermission,
                         onClose = { typing.showLetters() },
@@ -366,7 +457,7 @@ fun KeyboardScreen(
                     )
                 }
                 else -> {
-                    val trailColor = colors.actionKeyBackground.copy(alpha = 0.85f)
+                    val trailColor = colors.indicator.copy(alpha = 0.85f)
                     val trailWidth = with(LocalDensity.current) {
                         (8 * settings.heightMultiplier).dp.toPx()
                     }
@@ -397,13 +488,19 @@ fun KeyboardScreen(
                         Column(modifier = Modifier.fillMaxWidth()) {
                             // Space doubles as a cursor trackpad: horizontal drags move the caret.
                             var accumulatedDrag by remember { mutableFloatStateOf(0f) }
-                            val dragThreshold = SwipeConstants.DRAG_THRESHOLD_PX
+                            val dragThreshold = with(LocalDensity.current) {
+                                SwipeConstants.DRAG_THRESHOLD_DP.dp.toPx()
+                            }
                             val dragState = rememberDraggableState { delta ->
                                 accumulatedDrag += delta
                                 if (abs(accumulatedDrag) >= dragThreshold) {
                                     val steps = (accumulatedDrag / dragThreshold).toInt()
                                     typing.clearSwipeAlternatives()
-                                    onMoveCursor(steps)
+                                    // Gate the caret move behind any pending swipe decode so a trackpad
+                                    // drag can't overtake a word that is still landing (L-8).
+                                    swipeController.runAfterPendingDecodes {
+                                        onMoveCursor(steps)
+                                    }
                                     accumulatedDrag -= steps * dragThreshold
                                 }
                             }
@@ -423,7 +520,7 @@ fun KeyboardScreen(
                                         imeAction = imeAction,
                                         hapticEnabled = settings.hapticFeedback,
                                         fontScale = settings.fontScale,
-                                        showKeyPopups = settings.showKeyPopups,
+                                        showKeyPopups = showKeyPopups,
                                         onKeyPress = stableKeyPress,
                                         modifier = Modifier.fillMaxSize()
                                     )
@@ -437,6 +534,7 @@ fun KeyboardScreen(
                                     imeAction = imeAction,
                                     settings = settings,
                                     geometry = geometry,
+                                    showKeyPopups = showKeyPopups,
                                     onKeyPress = stableKeyPress,
                                     onKeyLongPress = stableKeyLongPress,
                                     onPopupSelected = stablePopup,
@@ -543,7 +641,7 @@ fun KeyboardScreen(
 }
 
 @Composable
-private fun EmojiSearchKeyboard(
+private fun SearchKeyboard(
     settings: KeyboardSettings,
     imeAction: Int,
     rowHeight: Dp,
@@ -565,6 +663,8 @@ private fun EmojiSearchKeyboard(
                 imeAction = imeAction,
                 settings = settings,
                 geometry = null,
+                // Search rows sit over the panel, never over a secret field's keys.
+                showKeyPopups = settings.showKeyPopups,
                 onKeyPress = onKeyPress,
                 onKeyLongPress = onKeyLongPress,
                 onPopupSelected = onPopupSelected
@@ -593,6 +693,7 @@ private fun KeyRow(
     imeAction: Int,
     settings: KeyboardSettings,
     geometry: SwipeKeyGeometry?,
+    showKeyPopups: Boolean,
     onKeyPress: (KeyType) -> Unit,
     onKeyLongPress: (KeyType) -> Unit,
     onPopupSelected: (String) -> Unit,
@@ -616,7 +717,7 @@ private fun KeyRow(
                     imeAction = imeAction,
                     hapticEnabled = settings.hapticFeedback,
                     fontScale = settings.fontScale,
-                    showKeyPopups = settings.showKeyPopups,
+                    showKeyPopups = showKeyPopups,
                     onKeyPress = onKeyPress,
                     onKeyLongPress = onKeyLongPress,
                     onPopupSelected = onPopupSelected,
@@ -629,6 +730,13 @@ private fun KeyRow(
         if (spec.sideInset > 0.dp) Spacer(modifier = Modifier.width(spec.sideInset))
     }
 }
+
+/**
+ * Password and PIN fields: a key preview bubble would enlarge every secret on
+ * screen, and their contents must never reach emoji recents (C2, C3).
+ */
+internal val FieldInputKind.isSecret: Boolean
+    get() = this == FieldInputKind.PASSWORD || this == FieldInputKind.NUMBER_PASSWORD
 
 /**
  * Reports a letter key's cell to the swipe geometry every time it is placed.

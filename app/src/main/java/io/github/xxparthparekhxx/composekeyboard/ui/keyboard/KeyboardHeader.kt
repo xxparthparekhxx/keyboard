@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.SentimentSatisfiedAlt
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,7 +62,7 @@ fun KeyboardHeader(
                 Icon(
                     imageVector = Icons.Default.Dialpad,
                     contentDescription = stringResource(R.string.desc_numpad),
-                    tint = if (currentMode == KeyboardMode.NUMPAD) colors.actionKeyBackground else colors.headerIconColor,
+                    tint = if (currentMode == KeyboardMode.NUMPAD) colors.indicator else colors.headerIconColor,
                     modifier = Modifier.size(22.dp)
                 )
             },
@@ -74,7 +75,7 @@ fun KeyboardHeader(
                 Icon(
                     imageVector = Icons.Default.SentimentSatisfiedAlt,
                     contentDescription = stringResource(R.string.desc_emoji),
-                    tint = if (currentMode == KeyboardMode.EMOJI) colors.actionKeyBackground else colors.headerIconColor,
+                    tint = if (currentMode == KeyboardMode.EMOJI) colors.indicator else colors.headerIconColor,
                     modifier = Modifier.size(22.dp)
                 )
             },
@@ -86,7 +87,7 @@ fun KeyboardHeader(
                 Icon(
                     imageVector = Icons.Default.Mic,
                     contentDescription = stringResource(R.string.desc_voice_typing),
-                    tint = if (currentMode == KeyboardMode.VOICE) colors.actionKeyBackground else colors.headerIconColor,
+                    tint = if (currentMode == KeyboardMode.VOICE) colors.indicator else colors.headerIconColor,
                     modifier = Modifier.size(22.dp)
                 )
             },
@@ -99,7 +100,7 @@ fun KeyboardHeader(
                 Icon(
                     imageVector = Icons.Default.ContentPaste,
                     contentDescription = stringResource(R.string.desc_clipboard_history),
-                    tint = if (currentMode == KeyboardMode.CLIPBOARD) colors.actionKeyBackground else colors.headerIconColor,
+                    tint = if (currentMode == KeyboardMode.CLIPBOARD) colors.indicator else colors.headerIconColor,
                     modifier = Modifier.size(22.dp)
                 )
             },
@@ -112,7 +113,7 @@ fun KeyboardHeader(
                 Icon(
                     imageVector = Icons.Default.Palette,
                     contentDescription = stringResource(R.string.desc_choose_theme),
-                    tint = if (currentMode == KeyboardMode.THEMES) colors.actionKeyBackground else colors.headerIconColor,
+                    tint = if (currentMode == KeyboardMode.THEMES) colors.indicator else colors.headerIconColor,
                     modifier = Modifier.size(22.dp)
                 )
             },
@@ -125,7 +126,7 @@ fun KeyboardHeader(
                 Icon(
                     imageVector = Icons.Default.Settings,
                     contentDescription = stringResource(R.string.desc_settings),
-                    tint = if (currentMode == KeyboardMode.SETTINGS) colors.actionKeyBackground else colors.headerIconColor,
+                    tint = if (currentMode == KeyboardMode.SETTINGS) colors.indicator else colors.headerIconColor,
                     modifier = Modifier.size(22.dp)
                 )
             },
@@ -136,7 +137,7 @@ fun KeyboardHeader(
             Icon(
                 imageVector = Icons.Default.VisibilityOff,
                 contentDescription = stringResource(R.string.desc_incognito),
-                tint = colors.accentKeyTextColor,
+                tint = colors.secondaryOnBoard,
                 modifier = Modifier.size(18.dp)
             )
         }
@@ -151,12 +152,19 @@ private fun HeaderIconButton(
 ) {
     Box(
         modifier = modifier
-            .size(38.dp)
             .clip(CircleShape)
             .semantics { role = Role.Button }
-            .clickable { onClick() },
+            .clickable(onClick = onClick)
+            .minimumInteractiveComponentSize(),
         contentAlignment = Alignment.Center
     ) {
-        icon()
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            icon()
+        }
     }
 }

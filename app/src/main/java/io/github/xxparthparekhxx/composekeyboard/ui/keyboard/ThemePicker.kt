@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -40,6 +41,7 @@ import io.github.xxparthparekhxx.composekeyboard.R
 import io.github.xxparthparekhxx.composekeyboard.data.CustomThemeColors
 import io.github.xxparthparekhxx.composekeyboard.data.KeyboardThemeType
 import io.github.xxparthparekhxx.composekeyboard.theme.LocalKeyboardColors
+import io.github.xxparthparekhxx.composekeyboard.theme.availableThemeTypes
 import io.github.xxparthparekhxx.composekeyboard.theme.getKeyboardColors
 
 @Composable
@@ -91,7 +93,8 @@ fun ThemePicker(
                 )
             }
 
-            // Close / Return to ABC
+            // Close / Return to ABC. Asks for 48 dp like Quick Settings' Done (U12);
+            // the 44 dp header caps the height and touch-target expansion covers the rest.
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
@@ -100,6 +103,7 @@ fun ThemePicker(
                         triggerHaptic()
                         onClose()
                     }
+                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                     .padding(horizontal = 14.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -123,7 +127,7 @@ fun ThemePicker(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            items(KeyboardThemeType.entries) { theme ->
+            items(availableThemeTypes()) { theme ->
                 val isSelected = theme == currentTheme
                 val themeColorDef = getKeyboardColors(theme, customColors)
 
@@ -134,7 +138,7 @@ fun ThemePicker(
                         .clip(RoundedCornerShape(10.dp))
                         .border(
                             width = if (isSelected) 2.dp else 1.dp,
-                            color = if (isSelected) colors.actionKeyBackground else colors.accentKeyBackground.copy(alpha = 0.5f),
+                            color = if (isSelected) colors.indicator else colors.accentKeyBackground.copy(alpha = 0.5f),
                             shape = RoundedCornerShape(10.dp)
                         )
                         .background(colors.keyBackground)
@@ -188,7 +192,7 @@ fun ThemePicker(
                         Icon(
                             imageVector = Icons.Default.Check,
                             contentDescription = stringResource(R.string.theme_selected),
-                            tint = colors.actionKeyBackground,
+                            tint = colors.indicator,
                             modifier = Modifier.size(18.dp)
                         )
                     }

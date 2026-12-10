@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -317,6 +318,8 @@ fun ScaleSettingItem(
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .padding(horizontal = 20.dp, vertical = 16.dp)
     ) {
+        val percent = (value * 100).roundToInt()
+        val percentDescription = stringResource(R.string.percent, percent)
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
@@ -334,7 +337,7 @@ fun ScaleSettingItem(
             }
             Spacer(modifier = Modifier.width(12.dp))
             Text(
-                text = "${(value * 100).roundToInt()}%",
+                text = percentDescription,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary
@@ -347,7 +350,12 @@ fun ScaleSettingItem(
             },
             valueRange = valueRange,
             steps = steps,
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics {
+                    contentDescription = title
+                    stateDescription = percentDescription
+                }
         )
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),

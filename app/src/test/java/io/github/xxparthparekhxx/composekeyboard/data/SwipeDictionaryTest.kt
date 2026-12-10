@@ -1,9 +1,13 @@
 package io.github.xxparthparekhxx.composekeyboard.data
 
+import io.github.xxparthparekhxx.composekeyboard.input.swipe.SwipeConstants
 import org.junit.Assert.*
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 import java.io.File
 
+@RunWith(RobolectricTestRunner::class)
 class SwipeDictionaryTest {
 
     @Test
@@ -47,6 +51,78 @@ class SwipeDictionaryTest {
     fun normalize_onlyApostrophes_returnsNull() {
         val result = SwipeDictionary.normalize("''")
         assertNull(result)
+    }
+
+    // --- S2: edge apostrophes and hyphens are stripped before validation ---
+
+    @Test
+    fun normalize_stripsLeadingAndTrailingApostrophes() {
+        assertEquals("yes", SwipeDictionary.normalize("'yes'"))
+        assertEquals("yes", SwipeDictionary.normalize("'yes"))
+        assertEquals("yes", SwipeDictionary.normalize("yes'"))
+        assertEquals("cause", SwipeDictionary.normalize("'cause"))
+    }
+
+    @Test
+    fun normalize_stripsLeadingAndTrailingHyphens() {
+        assertEquals("yes", SwipeDictionary.normalize("-yes-"))
+        assertEquals("yes", SwipeDictionary.normalize("-yes"))
+    }
+
+    @Test
+    fun normalize_keepsInnerApostrophesAndHyphens() {
+        assertEquals("don't", SwipeDictionary.normalize("don't"))
+        assertEquals("we're", SwipeDictionary.normalize("we're"))
+        assertEquals("well-known", SwipeDictionary.normalize("well-known"))
+    }
+
+    @Test
+    fun normalize_onlyEdgeApostrophesOrHyphens_returnsNull() {
+        assertNull(SwipeDictionary.normalize("''"))
+        assertNull(SwipeDictionary.normalize("'"))
+        assertNull(SwipeDictionary.normalize("-"))
+        assertNull(SwipeDictionary.normalize("--"))
+    }
+
+    @Test
+    fun normalize_quotedWord_learnsTheBareWord() {
+        val dict = createTestDictionary()
+        repeat(2) { dict.learn("'yes'") }
+        // Two sightings promote it (boost 12 == NEW_WORD_THRESHOLD), so it is in
+        // the lexicon under the bare spelling.
+        assertEquals(120 + 12, dict.scoreOf("yes"))
+        assertEquals(0, dict.scoreOf("'yes'"))
+    }
+
+    @Test
+    fun learningAPossessive_boostsTheBareWord() {
+        val dict = loadedDictionary(newTempDir(), "dogs\t150\n")
+        assertEquals(156, dict.learn("dogs'"))
+        assertEquals(0, dict.scoreOf("dogs'"))
+    }
+
+    // R1T-7: builds before S2 learned debris like dogs' and 'hello under their
+    // own keys. Loaded as they are, those entries could never be forgotten
+    // (forget and isForgettable normalize their argument), so the load folds
+    // each into its bare word, keeping the larger boost.
+    @Test
+    fun load_foldsLegacyEdgePunctuationIntoTheBareWord() {
+        val dir = newTempDir()
+        File(dir, userWordsFileName()).writeText(
+            "dogs'\t18\ndogs\t6\n'hello\t12\n'hello'\t6\na'\t12\n"
+        )
+        val dict = loadedDictionary(dir, "dogs\t150\n")
+
+        // The larger boost wins: 150 + 18.
+        assertEquals(168, dict.scoreOf("dogs"))
+        assertEquals(0, dict.scoreOf("dogs'"))
+        val words = dict.allWords().first
+        assertFalse("legacy spellings must not reach the trie: $words", words.any { it.startsWith("'") || it.endsWith("'") })
+        // 'hello (12) promoted as hello, so the strip can take it back.
+        assertEquals(120 + 12, dict.scoreOf("hello"))
+        assertTrue(dict.isForgettable("'hello"))
+        assertNotNull(dict.forget("'hello"))
+        assertEquals(0, dict.scoreOf("hello"))
     }
 
     @Test
@@ -136,22 +212,135 @@ class SwipeDictionaryTest {
         assertTrue(dict.getCompletions("123").isEmpty())
     }
 
-    private class DummyContext : android.content.ContextWrapper(null) {
+    // --- L-6: display forms live in a separate file, main file stays two-column ---
+
+    @Test
+    fun persistLearnedWords_keepsMainFileTwoColumnAndWritesCasingFile() {
+        val dir = File(System.getProperty("java.io.tmpdir"), "swipedict-l6-${System.nanoTime()}")
+        assertTrue(dir.mkdirs())
+        try {
+            val dict = createTestDictionary(dir)
+            dict.learn("Hello", deliberateCasing = true)
+            dict.persistLearnedWords()
+
+            val userFile = userWordsFileName()
+            val casingFile = userCasingFileName()
+            val words = File(dir, userFile).readLines()
+            // Downgrade-safe: the main file never grows a third column.
+            assertTrue("main file must stay two-column, got $words", words.all { it.split('\t').size == 2 })
+            assertEquals(1, words.size)
+            // The casing the user typed is stored beside it, word<TAB>form.
+            val casing = File(dir, casingFile).readLines()
+            assertEquals(listOf("hello\tHello"), casing)
+        } finally {
+            deleteRecursively(dir)
+        }
+    }
+
+    @Test
+    fun readUserWords_migratesThirdColumnDisplayForm() {
+        val dir = File(System.getProperty("java.io.tmpdir"), "swipedict-l6-migration-${System.nanoTime()}")
+        assertTrue(dir.mkdirs())
+        try {
+            // An older build of this same version line wrote word<TAB>boost<TAB>form.
+            File(dir, userWordsFileName()).writeText("heythere\t5\tHeyThere\n")
+            val dict = loadedDictionary(dir, "heythere\t10\n")
+            assertEquals("HeyThere", dict.getDisplayForm("heythere"))
+        } finally {
+            deleteRecursively(dir)
+        }
+    }
+
+    private fun userWordsFileName(): String {
+        val field = SwipeDictionary::class.java.getDeclaredField("USER_FILE")
+        field.isAccessible = true
+        return field.get(null) as String
+    }
+
+    private fun userCasingFileName(): String {
+        val field = SwipeDictionary::class.java.getDeclaredField("CASING_FILE")
+        field.isAccessible = true
+        return field.get(null) as String
+    }
+
+    private class DummyContext(private val dir: File) : android.content.ContextWrapper(null) {
         override fun getApplicationContext(): android.content.Context = this
-        override fun getFilesDir(): File = File(System.getProperty("java.io.tmpdir") ?: "/tmp")
+        override fun getFilesDir(): File = dir
     }
 
     companion object {
-        fun createTestDictionary(): SwipeDictionary {
-            val dummyContext = DummyContext()
-            val constructor = SwipeDictionary::class.java.getDeclaredConstructor(android.content.Context::class.java)
-            constructor.isAccessible = true
-            val dict = constructor.newInstance(dummyContext)
+        /**
+         * Temp directories created by [createTestDictionary]'s default, deleted
+         * when the JVM exits so a full test run leaves nothing behind in
+         * java.io.tmpdir itself.
+         */
+        private val tempDirs = java.util.concurrent.ConcurrentLinkedDeque<File>()
+
+        init {
+            Runtime.getRuntime().addShutdownHook(
+                Thread(Runnable { tempDirs.forEach { deleteRecursively(it) } }).also { it.name = "swipedict-temp-cleanup" }
+            )
+        }
+
+        /**
+         * A dictionary that behaves as loaded but has no lexicon behind it, for
+         * the learning paths. [filesDir] receives the learned-word file.
+         *
+         * The default [filesDir] is a per-test temporary directory under
+         * java.io.tmpdir that is deleted when the JVM exits, so a full test
+         * run leaves no `swipedict-*` entries in tmp itself.
+         */
+        fun createTestDictionary(
+            filesDir: File = newTempDir()
+        ): SwipeDictionary {
+            val dict = SwipeDictionary(
+                DummyContext(filesDir),
+                openAsset = { name -> throw java.io.FileNotFoundException(name) }
+            )
 
             val isLoadedField = SwipeDictionary::class.java.getDeclaredField("isLoaded")
             isLoadedField.isAccessible = true
             isLoadedField.set(dict, true)
 
+            return dict
+        }
+
+        private fun newTempDir(): File {
+            val dir = File(
+                System.getProperty("java.io.tmpdir") ?: "/tmp",
+                "swipedict-${System.nanoTime()}-${kotlin.random.Random.nextInt()}"
+            )
+            dir.mkdirs()
+            tempDirs.add(dir)
+            return dir
+        }
+
+        private fun deleteRecursively(dir: File) {
+            dir.listFiles()?.forEach { file ->
+                if (file.isDirectory) deleteRecursively(file) else file.delete()
+            }
+            dir.delete()
+        }
+
+        /** A dictionary loaded from [lexicon] and [blocklist] asset text. */
+        fun loadedDictionary(
+            filesDir: File,
+            lexicon: String,
+            blocklist: String = "",
+            maxLearnedWords: Int = SwipeConstants.MAX_LEARNED_WORDS
+        ): SwipeDictionary {
+            val dict = SwipeDictionary(
+                DummyContext(filesDir),
+                openAsset = { name ->
+                    when (name) {
+                        "swipe_words.txt" -> lexicon.byteInputStream()
+                        "blocked_words.txt" -> blocklist.byteInputStream()
+                        else -> throw java.io.FileNotFoundException(name)
+                    }
+                },
+                maxLearnedWords = maxLearnedWords
+            )
+            dict.load()
             return dict
         }
     }

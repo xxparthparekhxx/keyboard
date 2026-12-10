@@ -2,6 +2,7 @@ package io.github.xxparthparekhxx.composekeyboard.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Build
 import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -18,10 +19,10 @@ class RecentEmojiManager private constructor(context: Context) {
     private fun loadRecentEmojis(): List<String> {
         val raw = prefs.getString(KEY_RECENTS, null)
         if (raw.isNullOrBlank()) {
-            return DEFAULT_RECENTS
+            return defaultRecentsForSdk()
         }
         val list = raw.split(",").filter { it.isNotBlank() }
-        return if (list.isEmpty()) DEFAULT_RECENTS else list
+        return if (list.isEmpty()) defaultRecentsForSdk() else list
     }
 
     fun recordEmoji(emoji: String) {
@@ -46,11 +47,42 @@ class RecentEmojiManager private constructor(context: Context) {
             return updated.take(maxCount)
         }
 
-        val DEFAULT_RECENTS = listOf(
-            "😂", "❤️", "🔥", "👍", "😊", "✨", "🙏", "😍",
-            "🥰", "🎉", "🤣", "👏", "💯", "🥺", "😎", "🥳",
-            "😭", "💖", "👀", "🙌", "💀", "🤔", "💪", "🤩"
+        // Keep each default's emoji-test.txt version so older devices filter out
+        // glyphs their system font cannot draw (U11).
+        private val DEFAULT_RECENT_SNAPSHOT = EmojiCatalog.Snapshot(
+            entries = listOf(
+                EmojiEntry("😂", "", "", "0.6"),
+                EmojiEntry("❤️", "", "", "0.6"),
+                EmojiEntry("🔥", "", "", "0.6"),
+                EmojiEntry("👍", "", "", "0.6"),
+                EmojiEntry("😊", "", "", "0.6"),
+                EmojiEntry("✨", "", "", "0.6"),
+                EmojiEntry("🙏", "", "", "0.6"),
+                EmojiEntry("😍", "", "", "0.6"),
+                EmojiEntry("🥰", "", "", "11.0"),
+                EmojiEntry("🎉", "", "", "0.6"),
+                EmojiEntry("🤣", "", "", "3.0"),
+                EmojiEntry("👏", "", "", "0.6"),
+                EmojiEntry("💯", "", "", "0.6"),
+                EmojiEntry("🥺", "", "", "11.0"),
+                EmojiEntry("😎", "", "", "1.0"),
+                EmojiEntry("🥳", "", "", "11.0"),
+                EmojiEntry("😭", "", "", "0.6"),
+                EmojiEntry("💖", "", "", "0.6"),
+                EmojiEntry("👀", "", "", "0.6"),
+                EmojiEntry("🙌", "", "", "0.6"),
+                EmojiEntry("💀", "", "", "0.6"),
+                EmojiEntry("🤔", "", "", "1.0"),
+                EmojiEntry("💪", "", "", "0.6"),
+                EmojiEntry("🤩", "", "", "5.0")
+            ),
+            categories = emptyList()
         )
+
+        val DEFAULT_RECENTS: List<String> = DEFAULT_RECENT_SNAPSHOT.entries.map { it.emoji }
+
+        fun defaultRecentsForSdk(sdkInt: Int = Build.VERSION.SDK_INT): List<String> =
+            EmojiCatalog.filterByDevice(DEFAULT_RECENT_SNAPSHOT, sdkInt).entries.map { it.emoji }
 
         @Volatile
         private var INSTANCE: RecentEmojiManager? = null

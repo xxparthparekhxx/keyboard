@@ -18,8 +18,8 @@ android {
         applicationId = "io.github.xxparthparekhxx.composekeyboard"
         minSdk = 24
         targetSdk = 36
-        versionCode = 4
-        versionName = "1.2.1"
+        versionCode = 5
+        versionName = "1.3.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -32,6 +32,14 @@ android {
     // removed deliberately: silently returning defaults for un-mocked
     // framework calls hides real failures in future tests. Tests must provide
     // fakes (see SwipeDictionaryTest.DummyContext) instead.
+
+    testOptions {
+        unitTests {
+            // Robolectric Compose tests inflate the app's real resources and
+            // manifest from the debug variant (J1).
+            isIncludeAndroidResources = true
+        }
+    }
 
     val keystorePropsFile = rootProject.file("keystore.properties").takeIf { it.exists() }
         ?: rootProject.file("app/keystore.properties").takeIf { it.exists() }
@@ -81,17 +89,18 @@ android {
     // It only covers a *missing* keystore.properties. A file that is present but
     // broken always fails, because that is a misconfiguration and never intent.
     val allowUnsignedRelease = providers.gradleProperty("allowUnsignedRelease").isPresent
-    // NOTE: this intentionally inspects startParameter.taskNames (what was typed
-    // on the command line), NOT taskGraph.allTasks. lintVitalRelease and similar
-    // analysis tasks pull packageRelease/bundle tasks into the execution graph
-    // as dependencies, so gating on the graph fails `testDebugUnitTest
-    // lintVitalRelease` on machines with no keystore (e.g. the CI unit job).
-    // Only an explicit request to package a release APK counts.
-    val releaseTaskPattern = Regex("^(assemble|bundle|package).*Release.*")
+    // Inspect the resolved task graph rather than raw CLI task names so
+    // lifecycle tasks (`build`, `assemble`, `bundle`) and Gradle abbreviations
+    // (`aR`, `bR`, `pR`) are all caught. Match only release output/install
+    // tasks (`*Release`, `*ReleaseBundle`, `*ReleaseUniversalApk`), not
+    // `packageReleaseResources` or `bundleReleaseResources` which
+    // `lintVitalRelease` pulls in during CI unit/lint runs.
+    val releaseTaskPattern =
+        Regex("^(assemble|bundle|package|install).*Release(Bundle|UniversalApk)?$")
 
     gradle.taskGraph.whenReady {
-        val requestedReleaseTask = gradle.startParameter.taskNames.any { name ->
-            releaseTaskPattern.matches(name.substringAfterLast(":"))
+        val requestedReleaseTask = allTasks.any { task ->
+            task.project == project && releaseTaskPattern.matches(task.name)
         }
         if (!requestedReleaseTask) return@whenReady
 
@@ -144,7 +153,8 @@ android {
     //
     // ABI splits were removed deliberately. whisper-android ships arm64-v8a
     // only, so armeabi-v7a/x86/x86_64 splits came out byte-identical
-    // (~4.3 MB, zero native code) — three redundant artifacts for zero benefit.
+    // (~4.3 MB, one shared native library per ABI) — three redundant artifacts
+    // for zero benefit.
     // Worse, AGP 8's variant API offers no per-ABI versionCode override, so
     // every split shipped versionCode=3 and Play rejects multi-APK releases
     // with duplicate version codes ("Play handles ordering server-side" is
@@ -194,6 +204,8 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.robolectric)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
 
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)

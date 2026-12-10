@@ -3,6 +3,7 @@ package io.github.xxparthparekhxx.composekeyboard.data
 import android.content.Context
 import android.content.ContextWrapper
 import io.github.xxparthparekhxx.composekeyboard.input.voice.WhisperModelStore
+import io.github.xxparthparekhxx.composekeyboard.ui.app.MicPermissionRecord
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.xml.sax.Attributes
@@ -21,9 +22,9 @@ import javax.xml.parsers.SAXParserFactory
  * vals and are referenced directly; [ClipboardHistoryManager]'s history file
  * name is read off a live instance's private `historyFile` field;
  * [SwipeDictionary]'s `USER_FILE` is its private const companion field. The
- * `.tmp` variants are constructed the same way
- * [ClipboardHistoryManager.writeAtomically] and [WhisperModelStore.download]
- * construct them.
+ * `.tmp` and `.corrupt` variants follow the names the clipboard history
+ * constructs (the random per-write temp files all live under the excluded
+ * `tmp/` directory, since a wildcard cannot express their names).
  *
  * The XMLs are parsed from the source tree — the exact files aapt2 packages
  * into the APK — because in this build setup the packaged resource table is
@@ -47,6 +48,24 @@ class BackupRulesTest {
         field.get(null) as String
     }
 
+    /** Casing file name [SwipeDictionary] persists to (its private const `CASING_FILE`). */
+    private val userCasingFileName: String by lazy {
+        val field = SwipeDictionary::class.java.getDeclaredField("CASING_FILE")
+        field.isAccessible = true
+        field.get(null) as String
+    }
+
+    /**
+     * SharedPreferences file of the voice setup's mic-permission memory
+     * ([MicPermissionRecord]'s private const `PREFS`), as the `sharedpref`
+     * domain names it.
+     */
+    private val micPermissionPrefsFile: String by lazy {
+        val field = MicPermissionRecord::class.java.getDeclaredField("PREFS")
+        field.isAccessible = true
+        (field.get(null) as String) + ".xml"
+    }
+
     /**
      * Paths the code persists, as the XMLs must exclude them: the two
      * persisted files plus their [ClipboardHistoryManager.writeAtomically]
@@ -57,8 +76,12 @@ class BackupRulesTest {
         get() = setOf(
             clipboardFileName,
             clipboardFileName + ".tmp",
+            clipboardFileName + ".corrupt",
+            "tmp/",
             userWordsFileName,
             userWordsFileName + ".tmp",
+            userCasingFileName,
+            userCasingFileName + ".tmp",
             NextWordPredictor.USER_FILE,
             NextWordPredictor.USER_FILE + ".tmp",
             WhisperModelStore.MODELS_DIR + "/",
@@ -108,6 +131,22 @@ class BackupRulesTest {
     }
 
     @Test
+    fun micPermissionMemory_excludedInAllThreeSchemes() {
+        // R2R-5: it records this install's permission history; restored on a
+        // new device it could start voice setup on "Open app settings".
+        val modern = excludeRules(sourceRes("data_extraction_rules.xml"))
+        val legacy = excludeRules(sourceRes("backup_rules.xml"))
+        val all = modern + legacy
+        for (section in listOf("cloud-backup", "device-transfer", "full-backup-content")) {
+            val excludes = all[section] ?: emptySet()
+            assertTrue(
+                "mic-permission prefs missing from <$section>",
+                excludes.contains("sharedpref" to micPermissionPrefsFile)
+            )
+        }
+    }
+
+    @Test
     fun modelsDirectoryExclusion_coversEveryFileTheModelStoreWrites() {
         val modern = excludeRules(sourceRes("data_extraction_rules.xml"))
         val legacy = excludeRules(sourceRes("backup_rules.xml"))
@@ -120,16 +159,22 @@ class BackupRulesTest {
 
     /**
      * Asserts that [section] excludes every path the code persists and nothing
-     * the code never writes, all with domain="file" (the app's files dir).
+     * the code never writes, all with domain="file" (the app's files dir),
+     * except the one mic-permission SharedPreferences file.
      */
     private fun checkSection(rules: Map<String, Set<Pair<String, String>>>, section: String) {
         val excludes: Set<Pair<String, String>> =
             rules[section] ?: throw AssertionError("$section section not found in the backup XML")
+        val prefs = excludes.filter { it.first == "sharedpref" }.map { it.second }.toSet()
         assertTrue(
-            "all rules in <$section> must use domain=\"file\" (the app's files dir)",
-            excludes.all { it.first == "file" }
+            "<$section> may only exclude the mic-permission prefs, not $prefs",
+            prefs == setOf(micPermissionPrefsFile)
         )
-        val paths = excludes.map { it.second }.toSet()
+        assertTrue(
+            "all other rules in <$section> must use domain=\"file\" (the app's files dir)",
+            excludes.all { it.first == "file" || it.first == "sharedpref" }
+        )
+        val paths = excludes.filter { it.first == "file" }.map { it.second }.toSet()
         val missing = expectedExcludedPaths - paths
         assertTrue("not excluded: $missing", missing.isEmpty())
         val unknown = paths - allowedExcludedPaths

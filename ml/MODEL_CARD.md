@@ -59,7 +59,7 @@ This model powers the neural swipe decoder in [Compose Keyboard](https://github.
 | Inference | Pure Kotlin, no dependencies (430 LOC) |
 | File Size | 2.5 MB (fp32, BatchNorm folded) |
 | Training Data | ~896K real swipes + co-augmentation |
-| Top-1 Accuracy | **89.07%** with the shipped 150K-word dictionary (92.00% with missing test words added), FUTO test |
+| Top-1 Accuracy | **89.07%** with the 150K-word dictionary (92.00% with missing test words added), FUTO test |
 | Top-3 Accuracy | **93.98%** (97.07% with missing test words added) |
 
 ### Key Innovation: Layout Agnosticism
@@ -86,7 +86,7 @@ CTC blank semantics solve this: extending a prefix by the character it already e
 | File | Size | Description |
 |------|------|-------------|
 | `swipe_encoder.bin` | 2.5 MB | Trained weights (fp32, BN folded into convolutions) |
-| `swipe_words.txt` | 1.7 MB | 150,289-word lexicon with log₂-frequency scores |
+| `swipe_words.txt` | 1.7 MB | 146,846-word lexicon with log₂-frequency scores |
 
 ## Download & Usage
 
@@ -148,7 +148,7 @@ BatchNorm is folded into the preceding convolution at export time, so the on-dev
 `swipe_words.txt` is a tab-separated text file:
 
 ```
-# swipe lexicon: 150289 words, score = round(log2(count)*10) clamped 1..255
+# swipe lexicon: 146846 words, score = round(log2(count)*10) clamped 1..255
 you	248
 the	244
 to	240
@@ -204,7 +204,7 @@ Post-training: beam search scoring constants are tuned on the dev set via Bayesi
 | Neural | Shipped 150K + missing test words | 92.00% | 97.07% | 98.16% |
 | Geometric (SHARK²) | Shipped 150K | 73.50% | 82.90% | 87.19% |
 
-*Evaluated on all 47,552 test gestures from the FUTO Swipe Dataset (checkpoint step 92,500, beam 100), re-run on 30 Oct 2026 against the shipped 150,289-word dictionary. "+ missing test words" adds every test word the dictionary lacks at a neutral prior (`--extend`), so it measures the decoder with no out-of-vocabulary misses; the first row is what the app does.*
+*Evaluated on all 47,552 test gestures from the FUTO Swipe Dataset (checkpoint step 92,500, beam width 100), re-run on 30 Oct 2026 against the 150,289-word dictionary shipped at the time. "+ missing test words" adds every test word the dictionary lacks at a neutral prior (`--extend`), so it measures the decoder with no out-of-vocabulary misses; the first row uses the dictionary the app ships. The app itself decodes at beam width 50 (`SwipeConstants.BEAM_WIDTH`), so its accuracy can differ slightly from these beam-100 figures. The shipped lexicon has since been cleaned to 146,846 words (tokenizer debris removed, blocked words filtered at load); re-run `ml/tools/eval_neural.py` to refresh these figures.*
 
 ## Citation
 

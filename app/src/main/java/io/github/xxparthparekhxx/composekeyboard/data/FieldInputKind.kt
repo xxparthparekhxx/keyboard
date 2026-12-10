@@ -43,11 +43,17 @@ enum class FieldInputKind {
 
     /**
      * Whether typing here may teach the dictionary. Never in password or PIN
-     * fields, and never in terminals, where everything goes to a shell
-     * (including sudo/ssh passwords the editor has no way to mark as such).
+     * fields, never in terminals, where everything goes to a shell (including
+     * sudo/ssh passwords the editor has no way to mark as such), and never in
+     * an e-mail address or a URL: the user name in one is not vocabulary for
+     * the next app (T9).
      */
     val allowsLearning: Boolean
-        get() = this != PASSWORD && this != NUMBER_PASSWORD && this != TERMINAL
+        get() = this != PASSWORD &&
+            this != NUMBER_PASSWORD &&
+            this != TERMINAL &&
+            this != EMAIL &&
+            this != URI
 
     companion object {
         /**
@@ -75,8 +81,13 @@ enum class FieldInputKind {
         fun from(inputType: Int, isOtp: Boolean = false): FieldInputKind {
             if (isOtp) {
                 val klass = inputType and InputType.TYPE_MASK_CLASS
-                if (klass == InputType.TYPE_CLASS_NUMBER ||
-                    klass == InputType.TYPE_CLASS_PHONE
+                // Only a number class field may become the OTP numpad from hint
+                // text alone. A phone class field (e.g. hint "Country code")
+                // stays PHONE so its dial symbols (* # +) remain reachable.
+                // A number-password variation is a PIN and stays secret: OTP
+                // would show its digits and give each one a key preview (T8).
+                if (klass == InputType.TYPE_CLASS_NUMBER &&
+                    inputType and InputType.TYPE_MASK_VARIATION != InputType.TYPE_NUMBER_VARIATION_PASSWORD
                 ) {
                     return OTP
                 }

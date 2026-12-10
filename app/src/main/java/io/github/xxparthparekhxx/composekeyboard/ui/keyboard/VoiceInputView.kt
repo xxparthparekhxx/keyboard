@@ -23,6 +23,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -96,10 +97,14 @@ fun VoiceInputView(
             )
             Box(
                 modifier = Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
+                    // 48 dp wide and the full header height to touch (U12); the
+                    // unbounded ripple keeps the old 32 dp circle.
+                    .size(48.dp)
                     .semantics { role = Role.Button }
-                    .clickable {
+                    .clickable(
+                        interactionSource = null,
+                        indication = ripple(bounded = false, radius = 16.dp)
+                    ) {
                         triggerHaptic()
                         onClose()
                     },
@@ -173,7 +178,7 @@ fun VoiceInputView(
                             .fillMaxWidth()
                             .height(6.dp)
                             .clip(RoundedCornerShape(4.dp)),
-                        color = colors.actionKeyBackground,
+                        color = colors.indicator,
                         trackColor = colors.accentKeyBackground
                     )
                     Spacer(modifier = Modifier.height(14.dp))
@@ -230,7 +235,7 @@ fun VoiceInputView(
                 VoiceUiState.Transcribing -> {
                     CircularProgressIndicator(
                         modifier = Modifier.size(48.dp),
-                        color = colors.actionKeyBackground,
+                        color = colors.indicator,
                         strokeWidth = 3.dp
                     )
                     Spacer(modifier = Modifier.height(12.dp))
@@ -242,7 +247,10 @@ fun VoiceInputView(
                     )
                 }
                 is VoiceUiState.Failed -> {
-                    StatusCopy(title = stringResource(R.string.voice_failed_title), body = ui.message)
+                    StatusCopy(
+                        title = stringResource(R.string.voice_failed_title),
+                        body = stringResource(ui.messageRes)
+                    )
                     Spacer(modifier = Modifier.height(14.dp))
                     ActionChip(
                         label = stringResource(R.string.voice_try_again),

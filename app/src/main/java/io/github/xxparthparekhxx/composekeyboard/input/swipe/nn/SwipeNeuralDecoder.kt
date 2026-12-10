@@ -3,6 +3,7 @@ package io.github.xxparthparekhxx.composekeyboard.input.swipe.nn
 import android.content.Context
 import android.util.Log
 import io.github.xxparthparekhxx.composekeyboard.data.SwipeDictionary
+import io.github.xxparthparekhxx.composekeyboard.input.swipe.SwipeConstants
 import io.github.xxparthparekhxx.composekeyboard.input.swipe.SwipeKeyMap
 import io.github.xxparthparekhxx.composekeyboard.input.swipe.SwipeTrace
 
@@ -203,26 +204,35 @@ class SwipeNeuralDecoder internal constructor(
         val n = trace.size
         if (n < 2) return false
         val t0 = trace.timeAt(0)
-        val duration = (trace.timeAt(n - 1) - t0).toFloat()
-        if (duration <= 0f) return false
+        val durationMs = (trace.timeAt(n - 1) - t0).toDouble()
+        if (durationMs <= 0.0) return false
+        val duration = durationMs.toFloat()
 
         val box = keys.letterBounds()
         val invW = 1f / box[2]
         val invH = 1f / box[3]
 
-        val n60 = ((duration / 1000f * RESAMPLE_HZ).toInt() + 1).coerceAtLeast(2)
+        // Grid size in double, as `ml/swipe/preprocess.py` computes it: in
+        // float32 a 1050 ms gesture lands at 62.999... intervals and loses a
+        // point, which shifts every output sample by ~0.3% of the keyboard.
+        val n60 = ((durationMs / 1000.0 * RESAMPLE_HZ).toInt() + 1).coerceAtLeast(2)
         if (x60.size < n60) {
             x60 = FloatArray(n60)
             y60 = FloatArray(n60)
         }
 
+        // Samples sharing a millisecond resolve as np.interp does: a target on
+        // that time takes the last of them, so the scan steps past every
+        // sample at or before the target. The segment only has zero length
+        // when the last two samples share the final time, and np.interp
+        // returns the last sample there.
         var src = 0
         for (i in 0 until n60) {
             val target = duration * i / (n60 - 1)
-            while (src < n - 2 && (trace.timeAt(src + 1) - t0).toFloat() < target) src++
+            while (src < n - 2 && (trace.timeAt(src + 1) - t0).toFloat() <= target) src++
             val ta = (trace.timeAt(src) - t0).toFloat()
             val tb = (trace.timeAt(src + 1) - t0).toFloat()
-            val f = if (tb > ta) ((target - ta) / (tb - ta)).coerceIn(0f, 1f) else 0f
+            val f = if (tb > ta) ((target - ta) / (tb - ta)).coerceIn(0f, 1f) else 1f
             x60[i] = trace.x(src) + (trace.x(src + 1) - trace.x(src)) * f
             y60[i] = trace.y(src) + (trace.y(src + 1) - trace.y(src)) * f
         }
@@ -245,7 +255,7 @@ class SwipeNeuralDecoder internal constructor(
 
         /** Flip on to get per-gesture latency in logcat. */
         private const val LOG_TIMING = false
-        private const val RESAMPLE_HZ = 60f
+        private const val RESAMPLE_HZ = SwipeConstants.RESAMPLE_HZ
         private const val MAX_RESULTS = 8
 
         /**
@@ -253,7 +263,7 @@ class SwipeNeuralDecoder internal constructor(
          * 50 gives up roughly half a point of top-1 for half the search cost,
          * which is the better trade on a phone.
          */
-        const val BEAM_WIDTH = 50
+        const val BEAM_WIDTH = SwipeConstants.BEAM_WIDTH
 
         private const val ASSET_MODEL = "swipe_encoder.castfile.bin"
 

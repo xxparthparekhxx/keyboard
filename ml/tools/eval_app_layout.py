@@ -16,8 +16,7 @@ import numpy as np, torch
 sys.path.insert(0, ".")
 from swipe.baseline import decode as geo_decode
 from swipe.beam import build_trie, beam_search
-from swipe.evaluate import keymap_from_layout, trace_to_pixels
-from swipe.keymap import build as build_keymap
+from swipe.evaluate import keymap_from_layout
 from swipe.layout import Layout
 from swipe.lexicon import Lexicon
 from swipe.model import SwipeEncoder

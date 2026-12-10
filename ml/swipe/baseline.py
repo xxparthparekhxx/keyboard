@@ -1,8 +1,9 @@
 """Faithful Python port of SwipeDecoder.kt -- the incumbent, for honest comparison.
 
 Constants and control flow mirror the Kotlin line for line so that "the model
-beats the baseline" means something. Verified against the real Kotlin decoder in
-tools/verify_parity.
+beats the baseline" means something. No automated cross-language parity script
+exists; SwipeDecoderTest.kt covers the Kotlin decoder and parity with this port
+is checked by inspection.
 """
 from __future__ import annotations
 

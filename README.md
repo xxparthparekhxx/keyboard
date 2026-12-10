@@ -5,7 +5,7 @@
 ### A Modern, Neural-Powered Android Keyboard Built Entirely with Jetpack Compose
 
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.4.20-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org)
-[![Compose](https://img.shields.io/badge/Jetpack_Compose-BOM_2024.12-4285F4?logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)
+[![Compose](https://img.shields.io/badge/Jetpack_Compose-BOM_2026.09.00-4285F4?logo=jetpackcompose&logoColor=white)](https://developer.android.com/jetpack/compose)
 [![Material 3](https://img.shields.io/badge/Material_3-Dynamic_Color-E8710A?logo=materialdesign&logoColor=white)](https://m3.material.io)
 [![API](https://img.shields.io/badge/API-24%2B-brightgreen)](https://developer.android.com/about/versions/nougat)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -38,7 +38,7 @@
 - **Layout-agnostic by design**: the network emits spatial patterns via a 2D cosine basis, not per-key scores. The keyboard geometry is read at runtime, so the same weights serve any layout, screen size, or orientation with zero retraining
 - **CTC + trie-constrained beam search**: resolves doubled letters (*putt* vs *put*) from gesture **timing**, a distinction that is geometrically undecidable
 - **On-device, zero-dependency inference**: the entire forward pass is hand-written Kotlin (~430 lines), with no TFLite, ONNX, or any inference library
-- **89.1% top-1 accuracy** on the FUTO test set with the shipped 150K-word dictionary (92.0% when every test word is in the dictionary), with automatic fallback to the geometric (SHARK²-family) decoder if the model asset is unavailable
+- **89.1% top-1 accuracy** on the FUTO test set with the 150K-word dictionary (92.0% when every test word is in the dictionary), with automatic fallback to the geometric (SHARK²-family) decoder if the model asset is unavailable
 - **Dynamic word learning**: learns from your typing and selections, saved persistently
 
 ### Next-Word Prediction
@@ -61,7 +61,9 @@
 - Quick paste directly from the keyboard header
 
 ### Emoji Picker
-- Categorized emoji grid (Smileys, Gestures, Hearts, Animals, Food, Objects)
+- Categorized emoji grid across the 9 Unicode groups
+  (Smileys & Emotion, People & Body, Animals & Nature, Food & Drink, Travel &
+  Places, Activities, Objects, Symbols, Flags)
 - Smooth scrolling with quick category navigation
 
 ### Private Voice Typing
@@ -161,9 +163,9 @@ CTC blank semantics solve this: extending a prefix by the character it already e
 | Neural | Shipped 150K + missing test words | 92.00% | 97.07% | 98.16% |
 | Geometric (SHARK²-family) | Shipped 150K | 73.50% | 82.90% | 87.19% |
 
-*Evaluated on 47,552 test gestures from the FUTO Swipe Dataset.*
+*Evaluated on 47,552 test gestures from the FUTO Swipe Dataset, re-run on 30 Oct 2026 against the 150,289-word dictionary shipped at the time (checkpoint step 92,500, beam width 100), matching `ml/MODEL_CARD.md`. "+ missing test words" adds every test word the dictionary lacks (`--extend`), so it measures the decoder with no out-of-vocabulary misses; the first row uses the dictionary the app ships. The app itself decodes at beam width 50 (`SwipeConstants.BEAM_WIDTH`), so its accuracy can differ slightly from these beam-100 figures.*
 
-*Re-run on 30 Oct 2026 against the shipped 150,289-word dictionary (checkpoint step 92,500, beam 100), matching `ml/MODEL_CARD.md`. "+ missing test words" adds every test word the dictionary lacks (`--extend`), so it measures the decoder with no out-of-vocabulary misses; the first row is what the app does. (Training itself is lexicon-free greedy CTC; see `ml/swipe/train.py`.)*
+*Re-run on 30 Oct 2026 against the 150,289-word dictionary shipped at the time (checkpoint step 92,500, beam 100), matching `ml/MODEL_CARD.md`. "+ missing test words" adds every test word the dictionary lacks (`--extend`), so it measures the decoder with no out-of-vocabulary misses; the first row is what the app did with that dictionary. (Training itself is lexicon-free greedy CTC; see `ml/swipe/train.py`.) The shipped lexicon is now 146,846 words (tokenizer debris such as "'re" and "just-" was removed, and blocked words are filtered at load); re-run `ml/tools/eval_neural.py` to refresh these figures against the current list.*
 
 ---
 
@@ -218,7 +220,7 @@ keyboard/
 │   │   │           ├── ColorPicker.kt               # HSV Color Picker Dialog with presets
 │   │   │           └── CustomThemeEditor.kt         # Live interactive custom theme editor
 │   │   ├── assets/
-│   │   │   ├── swipe_words.txt                      # 150,289 words with log-frequency scores
+│   │   │   ├── swipe_words.txt                      # 146,846 words with log-frequency scores
 │   │   │   └── swipe_encoder.bin                    # Trained encoder weights (2.5 MB, fp32)
 │   │   ├── res/
 │   │   │   ├── xml/method.xml                       # Input method configuration
@@ -307,7 +309,7 @@ The trained neural swipe encoder weights are hosted on Hugging Face for easy dow
 | File | Size | Description |
 |------|------|-------------|
 | `swipe_encoder.bin` | 2.5 MB | Trained encoder weights (fp32, BN folded) |
-| `swipe_words.txt` | 1.7 MB | 150,289-word lexicon with log-frequency scores |
+| `swipe_words.txt` | 1.7 MB | 146,846-word lexicon with log-frequency scores |
 
 ### Download the Model
 
@@ -446,11 +448,11 @@ python tools/tune_scoring.py --ckpt runs/encoder/best.pt --n 12000 --prune-trial
 ```bash
 # With extended lexicon (eval words added to dictionary)
 python tools/eval_neural.py --split test --extend --beam 100
-# → top-1 92.00%  top-3 97.07%  top-10 98.16%
+# → top-1 92.00%  top-3 97.07%  top-10 98.16%  (measured with the 150,289-word dictionary)
 
-# Without extended lexicon (the shipped 150,289-word dictionary)
+# Without extended lexicon (the shipped dictionary)
 python tools/eval_neural.py --split test --beam 100
-# → top-1 89.07%  top-3 93.98%  top-10 95.02%
+# → top-1 89.07%  top-3 93.98%  top-10 95.02%  (measured with the 150,289-word dictionary)
 ```
 
 ### 6. Export Weights
@@ -476,7 +478,7 @@ hf upload xxparthparekhxx/compose-keyboard-swipe-encoder \
 | Language | Kotlin | 2.4.20 |
 | UI Framework | Jetpack Compose | BOM 2026.09.00 |
 | Design System | Material 3 | Latest |
-| Build System | Gradle + AGP | 9.7.1 / 9.4.1 |
+| Build System | Gradle + AGP | 9.8.0 / 9.4.1 |
 | ML Training | PyTorch | Latest |
 | Dataset | FUTO Swipe Corpus | ~900K gestures |
 | Min SDK | Android 7.0 | API 24 |

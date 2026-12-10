@@ -57,6 +57,31 @@ class SwipeTrace {
     }
 
     /**
+     * Appends the lift-off point unconditionally, keeping it even when it sits
+     * essentially on top of the previous sample.
+     *
+     * [add] drops stationary samples because mid-gesture they say nothing new.
+     * The lift-off is different: if the finger paused on the final key, the
+     * up event's timestamp is the only record of that dwell -- dropping the
+     * point drops the pause with it, erasing exactly the timing cue that
+     * separates "too" from "to". Returns true; touching a gesture's real end
+     * point never has nothing to add.
+     */
+    fun addLiftoff(x: Float, y: Float, timeMillis: Long): Boolean {
+        if (size > 0) {
+            val dx = x - xs[size - 1]
+            val dy = y - ys[size - 1]
+            length += sqrt(dx * dx + dy * dy)
+        }
+        if (size == xs.size) grow()
+        xs[size] = x
+        ys[size] = y
+        ts[size] = timeMillis
+        size++
+        return true
+    }
+
+    /**
      * Resamples the path into [count] points spaced equally by arc length.
      *
      * Equal-arc-length spacing is what makes the shape comparison in the decoder

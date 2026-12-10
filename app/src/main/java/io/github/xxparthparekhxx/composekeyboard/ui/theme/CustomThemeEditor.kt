@@ -1,5 +1,7 @@
 package io.github.xxparthparekhxx.composekeyboard.ui.theme
 
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,8 +20,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ColorLens
+import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.Dialpad
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.SentimentSatisfiedAlt
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -27,10 +35,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +54,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.xxparthparekhxx.composekeyboard.R
 import io.github.xxparthparekhxx.composekeyboard.data.CustomThemeColors
+import io.github.xxparthparekhxx.composekeyboard.data.KeyboardThemeType
+import io.github.xxparthparekhxx.composekeyboard.theme.KeyboardColors
+import io.github.xxparthparekhxx.composekeyboard.theme.buildKeyboardColors
+import io.github.xxparthparekhxx.composekeyboard.theme.contrastRatio
+import io.github.xxparthparekhxx.composekeyboard.theme.contrastingText
 
 enum class ColorSlot(val titleRes: Int, val descriptionRes: Int) {
     BACKGROUND(R.string.slot_background, R.string.slot_background_desc),
@@ -58,23 +74,53 @@ fun CustomThemeEditorCard(
     onSaveAndApply: (CustomThemeColors) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var bg by remember { mutableStateOf(Color(initialColors.background)) }
-    var keyBg by remember { mutableStateOf(Color(initialColors.keyBackground)) }
-    var keyText by remember { mutableStateOf(Color(initialColors.keyTextColor)) }
-    var accentBg by remember { mutableStateOf(Color(initialColors.accentKeyBackground)) }
-    var actionBg by remember { mutableStateOf(Color(initialColors.actionKeyBackground)) }
+    // Colours are saved as ARGB longs so they survive rotation (G3).
+    var bgArgb by rememberSaveable { mutableStateOf(initialColors.background) }
+    var keyBgArgb by rememberSaveable { mutableStateOf(initialColors.keyBackground) }
+    var keyTextArgb by rememberSaveable { mutableStateOf(initialColors.keyTextColor) }
+    var accentBgArgb by rememberSaveable { mutableStateOf(initialColors.accentKeyBackground) }
+    var actionBgArgb by rememberSaveable { mutableStateOf(initialColors.actionKeyBackground) }
+
+    val bg = Color(bgArgb)
+    val keyBg = Color(keyBgArgb)
+    val keyText = Color(keyTextArgb)
+    val accentBg = Color(accentBgArgb)
+    val actionBg = Color(actionBgArgb)
 
     var activeColorSlot by remember { mutableStateOf<ColorSlot?>(null) }
+
+    // Confirmation shown when the user presses Back with unsaved changes (G3).
+    var showDiscardConfirm by remember { mutableStateOf(false) }
 
     val currentCustomColors = CustomThemeColors(
         background = bg.toArgb().toLong(),
         keyBackground = keyBg.toArgb().toLong(),
         keyTextColor = keyText.toArgb().toLong(),
         accentKeyBackground = accentBg.toArgb().toLong(),
-        accentKeyTextColor = keyText.toArgb().toLong(),
+        accentKeyTextColor = contrastingText(accentBg).toArgb().toLong(),
         actionKeyBackground = actionBg.toArgb().toLong(),
-        actionKeyTextColor = Color.White.toArgb().toLong()
+        actionKeyTextColor = contrastingText(actionBg).toArgb().toLong()
     )
+
+    // Back with unsaved changes asks for confirmation instead of leaving straight
+    // away. Only the five slots the user edits count: the text colours are
+    // derived, so they can differ from the saved ones without any edit.
+    val unsaved = hasUnsavedEdits(currentCustomColors, initialColors)
+    // Set once the user chose to discard: the handler steps aside and the
+    // effect below forwards the Back press to the screen that owns navigation.
+    var leaving by remember { mutableStateOf(false) }
+    val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+    BackHandler(enabled = unsaved && !leaving) {
+        showDiscardConfirm = true
+    }
+    LaunchedEffect(leaving) {
+        if (leaving) backDispatcher?.onBackPressed()
+    }
+
+    // The colours the keyboard will actually draw, derived the same way as on save.
+    val derived = buildKeyboardColors(KeyboardThemeType.CUSTOM, currentCustomColors)
+    // Inline contrast warning; saving is not blocked.
+    val showContrastWarning = showsContrastWarning(derived)
 
     Card(
         modifier = modifier.fillMaxWidth(),
@@ -103,18 +149,21 @@ fun CustomThemeEditorCard(
                     )
                 }
 
-                // Reset button
+                // Reset button. Restores the defaults from KeyboardPreferences and
+                // keeps at least a 48 dp touch target (F8, I3).
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
+                        .height(48.dp)
                         .clickable {
-                            bg = Color(0xFF181824)
-                            keyBg = Color(0xFF242436)
-                            keyText = Color(0xFFFFFFFF)
-                            accentBg = Color(0xFF32324A)
-                            actionBg = Color(0xFF6366F1)
+                            val defaults = CustomThemeColors()
+                            bgArgb = defaults.background
+                            keyBgArgb = defaults.keyBackground
+                            keyTextArgb = defaults.keyTextColor
+                            accentBgArgb = defaults.accentKeyBackground
+                            actionBgArgb = defaults.actionKeyBackground
                         }
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                        .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
@@ -138,7 +187,7 @@ fun CustomThemeEditorCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(95.dp)
+                    .height(117.dp)
                     .clip(RoundedCornerShape(12.dp))
                     .background(bg)
                     .padding(8.dp)
@@ -147,6 +196,31 @@ fun CustomThemeEditorCard(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
+                    // Header strip: its icons sit on the board, not on a key.
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(18.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        listOf(
+                            Icons.Default.Dialpad,
+                            Icons.Default.SentimentSatisfiedAlt,
+                            Icons.Default.Mic,
+                            Icons.Default.ContentPaste,
+                            Icons.Default.Palette,
+                            Icons.Default.Settings
+                        ).forEach { icon ->
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                tint = derived.headerIconColor,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
+
                     // Row 1 preview
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -184,7 +258,7 @@ fun CustomThemeEditorCard(
                                 .background(accentBg),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(text = "⇧", color = keyText, fontSize = 11.sp)
+                            Text(text = "⇧", color = derived.accentKeyTextColor, fontSize = 11.sp)
                         }
                         listOf("A", "S", "D", "F", "G", "H", "J", "K", "L").forEach { char ->
                             Box(
@@ -211,7 +285,7 @@ fun CustomThemeEditorCard(
                                 .background(accentBg),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(text = "⌫", color = keyText, fontSize = 11.sp)
+                            Text(text = "⌫", color = derived.accentKeyTextColor, fontSize = 11.sp)
                         }
                     }
 
@@ -228,7 +302,7 @@ fun CustomThemeEditorCard(
                                 .background(accentBg),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(text = "?123", color = keyText, fontSize = 9.sp)
+                            Text(text = "?123", color = derived.accentKeyTextColor, fontSize = 9.sp)
                         }
                         Box(
                             modifier = Modifier
@@ -238,7 +312,7 @@ fun CustomThemeEditorCard(
                                 .background(keyBg),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(text = stringResource(R.string.key_space), color = keyText.copy(alpha = 0.5f), fontSize = 9.sp)
+                            Text(text = stringResource(R.string.key_space), color = derived.spaceBarText, fontSize = 9.sp)
                         }
                         Box(
                             modifier = Modifier
@@ -248,7 +322,7 @@ fun CustomThemeEditorCard(
                                 .background(actionBg),
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(text = "↵", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text(text = "↵", color = derived.actionKeyTextColor, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -287,6 +361,17 @@ fun CustomThemeEditorCard(
 
             Spacer(modifier = Modifier.height(14.dp))
 
+            // Contrast warning (shown inline, never blocks saving).
+            if (showContrastWarning) {
+                Text(
+                    text = stringResource(R.string.custom_theme_contrast_warning),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+            }
+
             // Save & Apply Button
             Button(
                 onClick = { onSaveAndApply(currentCustomColors) },
@@ -319,18 +404,67 @@ fun CustomThemeEditorCard(
             initialColor = currentSlotColor,
             onColorSelected = { selected ->
                 when (slot) {
-                    ColorSlot.BACKGROUND -> bg = selected
-                    ColorSlot.KEY_BG -> keyBg = selected
-                    ColorSlot.KEY_TEXT -> keyText = selected
-                    ColorSlot.ACCENT_BG -> accentBg = selected
-                    ColorSlot.ACTION_BG -> actionBg = selected
+                    ColorSlot.BACKGROUND -> bgArgb = selected.toArgb().toLong()
+                    ColorSlot.KEY_BG -> keyBgArgb = selected.toArgb().toLong()
+                    ColorSlot.KEY_TEXT -> keyTextArgb = selected.toArgb().toLong()
+                    ColorSlot.ACCENT_BG -> accentBgArgb = selected.toArgb().toLong()
+                    ColorSlot.ACTION_BG -> actionBgArgb = selected.toArgb().toLong()
                 }
                 activeColorSlot = null
             },
             onDismiss = { activeColorSlot = null }
         )
     }
+
+    // Discard-confirmation dialog shown when the user presses Back with unsaved changes.
+    if (showDiscardConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDiscardConfirm = false },
+            title = { Text(stringResource(R.string.custom_theme_discard_title)) },
+            text = { Text(stringResource(R.string.custom_theme_discard_body)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDiscardConfirm = false
+                    leaving = true
+                }) {
+                    Text(stringResource(R.string.custom_theme_discard_discard))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDiscardConfirm = false }) {
+                    Text(stringResource(R.string.custom_theme_discard_keep))
+                }
+            }
+        )
+    }
 }
+
+/** Whether [edited] differs from [saved] in one of the five slots the user edits. */
+internal fun hasUnsavedEdits(edited: CustomThemeColors, saved: CustomThemeColors): Boolean =
+    !sameArgb(edited.background, saved.background) ||
+        !sameArgb(edited.keyBackground, saved.keyBackground) ||
+        !sameArgb(edited.keyTextColor, saved.keyTextColor) ||
+        !sameArgb(edited.accentKeyBackground, saved.accentKeyBackground) ||
+        !sameArgb(edited.actionKeyBackground, saved.actionKeyBackground)
+
+/**
+ * The defaults are positive longs (0xFF181824), while a picked colour is stored
+ * as `toArgb().toLong()`, which sign-extends; saved preferences hold either
+ * form. Only the low 32 bits are the colour (U6).
+ */
+private fun sameArgb(a: Long, b: Long): Boolean = (a and 0xFFFFFFFFL) == (b and 0xFFFFFFFFL)
+
+/**
+ * Whether the editor warns about low contrast: key text on key background,
+ * Enter text/icon on action background, header icons on the board or the Space
+ * label on the keys, below the WCAG minimum. The header colour also draws text
+ * in the voice panel, so it is held to the text level.
+ */
+internal fun showsContrastWarning(colors: KeyboardColors): Boolean =
+    contrastRatio(colors.keyTextColor, colors.keyBackground) < 4.5f ||
+        contrastRatio(colors.actionKeyTextColor, colors.actionKeyBackground) < 3.0f ||
+        contrastRatio(colors.headerIconColor, colors.headerBackground) < 4.5f ||
+        contrastRatio(colors.spaceBarText, colors.keyBackground) < 4.5f
 
 @Composable
 private fun ColorSlotItem(

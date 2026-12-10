@@ -6,6 +6,7 @@ import android.content.Intent
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
@@ -16,7 +17,9 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -50,6 +53,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -111,9 +115,13 @@ fun CompanionApp(
     val snackbarHostState = remember { SnackbarHostState() }
     var destination by rememberSaveable { mutableStateOf(CompanionDestination.HOME.name) }
     var pageName by rememberSaveable { mutableStateOf<String?>(null) }
+    // Each tab and page keeps its scroll position and inputs while another one
+    // is showing, instead of starting over every time it comes back.
+    val screenStates = rememberSaveableStateHolder()
     val current = CompanionDestination.entries.firstOrNull { it.name == destination }
         ?: CompanionDestination.HOME
     val page = CompanionPage.entries.firstOrNull { it.name == pageName }
+    val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     val micPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { }
@@ -123,7 +131,23 @@ fun CompanionApp(
         pageName = target.name
     }
 
-    BackHandler(enabled = page != null) { pageName = null }
+    // A closed page starts over next time (U5): after Discard the custom-theme
+    // editor must show the saved colours, not the discarded ones. Tabs keep
+    // their state; only the page's own entry is dropped.
+    fun closePage() {
+        page?.let { screenStates.removeState("${current.name}/${it.name}") }
+        pageName = null
+    }
+
+    BackHandler(
+        enabled = page != null || current != CompanionDestination.HOME
+    ) {
+        if (page != null) {
+            closePage()
+        } else {
+            destination = CompanionDestination.HOME.name
+        }
+    }
 
     LaunchedEffect(openVoiceSetup) {
         if (openVoiceSetup) {
@@ -169,7 +193,9 @@ fun CompanionApp(
                 },
                 navigationIcon = {
                     if (page != null) {
-                        IconButton(onClick = { pageName = null }) {
+                        // Same path as system Back, so a page's own BackHandler
+                        // (the editor's discard prompt) runs first (U4).
+                        IconButton(onClick = { backDispatcher?.onBackPressed() }) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                                 contentDescription = stringResource(R.string.nav_back)
@@ -219,8 +245,13 @@ fun CompanionApp(
     ) { paddingValues ->
         AnimatedContent(
             targetState = current to page,
+            // Edge-to-edge stops adjustResize from shrinking the window, so the
+            // content makes room for the IME itself (U15). The bars' padding is
+            // consumed first so it isn't counted twice.
             modifier = Modifier
                 .padding(paddingValues)
+                .consumeWindowInsets(paddingValues)
+                .imePadding()
                 .fillMaxSize(),
             transitionSpec = {
                 val (fromTab, fromPage) = initialState
@@ -238,7 +269,7 @@ fun CompanionApp(
                 }
             },
             label = "companion-screen"
-        ) { (dest, openPage) ->
+        ) { (dest, openPage) -> screenStates.SaveableStateProvider("${dest.name}/${openPage?.name}") {
             when (openPage) {
                 CompanionPage.KEYBOARD_SIZE -> KeyboardSizeScreen(
                     settings = settings,
@@ -249,7 +280,7 @@ fun CompanionApp(
                     settings = settings,
                     onSaveCustomTheme = { colors ->
                         onSaveCustomTheme(colors)
-                        pageName = null
+                        closePage()
                     }
                 )
                 null -> when (dest) {
@@ -296,6 +327,6 @@ fun CompanionApp(
                     )
                 }
             }
-        }
+        } }
     }
 }

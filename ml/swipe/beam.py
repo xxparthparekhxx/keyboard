@@ -15,7 +15,6 @@ Two details carry most of the accuracy:
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass, field
 
 import numpy as np
 
@@ -31,12 +30,13 @@ BETA_LEN = 0.6065
 
 
 class TrieNode:
-    __slots__ = ("children", "word", "score")
+    __slots__ = ("children", "words", "scores")
 
     def __init__(self):
         self.children: dict[int, "TrieNode"] = {}
-        self.word: str | None = None
-        self.score: int = 0
+        # Every spelling that normalizes to this terminal node, ranked together.
+        self.words: list[str] = []
+        self.scores: list[int] = []
 
 
 def build_trie(words, scores) -> TrieNode:
@@ -49,9 +49,10 @@ def build_trie(words, scores) -> TrieNode:
                 continue
             node = node.children.setdefault(ord(c) - 97, TrieNode())
         if ok and node is not root:
-            # keep the highest-scoring spelling when two normalize to one path
-            if node.word is None or sc > node.score:
-                node.word, node.score = w, sc
+            # Chain every spelling that normalizes to this terminal node so the
+            # beam can rank them all instead of keeping only one spelling.
+            node.words.append(w)
+            node.scores.append(sc)
     return root
 
 
@@ -123,9 +124,8 @@ def candidates_from(beams):
     """Surviving terminal beams as (word, ctc_logprob, length, freq)."""
     out = []
     for node, depth, last, pb, pnb in beams.values():
-        if node.word is None:
-            continue
-        out.append((node.word, _logaddexp(pb, pnb), len(node.word), node.score))
+        for word, score in zip(node.words, node.scores):
+            out.append((word, _logaddexp(pb, pnb), len(word), score))
     return out
 
 

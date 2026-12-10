@@ -1,6 +1,7 @@
 package io.github.xxparthparekhxx.composekeyboard.ui.keyboard
 
 import android.view.HapticFeedbackConstants
+import android.view.ViewConfiguration
 import android.view.inputmethod.EditorInfo
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -46,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -53,8 +55,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -65,6 +69,7 @@ import io.github.xxparthparekhxx.composekeyboard.R
 import io.github.xxparthparekhxx.composekeyboard.data.KeyModel
 import io.github.xxparthparekhxx.composekeyboard.data.KeyType
 import io.github.xxparthparekhxx.composekeyboard.data.KeyboardMode
+import io.github.xxparthparekhxx.composekeyboard.theme.KeyboardColors
 import io.github.xxparthparekhxx.composekeyboard.theme.LocalKeyboardColors
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -89,6 +94,8 @@ fun KeyboardKey(
     val scope = rememberCoroutineScope()
     var isPressed by remember { mutableStateOf(false) }
     var isLongPressed by remember { mutableStateOf(false) }
+    /** True while the long-press picker is open, so the base key is not re-committed on release. */
+    var longPressOpenedPicker by remember { mutableStateOf(false) }
     var pickerVisible by remember { mutableStateOf(false) }
     val currentOnKeyPress by rememberUpdatedState(onKeyPress)
     val currentOnKeyLongPress by rememberUpdatedState(onKeyLongPress)
@@ -135,18 +142,34 @@ fun KeyboardKey(
         fg.copy(alpha = 0.18f)
     }
 
+    // Shift's on state can't come from the key's colour pair alone: Dark Slate
+    // gives the accent and action keys the same background, so an
+    // indicator-coloured ring marks the on state instead (U8).
+    val shiftOn = key.type is KeyType.Shift &&
+        (mode == KeyboardMode.UPPERCASE || mode == KeyboardMode.CAPS_LOCKED)
+
     // TalkBack announcement: what the key will type or do in the current mode.
     val keyDescription = when (val type = key.type) {
         is KeyType.Character -> when (mode) {
             KeyboardMode.UPPERCASE, KeyboardMode.CAPS_LOCKED -> type.primary.uppercase()
             else -> type.primary
         }
-        is KeyType.Shift ->
-            if (mode == KeyboardMode.CAPS_LOCKED) stringResource(R.string.desc_caps_lock)
-            else stringResource(R.string.desc_shift)
+        is KeyType.Shift -> stringResource(R.string.desc_shift)
         is KeyType.Backspace -> stringResource(R.string.desc_backspace)
         is KeyType.Space -> stringResource(R.string.key_space)
-        is KeyType.Enter -> stringResource(R.string.desc_enter_key)
+        // The key's meaning comes from the field: "Search" in a search box,
+        // "New line" where Enter inserts one (F6).
+        is KeyType.Enter -> stringResource(
+            when (imeAction) {
+                EditorInfo.IME_ACTION_SEARCH -> R.string.desc_enter_search
+                EditorInfo.IME_ACTION_SEND -> R.string.desc_enter_send
+                EditorInfo.IME_ACTION_GO -> R.string.desc_enter_go
+                EditorInfo.IME_ACTION_NEXT -> R.string.desc_enter_next
+                EditorInfo.IME_ACTION_DONE -> R.string.desc_enter_done
+                EditorInfo.IME_ACTION_PREVIOUS -> R.string.desc_enter_previous
+                else -> R.string.desc_enter_newline
+            }
+        )
         is KeyType.SymbolToggle -> stringResource(R.string.desc_symbols)
         is KeyType.SymbolMoreToggle -> stringResource(R.string.desc_more_symbols)
         is KeyType.AlphabetToggle -> stringResource(R.string.desc_letters)
@@ -154,6 +177,15 @@ fun KeyboardKey(
         is KeyType.EmojiToggle -> stringResource(R.string.desc_emoji)
         is KeyType.LanguageSwitch -> stringResource(R.string.desc_language_switch)
     }
+
+    // Shift says what it is and what state it is in: off, on, or caps lock.
+    val shiftState = if (key.type is KeyType.Shift) {
+        when (mode) {
+            KeyboardMode.CAPS_LOCKED -> stringResource(R.string.desc_caps_lock)
+            KeyboardMode.UPPERCASE -> stringResource(R.string.state_shift_on)
+            else -> stringResource(R.string.state_shift_off)
+        }
+    } else null
 
     val iconSize = (24 * fontScale.coerceIn(0.85f, 1.25f)).dp
 
@@ -164,6 +196,14 @@ fun KeyboardKey(
             .semantics {
                 contentDescription = keyDescription
                 role = Role.Button
+                if (shiftState != null) stateDescription = shiftState
+                // Taps arrive through pointerInput, which is invisible to
+                // accessibility services, so expose the press as its own
+                // action (F6).
+                onClick {
+                    currentOnKeyPress(key.type)
+                    true
+                }
             }
             .padding(
                 horizontal = if (mode == KeyboardMode.NUMPAD) 6.dp else 2.dp,
@@ -173,8 +213,9 @@ fun KeyboardKey(
     ) {
         val popupChars = (key.type as? KeyType.Character)?.popup.orEmpty()
         val previewText = if (key.type is KeyType.Character) {
-            if (isLongPressed && popupChars.isNotEmpty()) popupChars.first()
-            else when (mode) {
+            if (isLongPressed && popupChars.isNotEmpty()) {
+                TypingState.alternateCase(popupChars.first(), mode)
+            } else when (mode) {
                 KeyboardMode.UPPERCASE, KeyboardMode.CAPS_LOCKED -> key.type.primary.uppercase()
                 else -> key.type.primary
             }
@@ -200,14 +241,14 @@ fun KeyboardKey(
                         .background(colors.keyBackground)
                         .border(
                             width = 1.5.dp,
-                            color = if (isLongPressed) colors.actionKeyBackground else colors.accentKeyBackground.copy(alpha = 0.8f),
+                            color = if (isLongPressed) keyMarkColor(colors) else colors.accentKeyBackground.copy(alpha = 0.8f),
                             shape = RoundedCornerShape(10.dp)
                         ),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = previewText,
-                        color = if (isLongPressed && popupChars.isNotEmpty()) colors.actionKeyBackground else colors.keyTextColor,
+                        color = if (isLongPressed && popupChars.isNotEmpty()) keyMarkColor(colors) else colors.keyTextColor,
                         fontSize = (26 * fontScale).sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -245,7 +286,7 @@ fun KeyboardKey(
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = alt,
+                                text = TypingState.alternateCase(alt, mode),
                                 color = colors.keyTextColor,
                                 fontSize = (20 * fontScale).sp,
                                 fontWeight = FontWeight.Bold
@@ -271,6 +312,17 @@ fun KeyboardKey(
                 )
                 .clip(RoundedCornerShape(keyCornerRadius))
                 .background(if (isPressed) pressedBg else bg)
+                .then(
+                    if (shiftOn) {
+                        Modifier.border(
+                            width = 1.5.dp,
+                            color = keyMarkColor(colors),
+                            shape = RoundedCornerShape(keyCornerRadius)
+                        )
+                    } else {
+                        Modifier
+                    }
+                )
                 // Keyed only on key.type: `mode` affects rendering, not gestures.
                 // Restarting the detector when a tap changes the mode (e.g. Shift
                 // into CAPS_LOCK) would cancel onPress mid-gesture and leave the
@@ -296,29 +348,50 @@ fun KeyboardKey(
                                     }
                                 }
                             }
+                            // A single alternate held for the full timeout, committed on
+                            // release instead of the base key.
+                            var heldAlternate: String? = null
+                            val longPressTimeout = ViewConfiguration.getLongPressTimeout()
                             val longPressJob = scope.launch {
-                                delay(260L)
+                                delay(longPressTimeout.toLong())
                                 if (isPressed && key.type !is KeyType.Backspace) {
                                     isLongPressed = true
                                     triggerHaptic()
                                     val type = key.type
-                                    if (type is KeyType.Character && type.popup.size > 1) {
-                                        pickerVisible = true
-                                    } else if (type is KeyType.Character && type.popup.isNotEmpty()) {
-                                        currentOnPopupSelected(type.popup.first())
-                                    } else {
-                                        currentOnKeyLongPress(type)
+                                    when {
+                                        // The digit on a top-row letter when the number row
+                                        // is hidden: a deliberate hold asks for it, so it is
+                                        // typed on release, as on other keyboards.
+                                        type is KeyType.Character && type.popup.size == 1 &&
+                                            type.popup.first().all { it.isDigit() } ->
+                                            heldAlternate = type.popup.first()
+                                        // Any other alternate (accents, þ, £) is picked from
+                                        // the picker; a slow press must not type one by itself.
+                                        type is KeyType.Character && type.popup.isNotEmpty() -> {
+                                            pickerVisible = true
+                                            longPressOpenedPicker = true
+                                        }
+                                        type !is KeyType.Character -> currentOnKeyLongPress(type)
                                     }
                                 }
                             }
                             val released = tryAwaitRelease()
                             longPressJob.cancel()
                             repeatJob?.cancel()
-                            if (released && !isLongPressed && !repeated) {
-                                currentOnKeyPress(key.type)
+                            if (released && !repeated) {
+                                val alternate = heldAlternate
+                                when {
+                                    // The user picks an alternate from the open picker.
+                                    longPressOpenedPicker -> Unit
+                                    alternate != null -> currentOnPopupSelected(alternate)
+                                    // A short press, or a slow one on a key with no
+                                    // alternates, still types the key (A1).
+                                    else -> currentOnKeyPress(key.type)
+                                }
                             }
                             isPressed = false
                             isLongPressed = false
+                            longPressOpenedPicker = false
                         }
                     )
                 },
@@ -374,7 +447,7 @@ fun KeyboardKey(
                 }
                 Icon(
                     imageVector = icon,
-                    contentDescription = stringResource(R.string.desc_shift),
+                    contentDescription = null,
                     tint = fg,
                     modifier = Modifier.size(iconSize)
                 )
@@ -382,7 +455,7 @@ fun KeyboardKey(
             is KeyType.Backspace -> {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.Backspace,
-                    contentDescription = stringResource(R.string.desc_backspace),
+                    contentDescription = null,
                     tint = fg,
                     modifier = Modifier.size(iconSize)
                 )
@@ -399,7 +472,7 @@ fun KeyboardKey(
                 }
                 Icon(
                     imageVector = icon,
-                    contentDescription = stringResource(R.string.desc_enter_key),
+                    contentDescription = null,
                     tint = fg,
                     modifier = Modifier.size(iconSize)
                 )
@@ -447,7 +520,7 @@ fun KeyboardKey(
             is KeyType.EmojiToggle -> {
                 Icon(
                     imageVector = Icons.Default.SentimentSatisfiedAlt,
-                    contentDescription = stringResource(R.string.desc_emoji),
+                    contentDescription = null,
                     tint = fg,
                     modifier = Modifier.size(iconSize)
                 )
@@ -455,7 +528,7 @@ fun KeyboardKey(
             is KeyType.LanguageSwitch -> {
                 Icon(
                     imageVector = Icons.Default.Language,
-                    contentDescription = stringResource(R.string.desc_language_switch),
+                    contentDescription = null,
                     tint = fg,
                     modifier = Modifier.size(iconSize)
                 )
@@ -464,3 +537,12 @@ fun KeyboardKey(
     }
 }
 }
+
+/**
+ * Colour for a mark drawn on a key surface: the long-press preview's ring and
+ * alternate letter, and the ring that shows shift is on. It is
+ * [KeyboardColors.indicator], which the theme derives to stand out from the
+ * board and the keys; the action-key colour is only 1.3:1 against a key in
+ * Dark Slate, where it is also the same colour as the accent key (F1, U7, U8).
+ */
+internal fun keyMarkColor(colors: KeyboardColors): Color = colors.indicator

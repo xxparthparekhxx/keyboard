@@ -2,6 +2,7 @@ package io.github.xxparthparekhxx.composekeyboard.theme
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
@@ -13,6 +14,9 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import io.github.xxparthparekhxx.composekeyboard.data.CustomThemeColors
 import io.github.xxparthparekhxx.composekeyboard.data.KeyboardThemeType
@@ -32,7 +36,105 @@ data class KeyboardColors(
     val popupBackground: Color,
     val popupTextColor: Color,
     val spaceBarText: Color
-)
+) {
+    /**
+     * Colour for selection markers, highlights, carets and links drawn straight
+     * on [background] or [keyBackground]. It is the action-key colour when that
+     * already stands out from both, otherwise a lighter (dark themes) or darker
+     * (light themes) shade of it. Dark Slate's action colour is only 1.3:1
+     * against its own background, so using it directly made markers vanish.
+     */
+    val indicator: Color = indicatorFor(actionKeyBackground, background, keyBackground)
+
+    /**
+     * Secondary text and icons drawn straight on the board: [background] and
+     * [headerBackground], which every theme sets to the same colour. Panel
+     * labels, empty states and header controls use it. [accentKeyTextColor] is
+     * chosen for the accent key only, so on a light board with a dark accent it
+     * came out white on white (R2R-1).
+     */
+    val secondaryOnBoard: Color = readableOn(accentKeyTextColor, background)
+
+    /**
+     * Secondary text and icons drawn on [keyBackground]: clip rows and
+     * quick-settings rows. Same reason as [secondaryOnBoard].
+     */
+    val secondaryOnKey: Color = readableOn(accentKeyTextColor, keyBackground)
+}
+
+/** Themes safe to offer on the given API level. Material You dynamic themes need API 31+. */
+fun availableThemeTypes(apiLevel: Int = Build.VERSION.SDK_INT): List<KeyboardThemeType> {
+    return KeyboardThemeType.entries.filter { theme ->
+        val isDynamic = theme == KeyboardThemeType.DYNAMIC_DARK || theme == KeyboardThemeType.DYNAMIC_LIGHT
+        !isDynamic || apiLevel >= Build.VERSION_CODES.S
+    }
+}
+
+/** WCAG 2.x contrast ratio between two opaque colours, from 1 to 21. */
+fun contrastRatio(a: Color, b: Color): Float {
+    val la = a.luminance()
+    val lb = b.luminance()
+    return (maxOf(la, lb) + 0.05f) / (minOf(la, lb) + 0.05f)
+}
+
+/** Text-level contrast (WCAG AA for normal text), which also covers icons and borders. */
+const val MIN_INDICATOR_CONTRAST = 4.5f
+
+/** Picks white or near-black, whichever contrasts more with [background]. */
+fun contrastingText(background: Color): Color {
+    val nearBlack = Color(0xFF1A1A1A)
+    return if (contrastRatio(Color.White, background) >= contrastRatio(nearBlack, background)) {
+        Color.White
+    } else {
+        nearBlack
+    }
+}
+
+private fun indicatorFor(base: Color, background: Color, keyBackground: Color): Color {
+    val towards = if (background.luminance() < 0.5f) Color.White else Color.Black
+    var shade = base
+    var step = 0
+    while (step < 20 &&
+        (contrastRatio(shade, background) < MIN_INDICATOR_CONTRAST ||
+            contrastRatio(shade, keyBackground) < MIN_INDICATOR_CONTRAST)
+    ) {
+        step++
+        shade = lerp(base, towards, step / 20f)
+    }
+    return shade
+}
+
+/**
+ * [preferred] when it reaches text-level contrast on [surface], otherwise
+ * [contrastingText]. On mid greys (about #767676 to #828282) neither white nor
+ * its near-black reaches 4.5:1 but pure black does, so that is the last resort.
+ */
+internal fun readableOn(preferred: Color, surface: Color): Color {
+    if (contrastRatio(preferred, surface) >= MIN_INDICATOR_CONTRAST) return preferred
+    val fallback = contrastingText(surface)
+    if (contrastRatio(fallback, surface) >= MIN_INDICATOR_CONTRAST) return fallback
+    return if (contrastRatio(Color.Black, surface) > contrastRatio(fallback, surface)) Color.Black else fallback
+}
+
+/**
+ * [color] at the smallest alpha from [alpha] up (in steps of [FADE_STEP])
+ * whose blend over [surface] still reaches text-level contrast, or opaque if
+ * none does. [secondaryOnBoard][KeyboardColors.secondaryOnBoard] and
+ * [secondaryOnKey][KeyboardColors.secondaryOnKey] reach 4.5:1 only when
+ * opaque; faded to 60 % for body text on a mid-grey board they fell to about
+ * 3:1 (R3R-4). A colour that already passes keeps the requested alpha.
+ */
+internal fun fadedTextOn(color: Color, surface: Color, alpha: Float): Color {
+    var a = alpha
+    while (a < 1f) {
+        val faded = color.copy(alpha = a)
+        if (contrastRatio(faded.compositeOver(surface), surface) >= MIN_INDICATOR_CONTRAST) return faded
+        a += FADE_STEP
+    }
+    return color.copy(alpha = 1f)
+}
+
+private const val FADE_STEP = 0.05f
 
 val LocalKeyboardColors = staticCompositionLocalOf {
     KeyboardColors(
@@ -52,13 +154,15 @@ val LocalKeyboardColors = staticCompositionLocalOf {
     )
 }
 
-@Composable
-fun getKeyboardColors(
+/**
+ * Builds [KeyboardColors] for a theme without reading [LocalContext], so it can be
+ * called from plain JVM tests. The dynamic themes resolve their scheme from the
+ * system in [getKeyboardColors]; here they fall back to the dark/light preset.
+ */
+fun buildKeyboardColors(
     themeType: KeyboardThemeType,
     customColors: CustomThemeColors = CustomThemeColors()
 ): KeyboardColors {
-    val context = LocalContext.current
-
     return when (themeType) {
         KeyboardThemeType.CUSTOM -> {
             val bg = Color(customColors.background)
@@ -78,39 +182,14 @@ fun getKeyboardColors(
                 actionKeyBackground = actionBg,
                 actionKeyTextColor = actionText,
                 headerBackground = bg,
-                headerIconColor = accentText,
+                // The accent text is derived against the accent key, but these two
+                // sit on the board and on the plain keys (U3).
+                headerIconColor = readableOn(accentText, bg),
                 keyShadow = Color.Black.copy(alpha = 0.25f),
                 popupBackground = accentBg,
                 popupTextColor = keyText,
-                spaceBarText = accentText.copy(alpha = 0.6f)
+                spaceBarText = readableOn(accentText, keyBg)
             )
-        }
-        KeyboardThemeType.DYNAMIC_DARK, KeyboardThemeType.DYNAMIC_LIGHT -> {
-            val isDark = themeType == KeyboardThemeType.DYNAMIC_DARK
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                // Building a dynamic scheme hits the system's color extraction;
-                // cache it so grid tiles and recompositions don't re-run it.
-                val dynamicScheme = remember(context, isDark) {
-                    if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-                }
-                KeyboardColors(
-                    background = dynamicScheme.surfaceContainer,
-                    keyBackground = dynamicScheme.surfaceContainerHigh,
-                    keyTextColor = dynamicScheme.onSurface,
-                    accentKeyBackground = dynamicScheme.surfaceContainerHighest,
-                    accentKeyTextColor = dynamicScheme.onSurfaceVariant,
-                    actionKeyBackground = dynamicScheme.primary,
-                    actionKeyTextColor = dynamicScheme.onPrimary,
-                    headerBackground = dynamicScheme.surfaceContainer,
-                    headerIconColor = dynamicScheme.onSurfaceVariant,
-                    keyShadow = Color.Black.copy(alpha = if (isDark) 0.3f else 0.12f),
-                    popupBackground = dynamicScheme.inverseSurface,
-                    popupTextColor = dynamicScheme.inverseOnSurface,
-                    spaceBarText = dynamicScheme.onSurfaceVariant.copy(alpha = 0.6f)
-                )
-            } else {
-                if (isDark) getDarkColors() else getLightColors()
-            }
         }
         KeyboardThemeType.MATERIAL_DARK -> getDarkColors()
         KeyboardThemeType.MATERIAL_LIGHT -> getLightColors()
@@ -127,7 +206,7 @@ fun getKeyboardColors(
             keyShadow = Color.Transparent,
             popupBackground = Color(0xFF222222),
             popupTextColor = AmoledKeyText,
-            spaceBarText = AmoledAccentKeyText.copy(alpha = 0.5f)
+            spaceBarText = AmoledAccentKeyText
         )
         KeyboardThemeType.NORD -> KeyboardColors(
             background = NordBg,
@@ -142,7 +221,7 @@ fun getKeyboardColors(
             keyShadow = Color.Black.copy(alpha = 0.25f),
             popupBackground = NordAccentKeyBg,
             popupTextColor = NordKeyText,
-            spaceBarText = NordAccentKeyText.copy(alpha = 0.6f)
+            spaceBarText = NordAccentKeyText
         )
         KeyboardThemeType.SUNSET -> KeyboardColors(
             background = SunsetBg,
@@ -157,14 +236,14 @@ fun getKeyboardColors(
             keyShadow = Color.Black.copy(alpha = 0.3f),
             popupBackground = SunsetAccentKeyBg,
             popupTextColor = SunsetKeyText,
-            spaceBarText = SunsetAccentKeyText.copy(alpha = 0.6f)
+            spaceBarText = SunsetAccentKeyText
         )
         KeyboardThemeType.CYBERPUNK -> KeyboardColors(
             background = CyberBg,
             keyBackground = CyberKeyBg,
             keyTextColor = CyberKeyText,
             accentKeyBackground = CyberAccentKeyBg,
-            accentKeyTextColor = CyberAccentKeyText,
+            accentKeyTextColor = Color.White,
             actionKeyBackground = CyberActionKeyBg,
             actionKeyTextColor = CyberActionKeyText,
             headerBackground = CyberBg,
@@ -172,10 +251,54 @@ fun getKeyboardColors(
             keyShadow = Color(0xFF00F0FF).copy(alpha = 0.15f),
             popupBackground = CyberAccentKeyBg,
             popupTextColor = CyberKeyText,
-            spaceBarText = CyberAccentKeyText.copy(alpha = 0.7f)
+            spaceBarText = CyberAccentKeyText
         )
+        // Dynamic themes need the system color extraction; without LocalContext we
+        // fall back to the dark/light preset (the real scheme is resolved below).
+        KeyboardThemeType.DYNAMIC_DARK -> getDarkColors()
+        KeyboardThemeType.DYNAMIC_LIGHT -> getLightColors()
     }
 }
+
+@Composable
+fun getKeyboardColors(
+    themeType: KeyboardThemeType,
+    customColors: CustomThemeColors = CustomThemeColors()
+): KeyboardColors {
+    if (themeType == KeyboardThemeType.DYNAMIC_DARK || themeType == KeyboardThemeType.DYNAMIC_LIGHT) {
+        val context = LocalContext.current
+        val isDark = themeType == KeyboardThemeType.DYNAMIC_DARK
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // Building a dynamic scheme hits the system's color extraction;
+            // cache it so grid tiles and recompositions don't re-run it.
+            val dynamicScheme = remember(context, isDark) {
+                if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+            }
+            return dynamicKeyboardColors(dynamicScheme, isDark)
+        }
+        // API < 31: dynamic themes are not offered (G8); fall back to dark/light.
+    }
+    return buildKeyboardColors(themeType, customColors)
+}
+
+/** Maps a Material You [scheme] onto the keyboard's colour roles. */
+internal fun dynamicKeyboardColors(scheme: ColorScheme, isDark: Boolean): KeyboardColors = KeyboardColors(
+    background = scheme.surfaceContainer,
+    keyBackground = scheme.surfaceContainerHigh,
+    keyTextColor = scheme.onSurface,
+    accentKeyBackground = scheme.surfaceContainerHighest,
+    accentKeyTextColor = scheme.onSurfaceVariant,
+    actionKeyBackground = scheme.primary,
+    actionKeyTextColor = scheme.onPrimary,
+    headerBackground = scheme.surfaceContainer,
+    headerIconColor = scheme.onSurfaceVariant,
+    keyShadow = Color.Black.copy(alpha = if (isDark) 0.3f else 0.12f),
+    popupBackground = scheme.inverseSurface,
+    popupTextColor = scheme.inverseOnSurface,
+    // Full strength: at 60% the label fell to about 4.0:1 (dark) and 2.9:1
+    // (light) on the Material 3 baseline tones (U9).
+    spaceBarText = scheme.onSurfaceVariant
+)
 
 private fun getDarkColors() = KeyboardColors(
     background = DarkBg,
@@ -190,7 +313,7 @@ private fun getDarkColors() = KeyboardColors(
     keyShadow = Color.Black.copy(alpha = 0.35f),
     popupBackground = Color(0xFF38384A),
     popupTextColor = DarkKeyText,
-    spaceBarText = DarkAccentKeyText.copy(alpha = 0.6f)
+    spaceBarText = DarkAccentKeyText
 )
 
 private fun getLightColors() = KeyboardColors(
@@ -206,7 +329,7 @@ private fun getLightColors() = KeyboardColors(
     keyShadow = Color.Black.copy(alpha = 0.1f),
     popupBackground = Color(0xFFFFFFFF),
     popupTextColor = LightKeyText,
-    spaceBarText = LightAccentKeyText.copy(alpha = 0.6f)
+    spaceBarText = LightAccentKeyText
 )
 
 /**

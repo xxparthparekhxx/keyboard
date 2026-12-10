@@ -12,7 +12,6 @@ signal that separates 'putt' from 'put'.
 """
 from __future__ import annotations
 
-import os
 import sys
 from multiprocessing import Pool
 from pathlib import Path
@@ -33,13 +32,18 @@ def _letters(word: str) -> bytes:
     return bytes(ord(c) - 97 for c in word.lower() if "a" <= c <= "z")
 
 
+def _n60(dur):
+    """Points in the 60 Hz pass for a trace lasting ``dur`` ms (at least 2)."""
+    return max(int(dur / 1000.0 * RESAMPLE_HZ) + 1, 2)
+
+
 def _resample(xs, ys, ts):
     """60 Hz pass, then T_IN points evenly spaced in time."""
     dur = ts[-1] - ts[0]
     if dur <= 0 or dur > MAX_DURATION_MS:
         return None
     t0 = ts - ts[0]
-    n60 = max(int(dur / 1000.0 * RESAMPLE_HZ) + 1, 2)
+    n60 = _n60(dur)
     g60 = np.linspace(0.0, dur, n60)
     x60 = np.interp(g60, t0, xs)
     y60 = np.interp(g60, t0, ys)
@@ -52,6 +56,7 @@ def _resample(xs, ys, ts):
 def _worker(args):
     path, start, end = args
     traces, labels, lengths, words, durs, sessions = [], [], [], [], [], []
+    skipped = 0
     with open(path, "rb") as fh:
         fh.seek(start)
         if start != 0:
@@ -62,31 +67,39 @@ def _worker(args):
                 break
             try:
                 r = orjson.loads(line)
-            except Exception:
+            except orjson.JSONDecodeError:
+                skipped += 1
                 continue
             if r.get("distance", 0.0) > MAX_DISTANCE:
+                skipped += 1
                 continue
             lab = _letters(r.get("word", ""))
             if not (MIN_LETTERS <= len(lab) <= MAX_LETTERS):
+                skipped += 1
                 continue
             d = r.get("data") or []
             if len(d) < MIN_POINTS:
+                skipped += 1
                 continue
             try:
                 xs = np.fromiter((p["x"] for p in d), np.float64, len(d))
                 ys = np.fromiter((p["y"] for p in d), np.float64, len(d))
                 ts = np.fromiter((p["t"] for p in d), np.float64, len(d))
-            except Exception:
+            except (KeyError, TypeError, ValueError):
+                skipped += 1
                 continue
             if not np.all(np.diff(ts) >= 0):
                 order = np.argsort(ts, kind="stable")
                 xs, ys, ts = xs[order], ys[order], ts[order]
             if not (np.isfinite(xs).all() and np.isfinite(ys).all()):
+                skipped += 1
                 continue
             if xs.min() < -0.5 or xs.max() > 1.5 or ys.min() < -0.5 or ys.max() > 1.5:
+                skipped += 1
                 continue
             rs = _resample(xs, ys, ts)
             if rs is None:
+                skipped += 1
                 continue
             x, y, dur = rs
             traces.append(np.stack([x, y], axis=1))
@@ -96,10 +109,10 @@ def _worker(args):
             durs.append(dur)
             sessions.append(r.get("session", ""))
     if not traces:
-        return None
-    return (np.stack(traces).astype(np.float16), b"".join(labels),
-            np.array(lengths, np.int16), words,
-            np.array(durs, np.float32), sessions)
+        return (None, skipped)
+    return ((np.stack(traces).astype(np.float16), b"".join(labels),
+             np.array(lengths, np.int16), words,
+             np.array(durs, np.float32), sessions), skipped)
 
 
 def build(src: Path, out_dir: Path, workers: int = 16):
@@ -109,7 +122,9 @@ def build(src: Path, out_dir: Path, workers: int = 16):
     chunks = [(str(src), i * step, min((i + 1) * step, size)) for i in range(workers)]
 
     with Pool(workers) as pool:
-        parts = [p for p in pool.map(_worker, chunks) if p is not None]
+        results = pool.map(_worker, chunks)
+    parts = [r[0] for r in results if r[0] is not None]
+    skipped = sum(r[1] for r in results)
 
     traces = np.concatenate([p[0] for p in parts])
     labels = np.frombuffer(b"".join(p[1] for p in parts), dtype=np.uint8)
@@ -132,7 +147,8 @@ def build(src: Path, out_dir: Path, workers: int = 16):
     np.save(out_dir / "sessions.npy", np.array([sid[s] for s in sessions], np.int32))
 
     print(f"{src.name}: {len(traces):,} swipes, {len(uniq):,} sessions, "
-          f"{traces.nbytes/1e6:.0f} MB traces, mean word len {lengths.mean():.2f}")
+          f"{traces.nbytes/1e6:.0f} MB traces, mean word len {lengths.mean():.2f}, "
+          f"{skipped:,} rows skipped")
 
 
 if __name__ == "__main__":

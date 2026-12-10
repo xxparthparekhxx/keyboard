@@ -22,14 +22,19 @@
     <string name="desc_settings">Ajustes</string>
 
     <string name="desc_suggestion">Sugerencia: %1$s</string>
+    <string name="suggestion_forgotten">Se eliminó «%1$s» de las sugerencias</string>
+    <string name="suggestion_removed">Se eliminó «%1$s»</string>
+    <string name="action_undo">Deshacer</string>
 
     <string name="voice_title">Dictado por voz</string>
     <string name="desc_close">Cerrar</string>
-    <string name="voice_unsupported_title">Se necesita un teléfono ARM de 64 bits</string>
-    <string name="voice_unsupported_body">La biblioteca nativa de Whisper Tiny solo existe para arm64. Este dispositivo no puede ejecutarla.</string>
+    <string name="voice_unsupported_title">El dictado por voz no está disponible</string>
+    <string name="voice_unsupported_body">Este dispositivo no puede cargar el motor de voz de Whisper Tiny, así que el dictado está desactivado.</string>
     <string name="voice_permission_title">Acceso al micrófono</string>
     <string name="voice_permission_body">Android solo concede el micrófono desde la app complementaria, no desde el teclado.</string>
     <string name="voice_allow_mic">Permitir micrófono</string>
+    <string name="voice_settings_action">Abrir ajustes de la app</string>
+    <string name="voice_permission_denied_body">Si Android ya no muestra la solicitud de permiso, abre los ajustes de esta app para conceder el acceso al micrófono.</string>
     <string name="voice_download_title">Descargar Whisper Tiny</string>
     <string name="voice_download_body">Reconocimiento de voz en inglés en el dispositivo. Unos 77 MB, solo en este teléfono.</string>
     <string name="voice_download_body_metered">Reconocimiento de voz en inglés en el dispositivo. Unos 77 MB, solo en este teléfono. Parece que usas datos móviles: esta descarga los consumirá.</string>
@@ -46,13 +51,16 @@
     <string name="desc_stop_recording">Detener grabación</string>
     <string name="desc_start_recording">Iniciar grabación</string>
     <string name="voice_too_short">Fue muy corto: habla un poco más.</string>
+    <string name="voice_no_speech">No se oyó ninguna voz: inténtalo en un lugar más silencioso.</string>
     <string name="voice_empty_result">No entendí nada. Inténtalo de nuevo.</string>
     <string name="voice_record_failed">No se pudo grabar audio</string>
     <string name="voice_transcribe_failed">Falló la transcripción</string>
+    <string name="voice_native_unavailable">El reconocimiento de voz no está disponible en este dispositivo.</string>
     <string name="voice_download_failed">Falló la descarga</string>
 
     <string name="model_download_failed_generic">No se pudo descargar Whisper Tiny</string>
-    <string name="model_download_http">Falló la descarga (HTTP %1$d)</string>
+    <string name="model_no_space">No hay espacio libre suficiente: Whisper Tiny necesita unos 77 MB.</string>
+    <string name="model_download_http">Falló la descarga: el servidor devolvió un error. Inténtalo más tarde.</string>
     <string name="model_download_incomplete">El archivo descargado estaba incompleto</string>
     <string name="model_integrity_failed">El modelo no pasó la verificación: eliminado, reinténtalo</string>
 
@@ -111,6 +119,11 @@
     <string name="slot_accent_bg_desc">Color de Mayús, Retroceso, ?123</string>
     <string name="slot_action_bg">Tecla de acción (Intro/Enviar)</string>
     <string name="slot_action_bg_desc">Color del botón de acción principal</string>
+    <string name="custom_theme_contrast_warning">Advertencia: bajo contraste — el texto puede ser difícil de leer sobre su fondo</string>
+    <string name="custom_theme_discard_title">¿Descartar cambios sin guardar?</string>
+    <string name="custom_theme_discard_body">Tienes cambios de color sin guardar. ¿Los descartas y vuelves atrás, o sigues editando?</string>
+    <string name="custom_theme_discard_keep">Seguir editando</string>
+    <string name="custom_theme_discard_discard">Descartar</string>
 
     <string name="color_hue">Tono</string>
     <string name="color_saturation">Saturación</string>
@@ -127,13 +140,17 @@
     <string name="desc_paste_clip">Pegar: %1$s</string>
     <string name="clip_pinned_prefix">Fijado • </string>
     <string name="desc_delete_clip">Eliminar recorte</string>
-    <string name="action_delete">Eliminar</string>
     <string name="clip_empty_search_title">Sin coincidencias</string>
     <string name="clip_empty_search_body">Prueba otra búsqueda</string>
     <string name="clip_empty_title_ime">Portapapeles vacío</string>
-    <string name="clip_empty_body_ime">Lo que copies aparecerá aquí durante una hora. Fija un clip para conservarlo.</string>
+    <string name="clip_empty_body_ime">Lo que copies aparecerá aquí y se eliminará una hora después de copiarlo. Fija un clip para conservarlo. Los códigos de un solo uso no se guardan.</string>
     <string name="desc_pin_clip">Fijar recorte</string>
     <string name="desc_unpin_clip">Soltar recorte</string>
+    <plurals name="clip_pin_limit">
+        <item quantity="one">Puedes fijar hasta %1$d recorte</item>
+        <item quantity="many">Puedes fijar hasta %1$d recortes</item>
+        <item quantity="other">Puedes fijar hasta %1$d recortes</item>
+    </plurals>
 
     <string name="emoji_search_hint">Buscar emoji</string>
     <string name="emoji_no_results">Sin emojis para «%1$s»</string>
@@ -145,9 +162,58 @@
     <string name="key_abc">ABC</string>
     <string name="desc_shift">Mayús</string>
     <string name="desc_backspace">Retroceso</string>
-    <string name="desc_enter_key">Acción</string>
+    <string name="desc_enter_newline">Nueva línea</string>
+    <string name="desc_enter_search">Buscar</string>
+    <string name="desc_enter_send">Enviar</string>
+    <string name="desc_enter_go">Ir</string>
+    <string name="desc_enter_next">Siguiente</string>
+    <string name="desc_enter_done">Listo</string>
+    <string name="desc_enter_previous">Anterior</string>
+    <string name="state_shift_off">desactivado</string>
+    <string name="state_shift_on">activado</string>
     <string name="desc_delete">Borrar</string>
     <string name="desc_recent">Recientes</string>
+
+    <!-- Emoji category headers (mapped from the Unicode group names) -->
+    <string name="emoji_group_smileys">Sonrisas y emociones</string>
+    <string name="emoji_group_people">Personas y cuerpo</string>
+    <string name="emoji_group_animals">Animales y naturaleza</string>
+    <string name="emoji_group_food">Comida y bebida</string>
+    <string name="emoji_group_travel">Viajes y lugares</string>
+    <string name="emoji_group_activities">Actividades</string>
+    <string name="emoji_group_objects">Objetos</string>
+    <string name="emoji_group_symbols">Símbolos</string>
+    <string name="emoji_group_flags">Banderas</string>
+
+    <!-- Popular emoji search chips (localised; values/ carries the English set) -->
+    <string-array name="emoji_popular_tags">
+        <item>reír</item>
+        <item>amor</item>
+        <item>sonreír</item>
+        <item>fuego</item>
+        <item>fiesta</item>
+        <item>llorar</item>
+        <item>guay</item>
+        <item>gracias</item>
+        <item>estrella</item>
+        <item>gato</item>
+        <item>perro</item>
+        <item>comida</item>
+    </string-array>
+    <string-array name="emoji_popular_emojis">
+        <item>😂</item>
+        <item>❤️</item>
+        <item>😊</item>
+        <item>🔥</item>
+        <item>🎉</item>
+        <item>😭</item>
+        <item>😎</item>
+        <item>🙏</item>
+        <item>⭐</item>
+        <item>🐱</item>
+        <item>🐶</item>
+        <item>🍕</item>
+    </string-array>
 
     <string name="home_try_it">Pruébalo</string>
     <string name="home_playground">Zona de pruebas</string>
@@ -210,7 +276,7 @@
     <string name="set_about_version">Compose Keyboard %1$s</string>
     <string name="set_about_body">Un IME en Compose con deslizamiento neuronal, portapapeles y temas. Los cambios aplican al abrir el teclado.</string>
     <string name="set_voice">Dictado por voz</string>
-    <string name="set_voice_unsupported">Whisper Tiny necesita un teléfono ARM de 64 bits (arm64-v8a).</string>
+    <string name="set_voice_unsupported">Whisper Tiny no se puede cargar en este dispositivo.</string>
     <string name="set_voice_ready">Listo. Toca el micrófono del teclado para dictar en inglés, en local.</string>
     <string name="set_voice_intro">Reconocimiento local con Whisper Tiny (~77 MB). Nada sale del teléfono.</string>
     <string name="set_mic_allowed">Permitido</string>
@@ -235,7 +301,7 @@
     <string name="action_pin">Fijar</string>
     <string name="action_unpin">Soltar</string>
     <string name="clip_empty_title">Nada copiado aún</string>
-    <string name="clip_empty_body">Copia texto en cualquier app y aparecerá aquí durante una hora. Fija lo que quieras guardar.</string>
+    <string name="clip_empty_body">Copia texto en cualquier app y aparecerá aquí; se eliminará una hora después de copiarlo. Fija lo que quieras guardar. Los códigos de un solo uso no se guardan.</string>
     <string name="clip_no_matches_title">Sin resultados</string>
     <string name="clip_no_matches_body">Nada coincide con «%1$s».</string>
     <plurals name="clips_saved">
@@ -281,6 +347,7 @@
     <string name="set_section_keys">Teclas</string>
     <string name="set_size_title">Tamaño del teclado</string>
     <string name="set_size_summary">Altura %1$d%% · Texto %2$d%% · Emoji %3$d%%</string>
+    <string name="percent">%1$d%%</string>
     <string name="set_size_preview">Vista previa</string>
     <string name="set_size_reset">Restablecer</string>
     <string name="set_voice_summary_ready">Listo · inglés, en el dispositivo</string>
@@ -299,4 +366,5 @@
     <string name="color_hex">Color hex</string>
     <string name="color_current">Actual</string>
     <string name="color_new">Nuevo</string>
+    <string name="swatch_selected">%1$s, seleccionado</string>
 </resources>
