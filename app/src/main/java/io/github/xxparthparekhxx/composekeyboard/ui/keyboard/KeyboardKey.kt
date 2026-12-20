@@ -45,8 +45,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -298,26 +298,30 @@ fun KeyboardKey(
         }
 
         val keyCornerRadius = if (mode == KeyboardMode.NUMPAD) 14.dp else 8.dp
+        val keyShape = remember(keyCornerRadius) { RoundedCornerShape(keyCornerRadius) }
 
         // Main key surface
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .scale(scale)
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
                 .shadow(
                     elevation = if (isPressed) 1.dp else 2.dp,
-                    shape = RoundedCornerShape(keyCornerRadius),
+                    shape = keyShape,
                     spotColor = colors.keyShadow,
                     ambientColor = colors.keyShadow
                 )
-                .clip(RoundedCornerShape(keyCornerRadius))
+                .clip(keyShape)
                 .background(if (isPressed) pressedBg else bg)
                 .then(
                     if (shiftOn) {
                         Modifier.border(
                             width = 1.5.dp,
                             color = keyMarkColor(colors),
-                            shape = RoundedCornerShape(keyCornerRadius)
+                            shape = keyShape
                         )
                     } else {
                         Modifier

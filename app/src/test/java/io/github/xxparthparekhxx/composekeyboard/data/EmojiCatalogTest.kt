@@ -38,6 +38,19 @@ class EmojiCatalogTest {
     }
 
     @Test
+    fun parse_handlesWhitespaceAndRejectsMalformedCodePoints() {
+        val input = """
+            # group: Test
+            1F469     200D  1F4BB ; fully-qualified # 👩‍💻 E4.0 woman technologist
+            ZZZZ ; fully-qualified # ? E1.0 malformed
+        """.trimIndent()
+
+        val entries = EmojiCatalog.parse(input)
+
+        assertEquals(listOf("👩‍💻"), entries.map { it.emoji })
+    }
+
+    @Test
     fun categoriesFrom_preserveUnicodeGroupOrder() {
         val cats = EmojiCatalog.categoriesFrom(EmojiCatalog.parse(sample))
         assertEquals(listOf("Smileys & Emotion", "People & Body", "Flags"), cats.map { it.name })

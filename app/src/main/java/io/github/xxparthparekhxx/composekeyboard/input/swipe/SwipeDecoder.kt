@@ -187,6 +187,7 @@ object SwipeDecoder {
         // interior ones must be met in order, without ever walking backwards.
         val first = letters[0].toInt()
         var drift = max(0f, dist(px[0], py[0], cx[first], cy[first]) / unit - TUNNEL)
+        val corridorSquared = corridor * corridor
 
         var cursor = 0
         for (i in 1 until length - 1) {
@@ -195,31 +196,36 @@ object SwipeDecoder {
             val ky = cy[key]
 
             var hit = -1
-            var hitDistance = 0f
+            var hitDistanceSquared = Float.POSITIVE_INFINITY
             var j = cursor
             while (j < n) {
-                val d = dist(px[j], py[j], kx, ky)
-                if (d <= corridor) {
+                val dx = px[j] - kx
+                val dy = py[j] - ky
+                val distanceSquared = dx * dx + dy * dy
+                if (distanceSquared <= corridorSquared) {
                     hit = j
-                    hitDistance = d
+                    hitDistanceSquared = distanceSquared
                     break
                 }
                 j++
             }
             if (hit < 0) return REJECTED
 
-            // Slide forward to the closest approach so the drift charge reflects
-            // how near the finger actually came, not merely where it entered.
+            // Slide forward to the closest approach using squared distances.
+            // Rejected samples stay on the cheap comparison path; only the
+            // closest hit pays for a square root.
             var m = hit + 1
             while (m < n) {
-                val d = dist(px[m], py[m], kx, ky)
-                if (d >= hitDistance) break
-                hitDistance = d
+                val dx = px[m] - kx
+                val dy = py[m] - ky
+                val distanceSquared = dx * dx + dy * dy
+                if (distanceSquared >= hitDistanceSquared) break
+                hitDistanceSquared = distanceSquared
                 hit = m
                 m++
             }
 
-            drift += max(0f, hitDistance / unit - TUNNEL)
+            drift += max(0f, sqrt(hitDistanceSquared) / unit - TUNNEL)
             cursor = hit
         }
 
@@ -228,11 +234,14 @@ object SwipeDecoder {
         val locationCost = drift / length
 
         // --- Pivot coverage --------------------------------------------------
+        val pivotRadiusSquared = pivotRadius * pivotRadius
         for (p in pivots) {
             var explained = false
             for (i in 0 until length) {
                 val key = letters[i].toInt()
-                if (dist(px[p], py[p], cx[key], cy[key]) <= pivotRadius) {
+                val dx = px[p] - cx[key]
+                val dy = py[p] - cy[key]
+                if (dx * dx + dy * dy <= pivotRadiusSquared) {
                     explained = true
                     break
                 }

@@ -197,10 +197,12 @@ object EmojiCatalog {
         }.toMap()
     }
 
-    internal fun parse(text: String): List<EmojiEntry> {
+    internal fun parse(text: String): List<EmojiEntry> = parseLines(text.lineSequence())
+
+    private fun parseLines(lines: Sequence<String>): List<EmojiEntry> {
         val out = ArrayList<EmojiEntry>(2000)
         var group = ""
-        for (raw in text.lineSequence()) {
+        for (raw in lines) {
             val line = raw.trim()
             if (line.startsWith("# group:")) {
                 group = line.removePrefix("# group:").trim()
@@ -220,7 +222,7 @@ object EmojiCatalog {
             val comment = line.substring(hash + 1).trim()
             val name = NAME_REGEX.find(comment)?.groupValues?.get(1)?.lowercase() ?: continue
             val version = VERSION_REGEX.find(comment)?.groupValues?.get(1) ?: ""
-            val emoji = String(cps.toIntArray(), 0, cps.size)
+            val emoji = String(cps, 0, cps.size)
             out.add(EmojiEntry(emoji, name, group.ifEmpty { "Symbols" }, version))
         }
         return out
@@ -242,8 +244,7 @@ object EmojiCatalog {
 
     private fun load(context: Context): Snapshot {
         return try {
-            val text = context.assets.open(ASSET_NAME).bufferedReader().use { it.readText() }
-            val entries = parse(text)
+            val entries = context.assets.open(ASSET_NAME).bufferedReader().useLines(::parseLines)
             maybeInitEmojiCompat(context)
             loadSpanishKeywords(context.applicationContext)
             if (entries.isEmpty()) fallbackSnapshot() else buildSnapshot(entries, Build.VERSION.SDK_INT)
@@ -285,15 +286,27 @@ object EmojiCatalog {
         return Snapshot(entries, EmojiData.categories)
     }
 
-    private fun parseCodePoints(hexField: String): List<Int>? {
-        val parts = hexField.trim().split(Regex("\\s+"))
-        if (parts.isEmpty() || parts[0].isEmpty()) return null
-        val cps = ArrayList<Int>(parts.size)
-        for (part in parts) {
-            val cp = part.toIntOrNull(16) ?: return null
-            cps.add(cp)
+    private fun parseCodePoints(hexField: String): IntArray? {
+        val cps = IntArray(hexField.length / 2 + 1)
+        var count = 0
+        var index = 0
+        while (index < hexField.length) {
+            while (index < hexField.length && hexField[index].isWhitespace()) index++
+            if (index >= hexField.length) break
+
+            var codePoint = 0
+            var digits = 0
+            while (index < hexField.length && !hexField[index].isWhitespace()) {
+                val digit = hexField[index].digitToIntOrNull(16) ?: return null
+                codePoint = codePoint * 16 + digit
+                if (codePoint > Character.MAX_CODE_POINT) return null
+                digits++
+                index++
+            }
+            if (digits == 0) return null
+            cps[count++] = codePoint
         }
-        return cps
+        return if (count == 0) null else cps.copyOf(count)
     }
 
     /** Compares two "major.minor" emoji versions; negative if a < b. */

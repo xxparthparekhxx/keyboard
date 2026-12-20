@@ -172,8 +172,7 @@ class SwipeController(
         val shouldDecode = decode && wasSwiping && !tooShort
 
         val raw = if (shouldDecode) path.snapshot() else null
-        val sampled = if (shouldDecode) path.sample(SwipeDecoder.SAMPLES) else null
-        val keyMap = if (sampled != null) geometry.snapshot() else null
+        val keyMap = if (raw != null) geometry.snapshot() else null
 
         path.clear()
         isSwiping = false
@@ -186,11 +185,11 @@ class SwipeController(
         // key back to the keyboard, which commits its letter.
         if (tooShort) onShortGesture(gestureStartKey)
 
-        if (raw == null || sampled == null || keyMap == null) return
+        if (raw == null || keyMap == null) return
 
         pendingSteps.add {
             val words = withContext(Dispatchers.Default) {
-                rank(raw, sampled, keyMap, MAX_SUGGESTIONS)
+                rank(raw, keyMap, MAX_SUGGESTIONS)
             }
             if (words.isNotEmpty()) onResult(words)
         }
@@ -290,17 +289,18 @@ class SwipeController(
      * makes its shape matching speed-invariant.
      */
     private fun rank(
-        raw: SwipeTrace?,
-        sampled: SampledSwipe?,
+        raw: SwipeTrace,
         keyMap: SwipeKeyMap,
         maxResults: Int
     ): List<String> {
         val model = neural
-        if (model != null && raw != null) {
+        if (model != null) {
             val words = model.decode(raw, keyMap, maxResults)
             if (words.isNotEmpty()) return words
         }
-        if (sampled == null) return emptyList()
+        // Arc-length sampling is only needed by the geometric fallback. Keep
+        // it off the Main thread and skip it entirely when neural decode wins.
+        val sampled = raw.sample(SwipeDecoder.SAMPLES) ?: return emptyList()
         return SwipeDecoder.decode(sampled, keyMap, dictionary, maxResults)
     }
 

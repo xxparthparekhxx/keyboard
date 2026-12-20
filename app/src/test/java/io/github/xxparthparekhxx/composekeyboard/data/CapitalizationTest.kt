@@ -41,6 +41,14 @@ class CapitalizationTest {
     }
 
     @Test
+    fun shouldQueryCursorCaps_skipsBinderReadWhenSettingOrFieldDisallowsCaps() {
+        assertTrue(Capitalization.shouldQueryCursorCaps(true, true))
+        assertFalse(Capitalization.shouldQueryCursorCaps(false, true))
+        assertFalse(Capitalization.shouldQueryCursorCaps(true, false))
+        assertFalse(Capitalization.shouldQueryCursorCaps(false, false))
+    }
+
+    @Test
     fun wantsShift_followsCursorNotJustFieldType() {
         // Mid-sentence / mid-word: field allows caps, but the cursor does not.
         assertFalse(Capitalization.wantsShift(true, true, cursorCapsMode = 0))

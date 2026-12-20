@@ -37,6 +37,10 @@ object Capitalization {
                 inputType and InputType.TYPE_TEXT_FLAG_CAP_SENTENCES != 0
     }
 
+    /** True only when querying the host editor can affect auto-capitalization. */
+    fun shouldQueryCursorCaps(autoCapsEnabled: Boolean, fieldAllowsCaps: Boolean): Boolean =
+        autoCapsEnabled && fieldAllowsCaps
+
     /**
      * Whether the next letter should be shifted, given the user's setting, the
      * field type, and the editor's current [cursorCapsMode] (0 = no caps).
