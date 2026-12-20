@@ -1728,6 +1728,19 @@ class ComposeInputMethodServiceTest {
     // ---------------------------------------------------------------------
 
     @Test
+    fun commitDictation_afterInputViewHides_doesNotCommitIntoTheField() {
+        val fake = FakeInputConnection()
+        val info = textFieldInfo(caret = 0)
+        attachInput(fake, info)
+        service.onStartInputView(info, false)
+
+        service.onFinishInputView(true)
+        service.commitDictation("late dictation ")
+
+        assertEquals("", fake.text)
+    }
+
+    @Test
     fun commitDictation_midSentence_addsTheSpaceAndLowercasesTheFirstLetter() {
         val fake = FakeInputConnection()
         val info = textFieldInfo(caret = 0)

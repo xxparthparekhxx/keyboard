@@ -136,6 +136,17 @@ class ClipboardHistoryManagerTest {
         )
         val kept = ClipboardHistoryManager.dropExpired(items, now).map { it.id }
         org.junit.Assert.assertEquals(listOf("fresh", "edge", "pinned", "future"), kept)
+
+        val tooFarInFuture = listOf(
+            ClipboardItem(
+                id = "future-expired",
+                text = "future",
+                timestamp = now + 2 * ClipboardHistoryManager.UNPINNED_TTL_MS
+            )
+        )
+        org.junit.Assert.assertTrue(
+            ClipboardHistoryManager.dropExpired(tooFarInFuture, now).isEmpty()
+        )
     }
 
     /**

@@ -87,6 +87,9 @@ internal class VoiceRecorder(private val cacheDir: File) : RecorderSession {
     private val samples = ShortArray(WavPcm.SAMPLE_RATE * MAX_SECONDS)
 
     @Volatile
+    private var activeRecorder: AudioRecord? = null
+
+    @Volatile
     private var sampleCount: Int = 0
 
     @SuppressLint("MissingPermission")
@@ -98,7 +101,7 @@ internal class VoiceRecorder(private val cacheDir: File) : RecorderSession {
             AudioFormat.CHANNEL_IN_MONO,
             AudioFormat.ENCODING_PCM_16BIT
         )
-        val bufferSize = max(minBuf, WavPcm.SAMPLE_RATE)
+        val bufferSize = max(minBuf, INTERNAL_BUFFER_BYTES)
         val recorder = try {
             AudioRecord(
                 MediaRecorder.AudioSource.VOICE_RECOGNITION,
@@ -118,7 +121,10 @@ internal class VoiceRecorder(private val cacheDir: File) : RecorderSession {
             throw IllegalStateException("Microphone is not available")
         }
 
-        val chunk = ShortArray(bufferSize / 2)
+        // Keep read requests short (50 ms) even when AudioRecord's internal
+        // buffer must be much larger for the device's minimum buffer size.
+        val chunk = ShortArray(READ_CHUNK_SAMPLES)
+        activeRecorder = recorder
         recorder.startRecording()
         try {
             while (recording.get() && sampleCount < samples.size) {
@@ -134,6 +140,7 @@ internal class VoiceRecorder(private val cacheDir: File) : RecorderSession {
             try {
                 recorder.stop()
             } catch (_: Exception) { }
+            activeRecorder = null
             recorder.release()
             recording.set(false)
         }
@@ -141,6 +148,16 @@ internal class VoiceRecorder(private val cacheDir: File) : RecorderSession {
 
     override fun stop() {
         recording.set(false)
+        // stop() interrupts a blocking READ_BLOCKING read; just flipping the
+        // atomic flag can otherwise leave this call waiting for a full buffer.
+        val active = activeRecorder ?: return
+        try {
+            if (active.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                active.stop()
+            }
+        } catch (_: IllegalStateException) {
+            // The recording thread may already be in its own cleanup path.
+        }
     }
 
     override fun writeWav(): File {
@@ -148,7 +165,7 @@ internal class VoiceRecorder(private val cacheDir: File) : RecorderSession {
         // the clip it was given, never the one a later dictation wrote (V1).
         sweepStaleRecordings()
         val file = File.createTempFile(FILE_PREFIX, FILE_SUFFIX, cacheDir)
-        WavPcm.writeMono16(file, samples.copyOf(sampleCount))
+        WavPcm.writeMono16(file, samples, sampleCount)
         return file
     }
 
@@ -197,6 +214,8 @@ internal class VoiceRecorder(private val cacheDir: File) : RecorderSession {
         /** Every recording is written to its own voice-*.wav in the cache dir. */
         private const val FILE_PREFIX = "voice-"
         private const val FILE_SUFFIX = ".wav"
+        internal const val READ_CHUNK_SAMPLES = WavPcm.SAMPLE_RATE / 20 // 50 ms
+        private const val INTERNAL_BUFFER_BYTES = WavPcm.SAMPLE_RATE
 
         /**
          * Age at which a recording counts as a killed process's leftover. A clip

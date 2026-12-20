@@ -9,6 +9,7 @@ import androidx.compose.ui.geometry.Offset
 import io.github.xxparthparekhxx.composekeyboard.data.SwipeDictionary
 import io.github.xxparthparekhxx.composekeyboard.input.swipe.nn.SwipeNeuralDecoder
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -209,12 +210,18 @@ class SwipeController(
             // A dead (cancelled) owner has not released its slot yet; the
             // CAS replaces it. Losing the CAS means another thread (in
             // practice another Unconfined resumption) just claimed it.
-            if (chainOwner.compareAndSet(owner, startChain())) return
+            val candidate = startChain()
+            if (chainOwner.compareAndSet(owner, candidate)) {
+                candidate.start()
+                return
+            }
+            // A losing candidate is lazy, so it has not consumed a queue item.
+            candidate.cancel()
         }
     }
 
     private fun startChain(): Job {
-        return scope.launch {
+        return scope.launch(start = CoroutineStart.LAZY) {
             try {
                 while (true) {
                     val step = pendingSteps.poll() ?: break

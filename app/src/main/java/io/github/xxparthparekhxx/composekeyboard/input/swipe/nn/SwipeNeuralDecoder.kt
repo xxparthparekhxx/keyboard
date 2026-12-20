@@ -25,13 +25,10 @@ import io.github.xxparthparekhxx.composekeyboard.input.swipe.SwipeTrace
  * *time*, via a 60 Hz intermediate) and the normalization box.
  *
  * MODEL ASSET: [SwipeNet] is castfile-compiled Kotlin ([GeneratedSwipeEncoder]) and reads the weights blob
- * `app/src/main/assets/swipe_encoder.castfile.bin`, which `castfile compile swipe_encoder.onnx --target kotlin`
- * writes beside the class. The older hand-written format `swipe_encoder.bin` (below) is still what
- * `ml/tools/export_weights.py` produces and what `ml/tests` check. To re-train or export updated weights:
- *
- * 1. Train the model using the ML pipeline in `ml/` (requires Python/PyTorch)
- * 2. Export weights using `ml/tools/export_weights.py` (outputs `swipe_encoder.bin`)
- * 3. Copy the generated file to `app/src/main/assets/swipe_encoder.bin`
+ * `app/src/main/assets/swipe_encoder.castfile.bin`, generated from the ONNX export.
+ * The older `swipe_encoder.bin` format is an ML-only artifact at
+ * `ml/fixtures/swipe_encoder.bin`; it is not loaded by the Android app. To refresh
+ * that artifact, train in `ml/` and run `ml/tools/export_weights.py` from that directory.
  *
  * If the asset is ever missing or fails to load, the decoder gracefully falls back to the geometric path
  * (see [SwipeController.rank]), which provides functional swipe typing
@@ -126,7 +123,7 @@ class SwipeNeuralDecoder internal constructor(
     private val results = arrayOfNulls<String>(MAX_RESULTS)
     private val scores = FloatArray(MAX_RESULTS)
 
-    private var basis: FloatArray? = null
+    private var keyCentres: FloatArray? = null
     private var basisKey = 0
 
     /**
@@ -143,8 +140,8 @@ class SwipeNeuralDecoder internal constructor(
         if (!resampleUniformTime(trace, keys)) return emptyList()
 
         val started = if (LOG_TIMING) System.nanoTime() else 0L
-        val phi = basisFor(keys)
-        net.forward(xy, phi)
+        val centres = keyCentresFor(keys)
+        net.forward(xy, centres)
         val encoded = if (LOG_TIMING) System.nanoTime() else 0L
 
         val n = beam.search(net.emissions, BEAM_WIDTH, results, scores)
@@ -169,9 +166,9 @@ class SwipeNeuralDecoder internal constructor(
      * (the view bounds, say) would shift the whole gesture relative to where the
      * model expects the keyboard to be.
      */
-    private fun basisFor(keys: SwipeKeyMap): FloatArray {
+    private fun keyCentresFor(keys: SwipeKeyMap): FloatArray {
         val hash = keys.layoutHash()
-        val cached = basis
+        val cached = keyCentres
         if (cached != null && hash == basisKey) return cached
 
         val box = keys.letterBounds()
@@ -181,8 +178,8 @@ class SwipeNeuralDecoder internal constructor(
             keyX[i] = (keys.centerX[i] - box[0]) * invW
             keyY[i] = (keys.centerY[i] - box[1]) * invH
         }
-        val built = SwipeNet.basisFor(keyX, keyY)
-        basis = built
+        val built = SwipeNet.keyCentresFor(keyX, keyY)
+        keyCentres = built
         basisKey = hash
         return built
     }
@@ -215,7 +212,9 @@ class SwipeNeuralDecoder internal constructor(
         // Grid size in double, as `ml/swipe/preprocess.py` computes it: in
         // float32 a 1050 ms gesture lands at 62.999... intervals and loses a
         // point, which shifts every output sample by ~0.3% of the keyboard.
-        val n60 = ((durationMs / 1000.0 * RESAMPLE_HZ).toInt() + 1).coerceAtLeast(2)
+        val n60 = ((durationMs / 1000.0 * RESAMPLE_HZ).toInt() + 1)
+            .coerceAtLeast(2)
+            .coerceAtMost(MAX_INTERMEDIATE_SAMPLES)
         if (x60.size < n60) {
             x60 = FloatArray(n60)
             y60 = FloatArray(n60)
@@ -256,6 +255,7 @@ class SwipeNeuralDecoder internal constructor(
         /** Flip on to get per-gesture latency in logcat. */
         private const val LOG_TIMING = false
         private const val RESAMPLE_HZ = SwipeConstants.RESAMPLE_HZ
+        internal const val MAX_INTERMEDIATE_SAMPLES = 512
         private const val MAX_RESULTS = 8
 
         /**

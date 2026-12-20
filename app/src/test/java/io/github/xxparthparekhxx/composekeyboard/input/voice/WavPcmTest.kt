@@ -31,6 +31,23 @@ class WavPcmTest {
     }
 
     @Test
+    fun writeMono16_streamsOnlyTheRequestedSamplePrefix() {
+        val dir = createTempDirectory("wav-pcm-prefix").toFile()
+        val file = File(dir, "clip.wav")
+        val samples = shortArrayOf(1, -1, 32767, -32768)
+        WavPcm.writeMono16(file, samples, sampleCount = 2)
+
+        val bytes = file.readBytes()
+        assertEquals(48, bytes.size)
+        val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+        buffer.position(40)
+        assertEquals(4, buffer.int)
+        assertEquals(1.toShort(), buffer.short)
+        assertEquals((-1).toShort(), buffer.short)
+        dir.deleteRecursively()
+    }
+
+    @Test
     fun modelFile_isInvalidUntilLargeEnough() {
         val dir = createTempDirectory("whisper-model").toFile()
         val missing = File(dir, "missing.bin")

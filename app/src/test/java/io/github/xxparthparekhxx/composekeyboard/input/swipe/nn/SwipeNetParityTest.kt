@@ -103,9 +103,9 @@ class SwipeNetParityTest {
         }
         val keyX = FloatArray(26) { ref.keys[it * 2] }
         val keyY = FloatArray(26) { ref.keys[it * 2 + 1] }
-        val basis = SwipeNet.basisFor(keyX, keyY)
+        val keyCentres = SwipeNet.keyCentresFor(keyX, keyY)
 
-        net.forward(xy, basis)
+        net.forward(xy, keyCentres)
 
         // --- emissions (logp): the headline assertion; covers the whole trunk ---
         var maxErr = 0f

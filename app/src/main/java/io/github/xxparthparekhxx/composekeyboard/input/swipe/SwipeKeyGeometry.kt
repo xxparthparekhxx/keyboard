@@ -85,19 +85,42 @@ class SwipeKeyGeometry {
      * as "not a letter" and swallow the start of a gesture.
      */
     fun letterAt(position: Offset): Int {
+        var exact = -1
+        var exactDistance = Float.MAX_VALUE
+        var slop = -1
+        var slopDistance = Float.MAX_VALUE
+        val px = position.x
+        val py = position.y
+
         for (i in 0 until ALPHABET) {
             if (!placed[i]) continue
-            val halfW = widths[i] / 2f + HIT_SLOP_PX
-            val halfH = heights[i] / 2f + HIT_SLOP_PX
             val cx = winX[i] - originX
             val cy = winY[i] - originY
-            if (position.x >= cx - halfW && position.x <= cx + halfW &&
-                position.y >= cy - halfH && position.y <= cy + halfH
-            ) {
-                return i
+            val dx = px - cx
+            val dy = py - cy
+            val distanceSquared = dx * dx + dy * dy
+            val halfW = widths[i] / 2f
+            val halfH = heights[i] / 2f
+            val withinExact = px >= cx - halfW && px <= cx + halfW &&
+                py >= cy - halfH && py <= cy + halfH
+            if (withinExact) {
+                if (distanceSquared < exactDistance) {
+                    exactDistance = distanceSquared
+                    exact = i
+                }
+                continue
+            }
+
+            val withinSlop = px >= cx - halfW - HIT_SLOP_PX &&
+                px <= cx + halfW + HIT_SLOP_PX &&
+                py >= cy - halfH - HIT_SLOP_PX &&
+                py <= cy + halfH + HIT_SLOP_PX
+            if (withinSlop && distanceSquared < slopDistance) {
+                slopDistance = distanceSquared
+                slop = i
             }
         }
-        return -1
+        return if (exact >= 0) exact else slop
     }
 
     /** Immutable copy for the decoder, which runs off the main thread. */

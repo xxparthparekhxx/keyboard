@@ -81,11 +81,13 @@ class SwipeKeyMap(
     fun layoutHash(): Int {
         var h = 17
         for (i in 0 until ALPHABET) {
+            h = h * 31 + if (placed[i]) 1 else 0
             if (!placed[i]) continue
             h = h * 31 + centerX[i].toRawBits()
             h = h * 31 + centerY[i].toRawBits()
         }
-        return h * 31 + keyWidth.toRawBits()
+        h = h * 31 + keyWidth.toRawBits()
+        return h * 31 + keyHeight.toRawBits()
     }
 
     private var bounds: FloatArray? = null

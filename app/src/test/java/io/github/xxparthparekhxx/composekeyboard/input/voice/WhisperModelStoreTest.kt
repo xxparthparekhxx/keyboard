@@ -27,6 +27,13 @@ class WhisperModelStoreTest {
     }
 
     @Test
+    fun freeSpace_doesNotTreatAFullExistingFilesystemAsUnlimited() {
+        assertEquals(0L, WhisperModelStore.reportedFreeSpace(directoryExists = true, usableSpace = 0L))
+        assertEquals(1L, WhisperModelStore.reportedFreeSpace(directoryExists = true, usableSpace = 1L))
+        assertEquals(Long.MAX_VALUE, WhisperModelStore.reportedFreeSpace(directoryExists = false, usableSpace = 0L))
+    }
+
+    @Test
     fun expectedHash_isWellFormedSha256() {
         assertTrue(
             WhisperModelStore.EXPECTED_SHA256.matches(Regex("[0-9a-f]{64}"))

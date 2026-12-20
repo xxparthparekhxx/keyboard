@@ -174,6 +174,29 @@ class NextWordPredictorTest {
         )
     }
 
+    @Test
+    fun contextEviction_keepsTheMostRecentlyLearnedContextUsable() {
+        val p = predictor()
+        fun contextWord(index: Int): String {
+            var value = index
+            var suffix = ""
+            do {
+                suffix = ('a' + value % 26) + suffix
+                value /= 26
+            } while (value > 0)
+            return "context$suffix"
+        }
+
+        var last = ""
+        repeat(NextWordPredictor.MAX_CONTEXTS + 1) { index ->
+            last = contextWord(index)
+            p.learn(last, "follower")
+        }
+        p.learn(last, "follower")
+
+        assertEquals(listOf("follower"), p.predict(last))
+    }
+
     // --- S7: overlapping saves ---
 
     @Test

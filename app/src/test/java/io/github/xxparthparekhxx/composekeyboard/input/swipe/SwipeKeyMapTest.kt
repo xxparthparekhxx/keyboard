@@ -57,12 +57,25 @@ class SwipeKeyMapTest {
     }
 
     @Test
-    fun layoutHash_stableForSameGeometry() {
-        val a = uniformMap()
-        val b = uniformMap()
-        assertEquals(a.layoutHash(), b.layoutHash())
+    fun layoutHash_includesKeyHeightAndPlacementMask() {
+        val base = uniformMap()
+        assertEquals(base.layoutHash(), uniformMap().layoutHash())
 
-        b.centerX[0] = 999f
-        assertTrue(a.layoutHash() != b.layoutHash())
+        val differentHeight = SwipeKeyMap(
+            base.centerX.copyOf(), base.centerY.copyOf(), base.placed.copyOf(),
+            base.keyWidth, base.keyHeight + 1f
+        )
+        assertTrue(base.layoutHash() != differentHeight.layoutHash())
+
+        val differentPlacement = SwipeKeyMap(
+            base.centerX.copyOf(), base.centerY.copyOf(),
+            base.placed.copyOf().apply { this[0] = false },
+            base.keyWidth, base.keyHeight
+        )
+        assertTrue(base.layoutHash() != differentPlacement.layoutHash())
+
+        val differentCentre = uniformMap()
+        differentCentre.centerX[0] = 999f
+        assertTrue(base.layoutHash() != differentCentre.layoutHash())
     }
 }

@@ -14,7 +14,8 @@
 set -euo pipefail
 
 REPO_ID="${1:-xxparthparekhxx/compose-keyboard-swipe-encoder}"
-ASSETS_DIR="app/src/main/assets"
+ENCODER_FILE="ml/fixtures/swipe_encoder.bin"
+LEXICON_FILE="app/src/main/assets/swipe_words.txt"
 MODEL_CARD="ml/MODEL_CARD.md"
 
 echo "╔════════════════════════════════════════════════════════╗"
@@ -35,14 +36,14 @@ else
 fi
 
 # Check that the files exist
-if [ ! -f "$ASSETS_DIR/swipe_encoder.bin" ]; then
-    echo "❌ $ASSETS_DIR/swipe_encoder.bin not found."
+if [ ! -f "$ENCODER_FILE" ]; then
+    echo "❌ $ENCODER_FILE not found."
     echo "   Run the export first: python ml/tools/export_weights.py"
     exit 1
 fi
 
-if [ ! -f "$ASSETS_DIR/swipe_words.txt" ]; then
-    echo "❌ $ASSETS_DIR/swipe_words.txt not found."
+if [ ! -f "$LEXICON_FILE" ]; then
+    echo "❌ $LEXICON_FILE not found."
     exit 1
 fi
 
@@ -55,12 +56,12 @@ echo "📄 Uploading model card..."
 $HF_CMD upload "$REPO_ID" "$MODEL_CARD" README.md --repo-type model
 
 # Upload the encoder weights
-echo "🧠 Uploading swipe_encoder.bin ($(du -h "$ASSETS_DIR/swipe_encoder.bin" | cut -f1))..."
-$HF_CMD upload "$REPO_ID" "$ASSETS_DIR/swipe_encoder.bin" swipe_encoder.bin --repo-type model
+echo "🧠 Uploading swipe_encoder.bin ($(du -h "$ENCODER_FILE" | cut -f1))..."
+$HF_CMD upload "$REPO_ID" "$ENCODER_FILE" swipe_encoder.bin --repo-type model
 
 # Upload the lexicon
-echo "📖 Uploading swipe_words.txt ($(du -h "$ASSETS_DIR/swipe_words.txt" | cut -f1))..."
-$HF_CMD upload "$REPO_ID" "$ASSETS_DIR/swipe_words.txt" swipe_words.txt --repo-type model
+echo "📖 Uploading swipe_words.txt ($(du -h "$LEXICON_FILE" | cut -f1))..."
+$HF_CMD upload "$REPO_ID" "$LEXICON_FILE" swipe_words.txt --repo-type model
 
 echo ""
 echo "✅ Upload complete!"

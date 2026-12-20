@@ -379,9 +379,18 @@ fun KeyboardKey(
                                     }
                                 }
                             }
-                            val released = tryAwaitRelease()
-                            longPressJob.cancel()
-                            repeatJob?.cancel()
+                            val released = try {
+                                tryAwaitRelease()
+                            } finally {
+                                // pointerInput can be cancelled by a layout/key-mode
+                                // change while the finger is still down. Always stop
+                                // jobs launched in the longer-lived composition scope.
+                                longPressJob.cancel()
+                                repeatJob?.cancel()
+                                isPressed = false
+                                isLongPressed = false
+                                longPressOpenedPicker = false
+                            }
                             if (released && !repeated) {
                                 val alternate = heldAlternate
                                 when {
@@ -393,9 +402,6 @@ fun KeyboardKey(
                                     else -> currentOnKeyPress(key.type)
                                 }
                             }
-                            isPressed = false
-                            isLongPressed = false
-                            longPressOpenedPicker = false
                         }
                     )
                 },

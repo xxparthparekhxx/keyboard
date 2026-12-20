@@ -90,14 +90,14 @@ CTC blank semantics solve this: extending a prefix by the character it already e
 
 ## Download & Usage
 
-### For Compose Keyboard Users
+### For ML development and export tests
 
-Download the weights into the app's assets directory:
+Download the training/export weights into the ML fixtures directory. These legacy-format weights are not loaded by the Android app; the app uses the separately compiled `swipe_encoder.castfile.bin` runtime asset:
 
 ```bash
 # Using curl
 curl -L https://huggingface.co/xxparthparekhxx/compose-keyboard-swipe-encoder/resolve/main/swipe_encoder.bin \
-  -o app/src/main/assets/swipe_encoder.bin
+  -o ml/fixtures/swipe_encoder.bin
 
 curl -L https://huggingface.co/xxparthparekhxx/compose-keyboard-swipe-encoder/resolve/main/swipe_words.txt \
   -o app/src/main/assets/swipe_words.txt
@@ -107,8 +107,8 @@ curl -L https://huggingface.co/xxparthparekhxx/compose-keyboard-swipe-encoder/re
 # Using huggingface-cli
 pip install huggingface_hub
 huggingface-cli download xxparthparekhxx/compose-keyboard-swipe-encoder \
-  --local-dir app/src/main/assets/ \
-  --include "swipe_encoder.bin" "swipe_words.txt"
+  --local-dir ml/fixtures/ \
+  --include "swipe_encoder.bin"
 ```
 
 ```python
@@ -118,11 +118,11 @@ from huggingface_hub import hf_hub_download
 hf_hub_download(
     repo_id="xxparthparekhxx/compose-keyboard-swipe-encoder",
     filename="swipe_encoder.bin",
-    local_dir="app/src/main/assets/"
+    local_dir="ml/fixtures/"
 )
 ```
 
-Then build and install the keyboard — the neural decoder will automatically load the weights on startup. Without the weights file, the keyboard gracefully falls back to the geometric (SHARK²-family) decoder.
+These weights are for the Python export/parity pipeline. The Android app loads the compiled `swipe_encoder.castfile.bin` asset at startup; without that runtime asset it gracefully falls back to the geometric (SHARK²-family) decoder.
 
 ### Binary Format
 
