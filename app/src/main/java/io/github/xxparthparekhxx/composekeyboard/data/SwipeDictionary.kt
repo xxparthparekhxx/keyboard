@@ -44,7 +44,9 @@ class SwipeDictionary internal constructor(
     @Volatile
     private var buckets: Array<List<Entry>> = Array(ALPHABET) { emptyList() }
 
-    private val byWord = HashMap<String, Entry>(48_000)
+    // 150k shipped words / 0.75 load factor, rounded up by HashMap's
+    // table sizing, avoids repeated cold-start rehashes during load().
+    private val byWord = HashMap<String, Entry>(210_000)
 
     /** Words the user taught us, with the boost applied on top of the base score. */
     private val userBoosts = HashMap<String, Int>()
@@ -101,7 +103,7 @@ class SwipeDictionary internal constructor(
     fun load() {
         if (isLoaded) return
         val staging = Array(ALPHABET) { ArrayList<Entry>(2048) }
-        val stagingByWord = HashMap<String, Entry>(48_000)
+        val stagingByWord = HashMap<String, Entry>(210_000)
         val blocked = readBlockedWords()
         var loadFailed = false
         try {

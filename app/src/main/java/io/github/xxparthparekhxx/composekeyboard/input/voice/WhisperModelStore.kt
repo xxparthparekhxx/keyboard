@@ -130,19 +130,34 @@ class WhisperModelStore internal constructor(
                         }
                         val total = connection.contentLengthLong
                             .takeIf { it > 0 } ?: EXPECTED_BYTES
+                        val digest = MessageDigest.getInstance("SHA-256")
                         connection.inputStream.use { input ->
                             tmp.outputStream().use { output ->
                                 val buf = ByteArray(DEFAULT_BUFFER)
                                 var written = 0L
+                                var lastProgressFraction = 0f
+                                var lastProgressAtMs = System.nanoTime() / NANOS_PER_MILLI
                                 while (true) {
                                     coroutineContext.ensureActive()
                                     val n = input.read(buf)
                                     if (n <= 0) break
                                     output.write(buf, 0, n)
+                                    digest.update(buf, 0, n)
                                     written += n
                                     val fraction = (written.toFloat() / total.toFloat())
                                         .coerceIn(0f, 1f)
-                                    _state.value = WhisperModelState.Downloading(fraction)
+                                    val nowMs = System.nanoTime() / NANOS_PER_MILLI
+                                    if (shouldEmitProgress(
+                                            fraction,
+                                            lastProgressFraction,
+                                            nowMs,
+                                            lastProgressAtMs
+                                        )
+                                    ) {
+                                        _state.value = WhisperModelState.Downloading(fraction)
+                                        lastProgressFraction = fraction
+                                        lastProgressAtMs = nowMs
+                                    }
                                 }
                             }
                         }
@@ -150,7 +165,8 @@ class WhisperModelStore internal constructor(
                         if (tmp.length() != EXPECTED_BYTES) {
                             throw ModelStoreException(R.string.model_download_incomplete)
                         }
-                        if (!verifySha256(tmp)) {
+                        val actualSha256 = digest.digest().toHexString()
+                        if (!actualSha256.equals(EXPECTED_SHA256, ignoreCase = true)) {
                             throw ModelStoreException(R.string.model_integrity_failed)
                         }
                         if (target.exists()) target.delete()
@@ -266,6 +282,9 @@ class WhisperModelStore internal constructor(
         private const val DOWNLOAD_SPARE_BYTES = 10L * 1024 * 1024
         private const val DEFAULT_BUFFER = 64 * 1024
         private const val USER_AGENT = "ComposeKeyboard/1.2"
+        private const val NANOS_PER_MILLI = 1_000_000L
+        private const val PROGRESS_INTERVAL_MS = 100L
+        private const val PROGRESS_FRACTION_STEP = 0.005f
 
         /**
          * Cheap hot-path check: exact size only. Full SHA-256 runs once per
@@ -293,17 +312,18 @@ class WhisperModelStore internal constructor(
                     digest.update(buf, 0, n)
                 }
             }
-            return digest.digest().joinToString("") { "%02x".format(it) }
+            return digest.digest().toHexString()
         }
 
-        private fun verifySha256(file: File): Boolean {
-            return try {
-                sha256Of(file).equals(EXPECTED_SHA256, ignoreCase = true)
-            } catch (e: Exception) {
-                Log.e(TAG, "Hash verification failed", e)
-                false
-            }
-        }
+        internal fun shouldEmitProgress(
+            fraction: Float,
+            lastFraction: Float,
+            nowMs: Long,
+            lastAtMs: Long
+        ): Boolean =
+            fraction >= 1f ||
+                fraction - lastFraction >= PROGRESS_FRACTION_STEP ||
+                nowMs - lastAtMs >= PROGRESS_INTERVAL_MS
 
         @Volatile
         private var INSTANCE: WhisperModelStore? = null

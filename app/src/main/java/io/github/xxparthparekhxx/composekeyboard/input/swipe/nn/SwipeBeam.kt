@@ -30,20 +30,16 @@ class SwipeBeam(
     /** Word for each terminal node, parallel to [nodeWord]. */
     private val words: Array<String>,
     private val wordScore: IntArray,
-    /**
-     * Word → index into [words], for [bumpScore]. Built by [build], which runs
-     * off the main thread: [bumpScore] fires there for almost every word the
-     * user types, and a 150k-entry map does not belong in that path.
-     */
-    private val wordIndex: Map<String, Int>,
     private val childStart: IntArray,
     private val childLetter: ByteArray,
     private val childNode: IntArray,
     private val nodeWord: IntArray,
     /** For each word index, the next word sharing the same terminal node (-1 = end of chain). */
     private val nextSameNode: IntArray,
-    private val nodeDepth: ByteArray,
-    private val nodeLast: ByteArray
+    private val nodeDepth: IntArray,
+    private val nodeLast: ByteArray,
+    maxTrieDepth: Int,
+    maxWordLength: Int
 ) {
 
     private val nodeCount = nodeWord.size
@@ -68,6 +64,14 @@ class SwipeBeam(
 
     private val order = IntArray(MAX_FRONTIER)
     private val pruneScore = FloatArray(MAX_FRONTIER)
+    private val usedMapSlots = IntArray(MAX_FRONTIER)
+
+    // Recomputed only when callers use non-default scoring exponents. For the
+    // normal path these are populated once and reused across every swipe.
+    private val pruneScaleByDepth = FloatArray(maxTrieDepth + 1)
+    private val scoreScaleByLength = FloatArray(maxWordLength + 1)
+    private var cachedGammaPrune = Float.NaN
+    private var cachedGammaScore = Float.NaN
 
     /**
      * @param emissions log emissions, [t * 27 + k], blank at index 26.
@@ -90,6 +94,7 @@ class SwipeBeam(
         curBlank[0] = 0f
         curNon[0] = NEG_INF
 
+        ensureLengthScales(gammaPrune, gammaScore)
         val steps = emissions.size / STRIDE
         for (t in 0 until steps) {
             val base = t * STRIDE
@@ -143,9 +148,35 @@ class SwipeBeam(
      * into the lexicon, or the beam predates it) — a normal, silent no-op.
      */
     fun bumpScore(word: String, newScore: Int): Boolean {
-        val i = wordIndex[word] ?: return false
-        wordScore[i] = newScore
-        return true
+        // The compact trie already provides an O(word length) index. Walking
+        // it avoids building and retaining a second 150k-entry HashMap.
+        var node = 0
+        for (character in word) {
+            if (character !in 'a'..'z') continue
+            val letter = character - 'a'
+            var edge = childStart[node]
+            val end = childStart[node + 1]
+            var next = -1
+            while (edge < end) {
+                if (childLetter[edge].toInt() == letter) {
+                    next = childNode[edge]
+                    break
+                }
+                edge++
+            }
+            if (next < 0) return false
+            node = next
+        }
+
+        var wordAtNode = nodeWord[node]
+        while (wordAtNode >= 0) {
+            if (words[wordAtNode] == word) {
+                wordScore[wordAtNode] = newScore
+                return true
+            }
+            wordAtNode = nextSameNode[wordAtNode]
+        }
+        return false
     }
 
     private fun push(node: Int, pb: Float, pnb: Float) {
@@ -162,6 +193,7 @@ class SwipeBeam(
                 if (nxtSize >= MAX_FRONTIER) return    // frontier full; drop the tail
                 mapKey[h] = node
                 mapSlot[h] = nxtSize
+                usedMapSlots[nxtSize] = h
                 nxtNode[nxtSize] = node
                 nxtBlank[nxtSize] = pb
                 nxtNon[nxtSize] = pnb
@@ -172,7 +204,26 @@ class SwipeBeam(
         }
     }
 
-    private fun clearMap() = java.util.Arrays.fill(mapKey, -1)
+    private fun clearMap() {
+        for (i in 0 until nxtSize) mapKey[usedMapSlots[i]] = -1
+    }
+
+    private fun ensureLengthScales(gammaPrune: Float, gammaScore: Float) {
+        if (cachedGammaPrune != gammaPrune) {
+            for (depth in pruneScaleByDepth.indices) {
+                pruneScaleByDepth[depth] =
+                    if (depth <= 1) 1f else 1f / depth.toFloat().pow(gammaPrune)
+            }
+            cachedGammaPrune = gammaPrune
+        }
+        if (cachedGammaScore != gammaScore) {
+            for (length in scoreScaleByLength.indices) {
+                scoreScaleByLength[length] =
+                    if (length <= 1) 1f else 1f / length.toFloat().pow(gammaScore)
+            }
+            cachedGammaScore = gammaScore
+        }
+    }
 
     private fun prune(beamWidth: Int, gammaPrune: Float, betaPrune: Float) {
         if (nxtSize <= beamWidth) {
@@ -180,10 +231,10 @@ class SwipeBeam(
             return
         }
         for (i in 0 until nxtSize) {
-            val d = nodeDepth[nxtNode[i]].toInt()
+            val d = nodeDepth[nxtNode[i]]
             val s = logAddExp(nxtBlank[i], nxtNon[i])
-            val denom = if (d < 1) 1f else d.toFloat().pow(gammaPrune)
-            pruneScore[i] = s / denom + betaPrune * d
+            val scale = pruneScaleByDepth[d]
+            pruneScore[i] = s * scale + betaPrune * d
             order[i] = i
         }
         // partial selection: only the top `beamWidth` need to be in order
@@ -254,7 +305,8 @@ class SwipeBeam(
                 val word = words[wi]
                 val len = word.length
                 val ctc = logAddExp(curBlank[i], curNon[i])
-                val score = ctc / len.toFloat().pow(gammaScore) +
+                val scale = scoreScaleByLength[len]
+                val score = ctc * scale +
                     lambdaFreq * wordScore[wi] + betaLen * len
 
                 // insertion sort into the fixed-size result window
@@ -310,11 +362,12 @@ class SwipeBeam(
             var nodeCap = 1 shl 16
             var firstChild = IntArray(nodeCap) { -1 }
             var wordAt = IntArray(nodeCap) { -1 }
-            var depth = ByteArray(nodeCap)
+            var depth = IntArray(nodeCap)
             var last = ByteArray(nodeCap) { (-1).toByte() }
             // Indexed by word, not by node: a word's next spelling on the same path.
             val nextSameNode = IntArray(words.size) { -1 }
             var nodeCount = 1
+            var maxTrieDepth = 0
 
             var edgeCap = 1 shl 16
             var edgeLetter = ByteArray(edgeCap)
@@ -367,7 +420,8 @@ class SwipeBeam(
                     if (next < 0) {
                         if (nodeCount >= nodeCap) growNodes()
                         next = nodeCount++
-                        depth[next] = (d + 1).toByte()
+                        depth[next] = d + 1
+                        maxTrieDepth = maxOf(maxTrieDepth, d + 1)
                         last[next] = letter.toByte()
                         addChild(node, letter, next)
                     }
@@ -411,16 +465,15 @@ class SwipeBeam(
             return SwipeBeam(
                 words.toTypedArray(),
                 scores,
-                HashMap<String, Int>(words.size).apply {
-                    for (i in words.indices) put(words[i], i)
-                },
                 start,
                 cl,
                 cn,
                 wordAt.copyOf(nodeCount),
                 nextSameNode,
                 depth.copyOf(nodeCount),
-                last.copyOf(nodeCount)
+                last.copyOf(nodeCount),
+                maxTrieDepth,
+                words.maxOfOrNull { it.length } ?: 0
             )
         }
     }

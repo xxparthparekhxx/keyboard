@@ -63,6 +63,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.delay
@@ -283,15 +284,22 @@ class ComposeInputMethodService : InputMethodService(),
         // until it lands, which takes a fraction of the time it takes the user
         // to focus a field and start swiping.
         serviceScope.launch {
-            withContext(Dispatchers.IO) {
+            // The neural trie depends on the dictionary; next-word data and
+            // emoji assets are independent, so start all three loads together.
+            val dictionaryLoad = async(Dispatchers.IO) {
                 swipeDictionary.load()
-                nextWordPredictor.load()
-                EmojiCatalog.preload(this@ComposeInputMethodService)
             }
-            // The trie is built from the dictionary, so this has to follow it.
-            neuralDecoder.value = withContext(Dispatchers.IO) {
+            val decoderLoad = async(Dispatchers.IO) {
+                dictionaryLoad.await()
                 SwipeNeuralDecoder.load(this@ComposeInputMethodService, swipeDictionary)
             }
+            launch(Dispatchers.IO) {
+                nextWordPredictor.load()
+            }
+            launch(Dispatchers.IO) {
+                EmojiCatalog.preload(this@ComposeInputMethodService)
+            }
+            neuralDecoder.value = decoderLoad.await()
         }
     }
 
@@ -1619,6 +1627,12 @@ class ComposeInputMethodService : InputMethodService(),
      * mid-sentence stays lowercase, and a caret after ". " comes back in shift.
      */
     private fun refreshCursorCaps() {
+        val settings = preferences.settings.value
+        if (!Capitalization.shouldQueryCursorCaps(settings.autoCapitalization, fieldAllowsCaps)) {
+            cursorWantsShift = false
+            return
+        }
+
         val info = currentInputEditorInfo
         val capsMode = try {
             val ic = currentInputConnection
@@ -1631,7 +1645,7 @@ class ComposeInputMethodService : InputMethodService(),
             info?.initialCapsMode ?: 0
         }
         cursorWantsShift = Capitalization.wantsShift(
-            autoCapsEnabled = preferences.settings.value.autoCapitalization,
+            autoCapsEnabled = settings.autoCapitalization,
             fieldAllowsCaps = fieldAllowsCaps,
             cursorCapsMode = capsMode
         )

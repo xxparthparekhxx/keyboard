@@ -457,6 +457,7 @@ fun KeyboardScreen(
                     )
                 }
                 else -> {
+                    val trailDrawState = remember { SwipeTrailDrawState() }
                     val trailColor = colors.indicator.copy(alpha = 0.85f)
                     val trailWidth = with(LocalDensity.current) {
                         (8 * settings.heightMultiplier).dp.toPx()
@@ -481,7 +482,12 @@ fun KeyboardScreen(
                                 // animates in the draw phase alone, with no
                                 // recomposition and no relayout per frame.
                                 if (swipeController.trailVersion >= 0 && swipeController.isSwiping) {
-                                    drawSwipeTrail(swipeController.path, trailColor, trailWidth)
+                                    drawSwipeTrail(
+                                        swipeController.path,
+                                        trailColor,
+                                        trailWidth,
+                                        trailDrawState
+                                    )
                                 }
                             }
                     ) {

@@ -2,8 +2,11 @@ package io.github.xxparthparekhxx.composekeyboard.ui.keyboard
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import io.github.xxparthparekhxx.composekeyboard.input.swipe.SwipeConstants
 import io.github.xxparthparekhxx.composekeyboard.input.swipe.SwipeTrace
 import kotlin.math.pow
@@ -13,8 +16,29 @@ import kotlin.math.pow
  * UI operations run strictly on the Main thread.
  */
 private const val MAX_SMOOTH_POINTS = 512
-private val smoothX = FloatArray(MAX_SMOOTH_POINTS)
-private val smoothY = FloatArray(MAX_SMOOTH_POINTS)
+private const val TRAIL_ALPHA_BANDS = 12
+
+/**
+ * Drawing buffers belong to one remembered keyboard surface. This avoids
+ * class-load-time native Path allocation and prevents concurrent surfaces from
+ * mutating the same paths or spline arrays.
+ */
+internal class SwipeTrailDrawState {
+    val smoothX = FloatArray(MAX_SMOOTH_POINTS)
+    val smoothY = FloatArray(MAX_SMOOTH_POINTS)
+    val trailPaths = Array(TRAIL_ALPHA_BANDS) { Path() }
+    val trailBandUsed = BooleanArray(TRAIL_ALPHA_BANDS)
+    val easedWidths = FloatArray(TRAIL_ALPHA_BANDS)
+    val easedAlphas = FloatArray(TRAIL_ALPHA_BANDS)
+
+    init {
+        for (band in 0 until TRAIL_ALPHA_BANDS) {
+            val t = (band + 0.5f) / TRAIL_ALPHA_BANDS
+            easedWidths[band] = t.pow(1.5f)
+            easedAlphas[band] = t.pow(1.3f)
+        }
+    }
+}
 
 /**
  * Paints an authentic Gboard-style glide trail that smoothly follows the finger.
@@ -27,11 +51,16 @@ private val smoothY = FloatArray(MAX_SMOOTH_POINTS)
  * - Clean rounded fingertip cap.
  * - Zero allocations during frame drawing for smooth 120 FPS performance.
  */
-fun DrawScope.drawSwipeTrail(
+internal fun DrawScope.drawSwipeTrail(
     path: SwipeTrace,
     color: Color,
-    headWidth: Float
+    headWidth: Float,
+    state: SwipeTrailDrawState
 ) {
+    val smoothX = state.smoothX
+    val smoothY = state.smoothY
+    val trailPaths = state.trailPaths
+    val trailBandUsed = state.trailBandUsed
     val count = path.size
     if (count < 2) return
 
@@ -107,31 +136,49 @@ fun DrawScope.drawSwipeTrail(
     val totalSegments = smoothCount - 1
     val baseAlpha = if (color.alpha <= 0.05f) 0.95f else color.alpha
 
-    // --- 2. Draw Gboard Ribbon Segments ---
+    // --- 2. Batch the ribbon into a small number of alpha/width bands ---
+    // Segment t increases monotonically, so every band is one contiguous path.
+    // Reusing these paths keeps frame drawing allocation-free while reducing
+    // the old two drawLine calls per segment (up to 1,022 on a long swipe) to
+    // at most two drawPath calls per band.
+    for (band in 0 until TRAIL_ALPHA_BANDS) {
+        trailPaths[band].reset()
+        trailBandUsed[band] = false
+    }
     for (i in 0 until totalSegments) {
         val t = (i + 1).toFloat() / totalSegments
-        val easedWidth = t.pow(1.5f)
-        val easedAlpha = t.pow(1.3f)
+        val band = (t * TRAIL_ALPHA_BANDS).toInt().coerceAtMost(TRAIL_ALPHA_BANDS - 1)
+        val ribbon = trailPaths[band]
+        if (!trailBandUsed[band]) {
+            ribbon.moveTo(smoothX[i], smoothY[i])
+            trailBandUsed[band] = true
+        }
+        ribbon.lineTo(smoothX[i + 1], smoothY[i + 1])
+    }
 
-        val startOffset = Offset(smoothX[i], smoothY[i])
-        val endOffset = Offset(smoothX[i + 1], smoothY[i + 1])
+    for (band in 0 until TRAIL_ALPHA_BANDS) {
+        if (!trailBandUsed[band]) continue
+        val easedWidth = state.easedWidths[band]
+        val easedAlpha = state.easedAlphas[band]
+        val ribbon = trailPaths[band]
 
-        // Layer 1: Soft edge bloom / anti-aliasing aura
-        drawLine(
+        drawPath(
+            path = ribbon,
             color = color.copy(alpha = baseAlpha * 0.22f * easedAlpha),
-            start = startOffset,
-            end = endOffset,
-            strokeWidth = headWidth * (0.22f + 1.25f * easedWidth),
-            cap = StrokeCap.Round
+            style = Stroke(
+                width = headWidth * (0.22f + 1.25f * easedWidth),
+                cap = StrokeCap.Butt,
+                join = StrokeJoin.Round
+            )
         )
-
-        // Layer 2: Primary vibrant Gboard fluid ribbon
-        drawLine(
+        drawPath(
+            path = ribbon,
             color = color.copy(alpha = baseAlpha * (0.08f + 0.92f * easedAlpha)),
-            start = startOffset,
-            end = endOffset,
-            strokeWidth = headWidth * (0.12f + 0.88f * easedWidth),
-            cap = StrokeCap.Round
+            style = Stroke(
+                width = headWidth * (0.12f + 0.88f * easedWidth),
+                cap = StrokeCap.Butt,
+                join = StrokeJoin.Round
+            )
         )
     }
 

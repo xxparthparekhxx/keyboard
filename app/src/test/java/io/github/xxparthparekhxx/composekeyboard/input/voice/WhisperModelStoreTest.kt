@@ -70,4 +70,12 @@ class WhisperModelStoreTest {
             f.delete()
         }
     }
+
+    @Test
+    fun progress_isThrottledByFractionOrElapsedTimeAndAlwaysEmitsCompletion() {
+        assertTrue(WhisperModelStore.shouldEmitProgress(0.005f, 0f, 10L, 0L))
+        assertFalse(WhisperModelStore.shouldEmitProgress(0.004f, 0f, 50L, 0L))
+        assertTrue(WhisperModelStore.shouldEmitProgress(0.004f, 0f, 100L, 0L))
+        assertTrue(WhisperModelStore.shouldEmitProgress(1f, 0.999f, 101L, 100L))
+    }
 }

@@ -13,24 +13,19 @@ import org.junit.Test
 class SwipeBeamWordIndexTest {
 
     @Test
-    fun wordIndex_isBuiltWithTheTrieNotOnFirstBump() {
+    fun bumpScore_walksTheTrieForKnownAndMissingWords() {
         val beam = SwipeBeam.build(listOf("hello", "help", "world"), intArrayOf(100, 90, 80))
 
-        val field = SwipeBeam::class.java.getDeclaredField("wordIndex")
-        field.isAccessible = true
-        // Built eagerly with the trie. The old field was a kotlin.Lazy here, so
-        // the first bumpScore paid for a 150k-entry HashMap on the main thread.
-        val index = field.get(beam) as? Map<*, *>
-            ?: error("wordIndex must be a map built in build(), not a lazy one")
-
-        assertEquals(3, index.size)
-        assertEquals(setOf("hello", "help", "world"), index.keys)
+        assertTrue(beam.bumpScore("help", 200))
+        assertTrue(beam.bumpScore("world", 210))
+        assertTrue(!beam.bumpScore("absent", 200))
     }
 
     @Test
-    fun bumpScore_stillFindsWordsAfterAnEagerBuild() {
-        val beam = SwipeBeam.build(listOf("hello", "help"), intArrayOf(100, 90))
-        assertTrue(beam.bumpScore("help", 200))
-        assertTrue(!beam.bumpScore("absent", 200))
+    fun bumpScore_handlesWordsThatShareTheSameLetterPath() {
+        val beam = SwipeBeam.build(listOf("dont", "don't", "hello"), intArrayOf(100, 90, 80))
+        assertTrue(beam.bumpScore("don't", 220))
+        assertTrue(beam.bumpScore("dont", 210))
+        assertTrue(!beam.bumpScore("donut", 200))
     }
 }
