@@ -27,10 +27,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.rememberSliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -298,15 +300,21 @@ private fun GradientSlider(
     thumbColor: Color,
     onValueChange: (Float) -> Unit
 ) {
+    val sliderState = rememberSliderState(value = value, trackRange = valueRange)
+    LaunchedEffect(value, valueRange) {
+        sliderState.value = value.coerceIn(valueRange.start, valueRange.endInclusive)
+    }
     Text(
         text = label,
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
     Slider(
-        value = value,
-        onValueChange = onValueChange,
-        valueRange = valueRange,
+        state = sliderState,
+        onValueChange = { newValue ->
+            sliderState.value = newValue
+            onValueChange(newValue)
+        },
         modifier = Modifier.semantics { contentDescription = label },
         thumb = {
             Box(

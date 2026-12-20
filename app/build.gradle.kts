@@ -13,6 +13,7 @@ android {
     // Current AndroidX (Compose 1.12, core 1.19) requires compiling against 37.
     // Runtime behaviour follows targetSdk, not this.
     compileSdk = 37
+    compileSdkMinor = 2
 
     defaultConfig {
         applicationId = "io.github.xxparthparekhxx.composekeyboard"
