@@ -5,6 +5,22 @@ All notable changes to this project are documented here. Format follows
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-21
+
+### Improved
+
+- Swipe decoding does less work on the keyboard thread: word-score updates walk the existing trie, beam search clears only occupied hash slots, length scoring is precomputed for the actual lexicon, and final gesture resampling runs in the background.
+- The swipe trail is drawn in a small number of batched paths with per-keyboard drawing buffers, precomputed easing and no overlapping translucent end caps.
+- Keyboard startup now loads the dictionary, next-word predictor and emoji catalog concurrently; the neural decoder starts as soon as its dictionary dependency is ready.
+- Voice model downloads hash bytes as they stream to disk, report progress less noisily and distinguish incomplete downloads from integrity failures.
+- Cursor capitalization avoids unnecessary input-connection IPC when automatic capitalization cannot apply.
+- Updated AndroidX Compose to the 2026.12 BOM and adapted the colour-picker slider to the current slider state API.
+
+### Fixed
+
+- Long dictionary entries retain their correct beam-search length normalization instead of being silently clamped to a fixed maximum.
+- Swipe-trail drawing state is scoped to each keyboard surface rather than shared through top-level native path instances.
+
 ## [1.3.0] - 2026-12-10
 
 ### Added
@@ -170,7 +186,8 @@ All notable changes to this project are documented here. Format follows
 - Voice input via on-device Whisper Tiny.
 - Companion app, theming, clipboard history, emoji picker.
 
-[Unreleased]: https://github.com/xxparthparekhxx/keyboard/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/xxparthparekhxx/keyboard/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/xxparthparekhxx/keyboard/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/xxparthparekhxx/keyboard/compare/62bcbf0...v1.3.0
 [1.2.1]: https://github.com/xxparthparekhxx/keyboard/compare/v1.2.0...62bcbf0
 [1.2.0]: https://github.com/xxparthparekhxx/keyboard/releases/tag/v1.2.0
