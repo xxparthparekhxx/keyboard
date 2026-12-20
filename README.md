@@ -38,7 +38,7 @@
 - **Layout-agnostic by design**: the network emits spatial patterns via a 2D cosine basis, not per-key scores. The keyboard geometry is read at runtime, so the same weights serve any layout, screen size, or orientation with zero retraining
 - **CTC + trie-constrained beam search**: resolves doubled letters (*putt* vs *put*) from gesture **timing**, a distinction that is geometrically undecidable
 - **On-device, zero-dependency inference**: the entire forward pass is hand-written Kotlin (~430 lines), with no TFLite, ONNX, or any inference library
-- **89.1% top-1 accuracy** on the FUTO test set with the 150K-word dictionary (92.0% when every test word is in the dictionary), with automatic fallback to the geometric (SHARK²-family) decoder if the model asset is unavailable
+- **89.1% top-1 accuracy** on the FUTO test set with the shipped 147K-word dictionary (92.0% when every test word is in the dictionary), with automatic fallback to the geometric (SHARK²-family) decoder if the model asset is unavailable
 - **Dynamic word learning**: learns from your typing and selections, saved persistently
 
 ### Next-Word Prediction
@@ -129,7 +129,7 @@ Touch Input (variable length, variable Hz)
 ┌─────────────────────────────┐
 │  Trie-Constrained CTC Beam │   Blank semantics separate "putt" from "put"
 │  Search (width=50)          │   Length-aware pruning prevents short-word bias
-│  150K word lexicon          │   Tuned scoring: γ, λ_freq, β_len
+│  147K word lexicon          │   Tuned scoring: γ, λ_freq, β_len
 └─────────────────────────────┘
     │
     ▼
@@ -159,13 +159,12 @@ CTC blank semantics solve this: extending a prefix by the character it already e
 
 | Decoder | Lexicon | Top-1 | Top-3 | Top-10 |
 |---------|---------|-------|-------|--------|
-| **Neural (this project)** | Shipped 150K | **89.07%** | **93.98%** | **95.02%** |
-| Neural | Shipped 150K + missing test words | 92.00% | 97.07% | 98.16% |
-| Geometric (SHARK²-family) | Shipped 150K | 73.50% | 82.90% | 87.19% |
+| **Neural (this project)** | Shipped 147K | **89.06%** | **94.90%** | **96.01%** |
+| Neural | Shipped 147K + missing test words | 91.97% | 97.99% | 99.15% |
+| Neural, beam 50 (as the app runs) | Shipped 147K | 88.94% | 94.66% | 95.64% |
+| Geometric (SHARK²-family) | Shipped 147K | 73.52% | 83.17% | 87.40% |
 
-*Evaluated on 47,552 test gestures from the FUTO Swipe Dataset, re-run on 30 Oct 2026 against the 150,289-word dictionary shipped at the time (checkpoint step 92,500, beam width 100), matching `ml/MODEL_CARD.md`. "+ missing test words" adds every test word the dictionary lacks (`--extend`), so it measures the decoder with no out-of-vocabulary misses; the first row uses the dictionary the app ships. The app itself decodes at beam width 50 (`SwipeConstants.BEAM_WIDTH`), so its accuracy can differ slightly from these beam-100 figures.*
-
-*Re-run on 30 Oct 2026 against the 150,289-word dictionary shipped at the time (checkpoint step 92,500, beam 100), matching `ml/MODEL_CARD.md`. "+ missing test words" adds every test word the dictionary lacks (`--extend`), so it measures the decoder with no out-of-vocabulary misses; the first row is what the app did with that dictionary. (Training itself is lexicon-free greedy CTC; see `ml/swipe/train.py`.) The shipped lexicon is now 146,846 words (tokenizer debris such as "'re" and "just-" was removed, and blocked words are filtered at load); re-run `ml/tools/eval_neural.py` to refresh these figures against the current list.*
+*Evaluated on all 47,552 test gestures from the FUTO Swipe Dataset, re-run on 10 Dec 2026 against the shipped 146,846-word dictionary (checkpoint step 92,500, beam width 100). "+ missing test words" adds every test word the dictionary lacks (`--extend`), so it measures the decoder with no out-of-vocabulary misses. The app decodes at beam width 50 (`SwipeConstants.BEAM_WIDTH`), which the "beam 50" row measures. Scoring constants refit at beam 50 on the dev split scored 88.87% top-1 on test, below the current constants, so the shipped constants were kept. (Training itself is lexicon-free greedy CTC; see `ml/swipe/train.py`.)*
 
 ---
 
@@ -448,11 +447,11 @@ python tools/tune_scoring.py --ckpt runs/encoder/best.pt --n 12000 --prune-trial
 ```bash
 # With extended lexicon (eval words added to dictionary)
 python tools/eval_neural.py --split test --extend --beam 100
-# → top-1 92.00%  top-3 97.07%  top-10 98.16%  (measured with the 150,289-word dictionary)
+# → top-1 91.97%  top-3 97.99%  top-10 99.15%
 
 # Without extended lexicon (the shipped dictionary)
 python tools/eval_neural.py --split test --beam 100
-# → top-1 89.07%  top-3 93.98%  top-10 95.02%  (measured with the 150,289-word dictionary)
+# → top-1 89.06%  top-3 94.90%  top-10 96.01%
 ```
 
 ### 6. Export Weights

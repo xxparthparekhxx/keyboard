@@ -137,7 +137,9 @@ class SwipeGestureDetectorTest {
     fun swipeAfterFingerRestingOffTheLetters_isRecognized() {
         val recorder = setContent()
         composeRule.onNodeWithTag(TAG).performTouchInput {
-            down(0, Offset(KEY / 2, KEY * 3))    // past the last letter row
+            // Half a row below the last letter row: a key's hit box includes its
+            // edges, so KEY * 3 itself is still on "z".
+            down(0, Offset(KEY / 2, KEY * 3 + KEY / 2))
             down(1, keyCenter('h'))
             moveTo(1, keyCenter('e'))
             moveTo(1, keyCenter('l'))

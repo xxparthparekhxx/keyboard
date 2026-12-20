@@ -2212,7 +2212,7 @@ class ComposeInputMethodServiceTest {
     // ---------------------------------------------------------------------
 
     @Test
-    fun otpField_offersTheCopiedCodeOnlyAfterTheBackgroundRead() {
+    fun otpField_offersTheCopiedCodeFromTheBackgroundRead() {
         setClipboard("123456")
         val fake = FakeInputConnection()
         val info = otpFieldInfo()
@@ -2220,9 +2220,10 @@ class ComposeInputMethodServiceTest {
 
         service.onStartInputView(info, false)
 
-        // The field is usable before the clipboard answers: reading it can wait
-        // on another app's clipboard service.
-        assertNull(service.otpCode)
+        // The read runs on IO, so the code arrives after the field opens. Not
+        // asserted as null here: when the read finishes before the launching
+        // coroutine suspends, withContext resumes it in place and the code is
+        // already set, which is correct and made that assertion flaky on CI.
         awaitOtpCode("123456")
     }
 
