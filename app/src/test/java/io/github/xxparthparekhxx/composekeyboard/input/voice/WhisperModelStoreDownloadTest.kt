@@ -59,6 +59,17 @@ class WhisperModelStoreDownloadTest {
     }
 
     @Test
+    fun truncatedResponse_reportsIncompleteDownloadBeforeHashMismatch() = runBlocking {
+        val store = storeWith(FakeConnection(body = ByteArray(4_096)))
+
+        store.download()
+
+        val failed = store.state.value as? WhisperModelState.Failed
+        assertEquals(R.string.model_download_incomplete, failed?.messageRes)
+        assertFalse("the truncated model must be removed", tmpFile().exists())
+    }
+
+    @Test
     fun delete_removesALeftoverPartialFile() = runBlocking {
         modelDir.mkdirs()
         tmpFile().writeBytes(ByteArray(1_024))

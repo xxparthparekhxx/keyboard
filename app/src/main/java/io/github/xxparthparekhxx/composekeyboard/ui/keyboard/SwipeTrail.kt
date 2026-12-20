@@ -17,10 +17,28 @@ import kotlin.math.pow
  */
 private const val MAX_SMOOTH_POINTS = 512
 private const val TRAIL_ALPHA_BANDS = 12
-private val smoothX = FloatArray(MAX_SMOOTH_POINTS)
-private val smoothY = FloatArray(MAX_SMOOTH_POINTS)
-private val trailPaths = Array(TRAIL_ALPHA_BANDS) { Path() }
-private val trailBandUsed = BooleanArray(TRAIL_ALPHA_BANDS)
+
+/**
+ * Drawing buffers belong to one remembered keyboard surface. This avoids
+ * class-load-time native Path allocation and prevents concurrent surfaces from
+ * mutating the same paths or spline arrays.
+ */
+internal class SwipeTrailDrawState {
+    val smoothX = FloatArray(MAX_SMOOTH_POINTS)
+    val smoothY = FloatArray(MAX_SMOOTH_POINTS)
+    val trailPaths = Array(TRAIL_ALPHA_BANDS) { Path() }
+    val trailBandUsed = BooleanArray(TRAIL_ALPHA_BANDS)
+    val easedWidths = FloatArray(TRAIL_ALPHA_BANDS)
+    val easedAlphas = FloatArray(TRAIL_ALPHA_BANDS)
+
+    init {
+        for (band in 0 until TRAIL_ALPHA_BANDS) {
+            val t = (band + 0.5f) / TRAIL_ALPHA_BANDS
+            easedWidths[band] = t.pow(1.5f)
+            easedAlphas[band] = t.pow(1.3f)
+        }
+    }
+}
 
 /**
  * Paints an authentic Gboard-style glide trail that smoothly follows the finger.
@@ -33,11 +51,16 @@ private val trailBandUsed = BooleanArray(TRAIL_ALPHA_BANDS)
  * - Clean rounded fingertip cap.
  * - Zero allocations during frame drawing for smooth 120 FPS performance.
  */
-fun DrawScope.drawSwipeTrail(
+internal fun DrawScope.drawSwipeTrail(
     path: SwipeTrace,
     color: Color,
-    headWidth: Float
+    headWidth: Float,
+    state: SwipeTrailDrawState
 ) {
+    val smoothX = state.smoothX
+    val smoothY = state.smoothY
+    val trailPaths = state.trailPaths
+    val trailBandUsed = state.trailBandUsed
     val count = path.size
     if (count < 2) return
 
@@ -135,9 +158,8 @@ fun DrawScope.drawSwipeTrail(
 
     for (band in 0 until TRAIL_ALPHA_BANDS) {
         if (!trailBandUsed[band]) continue
-        val t = (band + 0.5f) / TRAIL_ALPHA_BANDS
-        val easedWidth = t.pow(1.5f)
-        val easedAlpha = t.pow(1.3f)
+        val easedWidth = state.easedWidths[band]
+        val easedAlpha = state.easedAlphas[band]
         val ribbon = trailPaths[band]
 
         drawPath(
@@ -145,7 +167,7 @@ fun DrawScope.drawSwipeTrail(
             color = color.copy(alpha = baseAlpha * 0.22f * easedAlpha),
             style = Stroke(
                 width = headWidth * (0.22f + 1.25f * easedWidth),
-                cap = StrokeCap.Round,
+                cap = StrokeCap.Butt,
                 join = StrokeJoin.Round
             )
         )
@@ -154,7 +176,7 @@ fun DrawScope.drawSwipeTrail(
             color = color.copy(alpha = baseAlpha * (0.08f + 0.92f * easedAlpha)),
             style = Stroke(
                 width = headWidth * (0.12f + 0.88f * easedWidth),
-                cap = StrokeCap.Round,
+                cap = StrokeCap.Butt,
                 join = StrokeJoin.Round
             )
         )

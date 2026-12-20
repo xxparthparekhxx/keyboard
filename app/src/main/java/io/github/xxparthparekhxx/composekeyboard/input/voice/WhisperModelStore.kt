@@ -130,13 +130,13 @@ class WhisperModelStore internal constructor(
                         }
                         val total = connection.contentLengthLong
                             .takeIf { it > 0 } ?: EXPECTED_BYTES
+                        val digest = MessageDigest.getInstance("SHA-256")
                         connection.inputStream.use { input ->
                             tmp.outputStream().use { output ->
                                 val buf = ByteArray(DEFAULT_BUFFER)
-                                val digest = MessageDigest.getInstance("SHA-256")
                                 var written = 0L
                                 var lastProgressFraction = 0f
-                                var lastProgressAtMs = 0L
+                                var lastProgressAtMs = System.nanoTime() / NANOS_PER_MILLI
                                 while (true) {
                                     coroutineContext.ensureActive()
                                     val n = input.read(buf)
@@ -159,15 +159,15 @@ class WhisperModelStore internal constructor(
                                         lastProgressAtMs = nowMs
                                     }
                                 }
-                                val actualSha256 = digest.digest().toHexString()
-                                if (!actualSha256.equals(EXPECTED_SHA256, ignoreCase = true)) {
-                                    throw ModelStoreException(R.string.model_integrity_failed)
-                                }
                             }
                         }
                         coroutineContext.ensureActive()
                         if (tmp.length() != EXPECTED_BYTES) {
                             throw ModelStoreException(R.string.model_download_incomplete)
+                        }
+                        val actualSha256 = digest.digest().toHexString()
+                        if (!actualSha256.equals(EXPECTED_SHA256, ignoreCase = true)) {
+                            throw ModelStoreException(R.string.model_integrity_failed)
                         }
                         if (target.exists()) target.delete()
                         if (!tmp.renameTo(target)) {

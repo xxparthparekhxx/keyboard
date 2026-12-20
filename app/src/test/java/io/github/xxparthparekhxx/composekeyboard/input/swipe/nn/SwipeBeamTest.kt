@@ -51,6 +51,32 @@ class SwipeBeamTest {
     }
 
     @Test
+    fun search_normalizesWordsLongerThanTheFormerFixedLimit() {
+        val word = "ab".repeat(15)
+        val beam = SwipeBeam.build(listOf(word), intArrayOf(0))
+        val emissions = FloatArray(word.length * SwipeBeam.STRIDE) { SwipeBeam.NEG_INF }
+        for (i in word.indices) {
+            emissions[i * SwipeBeam.STRIDE + (word[i] - 'a')] = -1f
+        }
+
+        val out = arrayOfNulls<String>(1)
+        val outScore = FloatArray(1)
+        val count = beam.search(
+            emissions = emissions,
+            beamWidth = 1,
+            out = out,
+            outScore = outScore,
+            gammaScore = 1f,
+            lambdaFreq = 0f,
+            betaLen = 0f
+        )
+
+        assertEquals(1, count)
+        assertEquals(word, out[0])
+        assertEquals(-1f, outScore[0], 0.000001f)
+    }
+
+    @Test
     fun search_doubledLettersRequiresBlank() {
         val words = listOf("put", "putt")
         val scores = intArrayOf(100, 100)

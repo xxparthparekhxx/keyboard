@@ -284,21 +284,22 @@ class ComposeInputMethodService : InputMethodService(),
         // until it lands, which takes a fraction of the time it takes the user
         // to focus a field and start swiping.
         serviceScope.launch {
-            // The neural trie needs the dictionary but not the next-word table
-            // or emoji catalog. Start those independent loads concurrently so
-            // neither delays swipe decoder readiness.
-            withContext(Dispatchers.IO) {
+            // The neural trie depends on the dictionary; next-word data and
+            // emoji assets are independent, so start all three loads together.
+            val dictionaryLoad = async(Dispatchers.IO) {
                 swipeDictionary.load()
             }
             val decoderLoad = async(Dispatchers.IO) {
+                dictionaryLoad.await()
                 SwipeNeuralDecoder.load(this@ComposeInputMethodService, swipeDictionary)
             }
-            val auxiliaryLoads = launch(Dispatchers.IO) {
+            launch(Dispatchers.IO) {
                 nextWordPredictor.load()
+            }
+            launch(Dispatchers.IO) {
                 EmojiCatalog.preload(this@ComposeInputMethodService)
             }
             neuralDecoder.value = decoderLoad.await()
-            auxiliaryLoads.join()
         }
     }
 

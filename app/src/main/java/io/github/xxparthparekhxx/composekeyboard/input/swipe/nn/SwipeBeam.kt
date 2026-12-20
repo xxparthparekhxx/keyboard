@@ -36,8 +36,10 @@ class SwipeBeam(
     private val nodeWord: IntArray,
     /** For each word index, the next word sharing the same terminal node (-1 = end of chain). */
     private val nextSameNode: IntArray,
-    private val nodeDepth: ByteArray,
-    private val nodeLast: ByteArray
+    private val nodeDepth: IntArray,
+    private val nodeLast: ByteArray,
+    maxTrieDepth: Int,
+    maxWordLength: Int
 ) {
 
     private val nodeCount = nodeWord.size
@@ -66,8 +68,8 @@ class SwipeBeam(
 
     // Recomputed only when callers use non-default scoring exponents. For the
     // normal path these are populated once and reused across every swipe.
-    private val pruneScaleByDepth = FloatArray(MAX_WORD_LENGTH + 1)
-    private val scoreScaleByLength = FloatArray(MAX_WORD_LENGTH + 1)
+    private val pruneScaleByDepth = FloatArray(maxTrieDepth + 1)
+    private val scoreScaleByLength = FloatArray(maxWordLength + 1)
     private var cachedGammaPrune = Float.NaN
     private var cachedGammaScore = Float.NaN
 
@@ -229,9 +231,9 @@ class SwipeBeam(
             return
         }
         for (i in 0 until nxtSize) {
-            val d = nodeDepth[nxtNode[i]].toInt()
+            val d = nodeDepth[nxtNode[i]]
             val s = logAddExp(nxtBlank[i], nxtNon[i])
-            val scale = pruneScaleByDepth[d.coerceIn(0, pruneScaleByDepth.lastIndex)]
+            val scale = pruneScaleByDepth[d]
             pruneScore[i] = s * scale + betaPrune * d
             order[i] = i
         }
@@ -303,7 +305,7 @@ class SwipeBeam(
                 val word = words[wi]
                 val len = word.length
                 val ctc = logAddExp(curBlank[i], curNon[i])
-                val scale = scoreScaleByLength[len.coerceIn(0, scoreScaleByLength.lastIndex)]
+                val scale = scoreScaleByLength[len]
                 val score = ctc * scale +
                     lambdaFreq * wordScore[wi] + betaLen * len
 
@@ -339,7 +341,6 @@ class SwipeBeam(
         const val NEG_INF = -1e30f
         private const val NEG_INF_HALF = -1e29f
         private const val MAX_FRONTIER = SwipeConstants.MAX_FRONTIER
-        private const val MAX_WORD_LENGTH = 22
 
         // Tuned on the dev split by ml/tools/tune_scoring.py.
         const val GAMMA_PRUNE = SwipeConstants.GAMMA_PRUNE
@@ -361,11 +362,12 @@ class SwipeBeam(
             var nodeCap = 1 shl 16
             var firstChild = IntArray(nodeCap) { -1 }
             var wordAt = IntArray(nodeCap) { -1 }
-            var depth = ByteArray(nodeCap)
+            var depth = IntArray(nodeCap)
             var last = ByteArray(nodeCap) { (-1).toByte() }
             // Indexed by word, not by node: a word's next spelling on the same path.
             val nextSameNode = IntArray(words.size) { -1 }
             var nodeCount = 1
+            var maxTrieDepth = 0
 
             var edgeCap = 1 shl 16
             var edgeLetter = ByteArray(edgeCap)
@@ -418,7 +420,8 @@ class SwipeBeam(
                     if (next < 0) {
                         if (nodeCount >= nodeCap) growNodes()
                         next = nodeCount++
-                        depth[next] = (d + 1).toByte()
+                        depth[next] = d + 1
+                        maxTrieDepth = maxOf(maxTrieDepth, d + 1)
                         last[next] = letter.toByte()
                         addChild(node, letter, next)
                     }
@@ -468,7 +471,9 @@ class SwipeBeam(
                 wordAt.copyOf(nodeCount),
                 nextSameNode,
                 depth.copyOf(nodeCount),
-                last.copyOf(nodeCount)
+                last.copyOf(nodeCount),
+                maxTrieDepth,
+                words.maxOfOrNull { it.length } ?: 0
             )
         }
     }
