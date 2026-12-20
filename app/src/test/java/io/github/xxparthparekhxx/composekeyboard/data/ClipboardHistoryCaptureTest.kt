@@ -228,6 +228,10 @@ class ClipboardHistoryCaptureTest {
         // The user deletes the clip while it remains on the clipboard.
         manager1.deleteClip(id)
         awaitHistory(manager1) { history -> history.isEmpty() }
+        // The in-memory history empties before the save reaches the file, and
+        // the new process below reads the file: wait for the write as well, or
+        // it can load the clip back from the old file.
+        assertTrue("deletion never reached the history file", awaitFileWithout("alpha"))
 
         // Simulate a new process: a fresh manager reads the persisted
         // lastClipboardSeenAt, which was advanced to this clip's timestamp
@@ -354,6 +358,15 @@ class ClipboardHistoryCaptureTest {
         putDefaultIme(
             ComponentName(context, ComposeInputMethodService::class.java).flattenToShortString()
         )
+
+    private fun awaitFileWithout(text: String): Boolean {
+        val deadline = System.currentTimeMillis() + 5_000
+        fun saved() = historyFile.exists() && !historyFile.readText().contains(text)
+        while (!saved() && System.currentTimeMillis() < deadline) {
+            Thread.sleep(5)
+        }
+        return saved()
+    }
 
     private fun awaitCorruptFile(): Boolean {
         val deadline = System.currentTimeMillis() + 5_000
