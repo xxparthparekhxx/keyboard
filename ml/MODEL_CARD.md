@@ -29,16 +29,16 @@ model-index:
           split: test
         metrics:
           - type: accuracy
-            value: 89.07
-            name: Top-1 Accuracy (shipped 150K-word dictionary)
+            value: 89.06
+            name: Top-1 Accuracy (shipped 147K-word dictionary)
           - type: accuracy
-            value: 93.98
-            name: Top-3 Accuracy (shipped 150K-word dictionary)
+            value: 94.90
+            name: Top-3 Accuracy (shipped 147K-word dictionary)
           - type: accuracy
-            value: 92.00
+            value: 91.97
             name: Top-1 Accuracy (dictionary plus missing test words)
           - type: accuracy
-            value: 97.07
+            value: 97.99
             name: Top-3 Accuracy (dictionary plus missing test words)
 ---
 
@@ -59,8 +59,8 @@ This model powers the neural swipe decoder in [Compose Keyboard](https://github.
 | Inference | Pure Kotlin, no dependencies (430 LOC) |
 | File Size | 2.5 MB (fp32, BatchNorm folded) |
 | Training Data | ~896K real swipes + co-augmentation |
-| Top-1 Accuracy | **89.07%** with the 150K-word dictionary (92.00% with missing test words added), FUTO test |
-| Top-3 Accuracy | **93.98%** (97.07% with missing test words added) |
+| Top-1 Accuracy | **89.06%** with the shipped 147K-word dictionary (91.97% with missing test words added), FUTO test |
+| Top-3 Accuracy | **94.90%** (97.99% with missing test words added) |
 
 ### Key Innovation: Layout Agnosticism
 
@@ -200,11 +200,12 @@ Post-training: beam search scoring constants are tuned on the dev set via Bayesi
 
 | Decoder | Lexicon | Top-1 | Top-3 | Top-10 |
 |---------|---------|-------|-------|--------|
-| **Neural** | Shipped 150K | **89.07%** | **93.98%** | **95.02%** |
-| Neural | Shipped 150K + missing test words | 92.00% | 97.07% | 98.16% |
-| Geometric (SHARK²) | Shipped 150K | 73.50% | 82.90% | 87.19% |
+| **Neural** | Shipped 147K | **89.06%** | **94.90%** | **96.01%** |
+| Neural | Shipped 147K + missing test words | 91.97% | 97.99% | 99.15% |
+| Neural, beam 50 (as the app runs) | Shipped 147K | 88.94% | 94.66% | 95.64% |
+| Geometric (SHARK²) | Shipped 147K | 73.52% | 83.17% | 87.40% |
 
-*Evaluated on all 47,552 test gestures from the FUTO Swipe Dataset (checkpoint step 92,500, beam width 100), re-run on 30 Oct 2026 against the 150,289-word dictionary shipped at the time. "+ missing test words" adds every test word the dictionary lacks at a neutral prior (`--extend`), so it measures the decoder with no out-of-vocabulary misses; the first row uses the dictionary the app ships. The app itself decodes at beam width 50 (`SwipeConstants.BEAM_WIDTH`), so its accuracy can differ slightly from these beam-100 figures. The shipped lexicon has since been cleaned to 146,846 words (tokenizer debris removed, blocked words filtered at load); re-run `ml/tools/eval_neural.py` to refresh these figures.*
+*Evaluated on all 47,552 test gestures from the FUTO Swipe Dataset, re-run on 10 Dec 2026 against the shipped 146,846-word dictionary (checkpoint step 92,500, beam width 100). "+ missing test words" adds every test word the dictionary lacks (`--extend`), so it measures the decoder with no out-of-vocabulary misses. The app decodes at beam width 50 (`SwipeConstants.BEAM_WIDTH`), which the "beam 50" row measures. Scoring constants refit at beam 50 on the dev split scored 88.87% top-1 on test, below the current constants, so the shipped constants were kept.*
 
 ## Citation
 
