@@ -308,11 +308,14 @@ class NextWordPredictor internal constructor(
         if (pairs.size <= MAX_CONTEXTS) return
         // Down to a low-water mark, so the sort runs once per many new words.
         val excess = pairs.size - EVICT_TO
+        // Compute each context total once. sortedBy's selector otherwise
+        // re-sums the follower map on every comparator invocation.
         pairs.entries.asSequence()
             .filter { it.key != keep }
-            .sortedBy { entry -> entry.value.values.sum() }
+            .map { entry -> entry.key to entry.value.values.sum() }
+            .sortedBy { (_, totalCount) -> totalCount }
             .take(excess)
-            .map { it.key }
+            .map { (key, _) -> key }
             .toList()
             .forEach { pairs.remove(it) }
     }

@@ -24,7 +24,7 @@ from swipe.model import SwipeEncoder, T_IN, T_OUT  # noqa: E402
 from tools.export_weights import collect_tensors, write_parity_fixture, write_tensors  # noqa: E402
 
 ML_ROOT = Path(__file__).resolve().parent.parent
-ENCODER_BIN = ML_ROOT.parent / "app" / "src" / "main" / "assets" / "swipe_encoder.bin"
+ENCODER_BIN = ML_ROOT / "fixtures" / "swipe_encoder.bin"
 PARITY_FIXTURE = ML_ROOT.parent / "app" / "src" / "test" / "resources" / "swipe_reference.bin"
 
 

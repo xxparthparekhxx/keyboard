@@ -37,6 +37,21 @@ class SwipeResampleParityTest {
     )
 
     @Test
+    fun resample_capsIntermediateBuffersForVeryLongTouches() {
+        val decoder = newDecoder()
+        val trace = SwipeTrace()
+        trace.add(100f, 100f, 0L)
+        trace.addLiftoff(900f, 900f, 60_000L)
+
+        resample(decoder, trace, squareKeyMap())
+
+        val x60 = SwipeNeuralDecoder::class.java.getDeclaredField("x60").apply { isAccessible = true }
+        val y60 = SwipeNeuralDecoder::class.java.getDeclaredField("y60").apply { isAccessible = true }
+        assertEquals(SwipeNeuralDecoder.MAX_INTERMEDIATE_SAMPLES, (x60.get(decoder) as FloatArray).size)
+        assertEquals(SwipeNeuralDecoder.MAX_INTERMEDIATE_SAMPLES, (y60.get(decoder) as FloatArray).size)
+    }
+
+    @Test
     fun resample_matchesTheSharedFixture() {
         val cases = loadFixture()
         assertTrue("fixture is empty", cases.isNotEmpty())

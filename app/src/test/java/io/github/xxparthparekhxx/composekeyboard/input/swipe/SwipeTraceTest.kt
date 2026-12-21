@@ -51,6 +51,23 @@ class SwipeTraceTest {
     }
 
     @Test
+    fun snapshot_allocatesOnlyArraysForTheCapturedPoints() {
+        val trace = SwipeTrace()
+        trace.add(0f, 0f, 0L)
+        trace.add(10f, 2f, 1L)
+        trace.add(20f, 4f, 2L)
+
+        val snapshot = trace.snapshot()
+        val xField = SwipeTrace::class.java.getDeclaredField("xs").apply { isAccessible = true }
+        val yField = SwipeTrace::class.java.getDeclaredField("ys").apply { isAccessible = true }
+        val timeField = SwipeTrace::class.java.getDeclaredField("ts").apply { isAccessible = true }
+
+        assertEquals(trace.size, (xField.get(snapshot) as FloatArray).size)
+        assertEquals(trace.size, (yField.get(snapshot) as FloatArray).size)
+        assertEquals(trace.size, (timeField.get(snapshot) as LongArray).size)
+    }
+
+    @Test
     fun sample_resamplesAcrossLiftoffPoint() {
         val trace = SwipeTrace()
         assertTrue(trace.add(0f, 0f, 0))

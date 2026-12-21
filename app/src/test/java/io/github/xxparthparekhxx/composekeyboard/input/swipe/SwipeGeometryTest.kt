@@ -1,5 +1,6 @@
 package io.github.xxparthparekhxx.composekeyboard.input.swipe
 
+import androidx.compose.ui.geometry.Offset
 import io.github.xxparthparekhxx.composekeyboard.data.KeyType
 import io.github.xxparthparekhxx.composekeyboard.data.SwipeDictionary
 import org.junit.Assert.assertEquals
@@ -65,6 +66,26 @@ class SwipeGeometryTest {
 
         val miss = geometry.letterAt(androidx.compose.ui.geometry.Offset(5000f, 5000f))
         assertEquals(-1, miss)
+    }
+
+    @Test
+    fun letterAt_prefersExactLaterKeyOverAlphabeticallyEarlierHitSlop() {
+        val geometry = SwipeKeyGeometry()
+        geometry.place('a' - 'a', 0f, 0f, 40f, 50f)
+        geometry.place('s' - 'a', 30f, 0f, 40f, 50f)
+
+        // x=45 is in 's' exact bounds and only in 'a' inflated hit slop.
+        assertEquals('s' - 'a', geometry.letterAt(Offset(45f, 25f)))
+    }
+
+    @Test
+    fun letterAt_overlappingHitSlopChoosesNearestCentre() {
+        val geometry = SwipeKeyGeometry()
+        geometry.place('a' - 'a', 0f, 0f, 40f, 50f)
+        geometry.place('s' - 'a', 30f, 0f, 40f, 50f)
+
+        // x=38 is inside both exact rectangles; the right-hand key is nearer.
+        assertEquals('s' - 'a', geometry.letterAt(Offset(38f, 25f)))
     }
 
     @Test

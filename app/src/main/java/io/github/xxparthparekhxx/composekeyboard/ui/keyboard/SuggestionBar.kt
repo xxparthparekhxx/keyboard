@@ -292,6 +292,9 @@ private fun InlineSuggestionChip(
                     size,
                     ContextCompat.getMainExecutor(host.context)
                 ) { content ->
+                    // inflate() is asynchronous; a newer inline suggestion may
+                    // have replaced this one before the callback reaches Main.
+                    if (host.tag !== suggestion) return@inflate
                     host.removeAllViews()
                     if (content != null) {
                         host.addView(

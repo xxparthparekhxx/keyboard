@@ -12,11 +12,16 @@ import kotlin.math.sqrt
  * Owned by the main thread. [sample] produces the immutable snapshot the decoder
  * works from.
  */
-class SwipeTrace {
-
-    private var xs = FloatArray(INITIAL_CAPACITY)
-    private var ys = FloatArray(INITIAL_CAPACITY)
-    private var ts = LongArray(INITIAL_CAPACITY)
+class SwipeTrace private constructor(
+    private var xs: FloatArray,
+    private var ys: FloatArray,
+    private var ts: LongArray
+) {
+    constructor() : this(
+        FloatArray(INITIAL_CAPACITY),
+        FloatArray(INITIAL_CAPACITY),
+        LongArray(INITIAL_CAPACITY)
+    )
 
     var size: Int = 0
         private set
@@ -143,13 +148,14 @@ class SwipeTrace {
      * cleared the instant the finger lifts.
      */
     fun snapshot(): SwipeTrace {
-        val copy = SwipeTrace()
-        copy.xs = xs.copyOf(size)
-        copy.ys = ys.copyOf(size)
-        copy.ts = ts.copyOf(size)
-        copy.size = size
-        copy.length = length
-        return copy
+        return SwipeTrace(
+            xs.copyOf(size),
+            ys.copyOf(size),
+            ts.copyOf(size)
+        ).also {
+            it.size = size
+            it.length = length
+        }
     }
 
     private fun grow() {

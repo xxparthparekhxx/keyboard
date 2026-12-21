@@ -2,7 +2,10 @@ package io.github.xxparthparekhxx.composekeyboard.data
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ClipDescription
 import android.content.ComponentName
+import android.net.Uri
+import android.os.PersistableBundle
 import android.content.Context
 import android.os.SystemClock
 import android.provider.Settings
@@ -11,6 +14,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -87,6 +91,39 @@ class ClipboardHistoryCaptureTest {
         selectOurIme()
         captureAndAwait(manager)
         assertEquals("hello", manager.history.value.first().text)
+    }
+
+    @Test
+    fun capture_usesSensitiveFlagFromTheFetchedClipDescription() {
+        val manager = freshManager()
+        val clip = ClipData.newPlainText("secret", "password-manager-secret")
+        clip.description.setExtras(
+            PersistableBundle().apply {
+                putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+            }
+        )
+        clipboard.setPrimaryClip(clip)
+
+        captureAndAwait(manager)
+
+        assertTrue(manager.history.value.isEmpty())
+        assertFalse(historyFile.exists())
+    }
+
+    @Test
+    fun capture_doesNotCoerceUriOnlyClipboardItems() {
+        val manager = freshManager()
+        val clip = ClipData.newUri(
+            context.contentResolver,
+            "external",
+            Uri.parse("content://missing.provider/large-text")
+        )
+        clipboard.setPrimaryClip(clip)
+
+        captureAndAwait(manager)
+
+        assertNull(manager.peekPlainText())
+        assertTrue(manager.history.value.isEmpty())
     }
 
     @Test

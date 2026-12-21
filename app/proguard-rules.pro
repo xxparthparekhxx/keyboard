@@ -16,9 +16,9 @@
     public static final ** *;
 }
 
-# Keep project data models and enums
+# Keep enum APIs that are part of persisted preferences and UI state.
+# Ordinary data classes are not reflectively instantiated and remain shrinkable.
 -keep enum io.github.xxparthparekhxx.composekeyboard.** { *; }
--keep class io.github.xxparthparekhxx.composekeyboard.data.** { *; }
 
 # Keep whisper.cpp JNI bindings. The Maven coordinate is dev.ffmpegkit-maintained,
 # but the Java package inside the AAR is dev.ffmpegkit.whisper (verified against

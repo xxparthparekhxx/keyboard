@@ -220,13 +220,15 @@ keyboard/
 │   │   │           └── CustomThemeEditor.kt         # Live interactive custom theme editor
 │   │   ├── assets/
 │   │   │   ├── swipe_words.txt                      # 146,846 words with log-frequency scores
-│   │   │   └── swipe_encoder.bin                    # Trained encoder weights (2.5 MB, fp32)
+│   │   │   └── swipe_encoder.castfile.bin            # Compiled encoder weights (2.5 MB, shipped)
 │   │   ├── res/
 │   │   │   ├── xml/method.xml                       # Input method configuration
 │   │   │   └── values/strings.xml                   # String resources
 │   │   └── AndroidManifest.xml
 │   └── build.gradle.kts
 ├── ml/                                              # Model training pipeline (not shipped)
+│   ├── fixtures/
+│   │   └── swipe_encoder.bin                         # ML-only export weights (not shipped)
 │   ├── swipe/
 │   │   ├── model.py                                 # SwipeEncoder architecture (PyTorch)
 │   │   ├── train.py                                 # CTC + emission-count training loop
@@ -315,9 +317,9 @@ The trained neural swipe encoder weights are hosted on Hugging Face for easy dow
 #### Option 1: Direct Download (Recommended)
 
 ```bash
-# Download the encoder weights
+# Download the ML export weights (not packaged in the Android app)
 curl -L https://huggingface.co/xxparthparekhxx/compose-keyboard-swipe-encoder/resolve/main/swipe_encoder.bin \
-  -o app/src/main/assets/swipe_encoder.bin
+  -o ml/fixtures/swipe_encoder.bin
 
 # Download the lexicon (if needed)
 curl -L https://huggingface.co/xxparthparekhxx/compose-keyboard-swipe-encoder/resolve/main/swipe_words.txt \
@@ -329,10 +331,15 @@ curl -L https://huggingface.co/xxparthparekhxx/compose-keyboard-swipe-encoder/re
 ```bash
 pip install huggingface_hub
 
-# Download both files at once
+# Download the ML export weights
+hf download xxparthparekhxx/compose-keyboard-swipe-encoder \
+  --local-dir ml/fixtures/ \
+  --include "swipe_encoder.bin"
+
+# Download the lexicon consumed by the app
 hf download xxparthparekhxx/compose-keyboard-swipe-encoder \
   --local-dir app/src/main/assets/ \
-  --include "swipe_encoder.bin" "swipe_words.txt"
+  --include "swipe_words.txt"
 ```
 
 #### Option 3: Python API
@@ -344,7 +351,7 @@ from huggingface_hub import hf_hub_download
 hf_hub_download(
     repo_id="xxparthparekhxx/compose-keyboard-swipe-encoder",
     filename="swipe_encoder.bin",
-    local_dir="app/src/main/assets/"
+    local_dir="ml/fixtures/"
 )
 ```
 
@@ -361,7 +368,7 @@ hf repo create compose-keyboard-swipe-encoder --type model
 
 # Upload the exported weights
 hf upload xxparthparekhxx/compose-keyboard-swipe-encoder \
-  app/src/main/assets/swipe_encoder.bin swipe_encoder.bin
+  ml/fixtures/swipe_encoder.bin swipe_encoder.bin
 
 # Upload the lexicon
 hf upload xxparthparekhxx/compose-keyboard-swipe-encoder \
@@ -457,7 +464,7 @@ python tools/eval_neural.py --split test --beam 100
 ### 6. Export Weights
 
 ```bash
-python tools/export_weights.py --ckpt runs/encoder/best.pt --out ../app/src/main/assets/swipe_encoder.bin
+python tools/export_weights.py --ckpt runs/encoder/best.pt --out ../ml/fixtures/swipe_encoder.bin
 # Folds BatchNorm, writes flat binary, generates reference vectors
 ```
 
@@ -465,7 +472,7 @@ python tools/export_weights.py --ckpt runs/encoder/best.pt --out ../app/src/main
 
 ```bash
 hf upload xxparthparekhxx/compose-keyboard-swipe-encoder \
-  ../app/src/main/assets/swipe_encoder.bin swipe_encoder.bin
+  ../ml/fixtures/swipe_encoder.bin swipe_encoder.bin
 ```
 
 ---

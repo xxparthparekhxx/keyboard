@@ -15,7 +15,7 @@ See `AGENTS.md` for the architecture guide. The short version:
 - Compound edits go in `beginBatchEdit()` / `endBatchEdit()` and report their
   effect to the service's `SelectionTracker` (`onCommitText` / `onDeleteBefore`).
 - Run `./gradlew testDebugUnitTest` before pushing. If you re-export
-  `swipe_encoder.bin` (`ml/tools/export_weights.py`), the parity fixture at
+  `ml/fixtures/swipe_encoder.bin` (`ml/tools/export_weights.py`), the parity fixture at
   `app/src/test/resources/swipe_reference.bin` refreshes automatically — commit
   it alongside the weights.
 

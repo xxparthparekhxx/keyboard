@@ -207,19 +207,19 @@ class ClipboardHistoryManager(private val context: Context) {
      * read; unreadable ones produce null and nothing is stored.
      */
     private fun readPrimaryClip(): PrimaryClipRead? {
-        val cm = clipboardManager ?: return null
-        val desc = cm.primaryClipDescription ?: return null
-        // text/* rather than text/plain: browsers copy as text/html only,
-        // and the text is coerced before it is ever stored.
-        if (!cm.hasPrimaryClip() || !desc.hasMimeType("text/*")) return null
+        val clip = clipboardManager?.primaryClip ?: return null
+        // Read one immutable ClipData snapshot. Checking one description and
+        // fetching primaryClip again leaves a TOCTOU window for sensitive clips.
+        val desc = clip.description ?: return null
+        // text/* rather than text/plain: browsers copy as text/html only.
+        if (!desc.hasMimeType("text/*")) return null
         val timestamp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) desc.timestamp else 0L
-        val sensitive = isSensitiveClip(desc)
-        if (sensitive) {
+        if (isSensitiveClip(desc)) {
             // Never read or store sensitive text. The timestamp (when present)
             // still advances the seen-past mark so the clip isn't re-staged.
             return if (timestamp > 0L) PrimaryClipRead("ts:$timestamp", null, timestamp) else null
         }
-        val text = readClipText(cm) ?: return null
+        val text = readClipText(clip) ?: return null
         return PrimaryClipRead(
             identity = if (timestamp > 0L) "ts:$timestamp" else clipIdentity(text),
             text = text,
@@ -227,10 +227,15 @@ class ClipboardHistoryManager(private val context: Context) {
         )
     }
 
-    private fun readClipText(cm: ClipboardManager): String? {
-        val clip = cm.primaryClip ?: return null
+    private fun readClipText(clip: ClipData): String? {
         if (clip.itemCount <= 0) return null
-        return clip.getItemAt(0)?.coerceToText(context)?.toString()?.trim()?.takeIf { it.isNotEmpty() }
+        val item = clip.getItemAt(0) ?: return null
+        // coerceToText() may open and fully buffer a content:// URI before the
+        // caller can apply MAX_CLIP_CHARS. URI-only clips are not history text.
+        if (item.uri != null) return null
+        return item.coerceToText(context)?.toString()?.trim()
+            ?.take(MAX_CLIP_CHARS)
+            ?.takeIf { it.isNotEmpty() }
     }
 
     /** Content identity for clips that carry no system timestamp (API < 26). */
@@ -338,11 +343,10 @@ class ClipboardHistoryManager(private val context: Context) {
      */
     fun peekPlainText(): String? {
         return try {
-            val cm = clipboardManager ?: return null
-            val desc = cm.primaryClipDescription ?: return null
-            if (isSensitiveClip(desc)) return null
-            if (!cm.hasPrimaryClip() || !desc.hasMimeType("text/*")) return null
-            readClipText(cm)
+            val clip = clipboardManager?.primaryClip ?: return null
+            val desc = clip.description ?: return null
+            if (isSensitiveClip(desc) || !desc.hasMimeType("text/*")) return null
+            readClipText(clip)
         } catch (e: Exception) {
             Log.e(TAG, "Failed to read clipboard contents", e)
             null
@@ -557,11 +561,16 @@ class ClipboardHistoryManager(private val context: Context) {
 
         /**
          * Drops unpinned items copied more than [UNPINNED_TTL_MS] before [now].
-         * A timestamp in the future (clock moved back) counts as fresh rather
-         * than making the item immortal or deleting it early.
+         * A future timestamp is allowed only within one TTL window of [now].
+         * This bounds retention when the wall clock moves backwards instead of
+         * preserving an item indefinitely until the clock catches up.
          */
         internal fun dropExpired(items: List<ClipboardItem>, now: Long): List<ClipboardItem> =
-            items.filter { it.isPinned || now - it.timestamp <= UNPINNED_TTL_MS || it.timestamp > now }
+            items.filter {
+                it.isPinned ||
+                    (it.timestamp >= now - UNPINNED_TTL_MS &&
+                        it.timestamp <= now + UNPINNED_TTL_MS)
+            }
 
         /**
          * Pure trimming logic, split out of [trim] so it can be unit tested

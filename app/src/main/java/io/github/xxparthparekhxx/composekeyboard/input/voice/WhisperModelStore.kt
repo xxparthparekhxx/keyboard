@@ -299,8 +299,11 @@ class WhisperModelStore internal constructor(
          * allocatable-bytes API would be more accurate but is API 26+.
          */
         @SuppressLint("UsableSpace")
-        private fun freeSpace(dir: File): Long =
-            dir.usableSpace.takeIf { it > 0 } ?: Long.MAX_VALUE
+        internal fun freeSpace(dir: File): Long =
+            reportedFreeSpace(dir.exists(), dir.usableSpace)
+
+        internal fun reportedFreeSpace(directoryExists: Boolean, usableSpace: Long): Long =
+            if (directoryExists) usableSpace else Long.MAX_VALUE
 
         internal fun sha256Of(file: File): String {
             val digest = MessageDigest.getInstance("SHA-256")

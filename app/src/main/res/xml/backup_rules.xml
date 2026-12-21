@@ -17,4 +17,6 @@
     <!-- This install's mic-permission history, not a preference: restored on
          a new phone it could open voice setup on "Open app settings". -->
     <exclude domain="sharedpref" path="voice_setup_prefs.xml" />
+    <!-- Contains the last-seen clipboard timestamp; do not restore clipboard state. -->
+    <exclude domain="sharedpref" path="clipboard_history.xml" />
 </full-backup-content>

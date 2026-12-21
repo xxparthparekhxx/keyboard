@@ -88,7 +88,7 @@ def write_parity_fixture(path, arrays):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--ckpt", default="runs/encoder/best.pt")
-    ap.add_argument("--out", default="../app/src/main/assets/swipe_encoder.bin")
+    ap.add_argument("--out", default="fixtures/swipe_encoder.bin")
     A = ap.parse_args()
 
     ck = torch.load(A.ckpt, map_location="cpu", weights_only=False)

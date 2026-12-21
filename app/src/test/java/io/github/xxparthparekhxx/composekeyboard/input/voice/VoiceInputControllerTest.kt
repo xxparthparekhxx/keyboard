@@ -3,6 +3,7 @@ package io.github.xxparthparekhxx.composekeyboard.input.voice
 import android.Manifest
 import android.app.Application
 import io.github.xxparthparekhxx.composekeyboard.R
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -96,15 +97,18 @@ class VoiceInputControllerTest {
         // must fall back to NeedModel, never a bare Idle record button.
         modelFile.delete()
         store.refresh()
+        val connections = AtomicInteger()
         val blockingStore = WhisperModelStore(
             context,
-            { BlockingConnection() },
+            { connections.incrementAndGet(); BlockingConnection() },
             { Long.MAX_VALUE }
         )
         val controller = controller(store = blockingStore)
 
         controller.downloadModel()
+        controller.downloadModel() // a second tap must not start another collector/download
         awaitState(controller) { it is VoiceUiState.Downloading }
+        awaitCondition { connections.get() == 1 }
 
         controller.cancelModelDownload()
 
@@ -288,6 +292,37 @@ class VoiceInputControllerTest {
         controller.release()
 
         assertNull(commitSink(controller))
+    }
+
+    @Test
+    fun `stopAndTranscribe clears the commit sink before inference`() {
+        val controller = controller()
+
+        recordAndStop(controller)
+        awaitState(controller) { it is VoiceUiState.Idle }
+
+        assertNull(commitSink(controller))
+    }
+
+    @Test
+    fun `release during transcription does not rearm the idle release timer`() {
+        val result = CompletableDeferred<String>()
+        val engine = object : VoiceEngine {
+            override suspend fun transcribe(audioPath: String): String = result.await()
+            override suspend fun release() = Unit
+        }
+        val controller = controller(engine = engine)
+
+        controller.startRecording { }
+        awaitState(controller) { it is VoiceUiState.Recording }
+        controller.stopAndTranscribe()
+        awaitState(controller) { it is VoiceUiState.Transcribing }
+
+        controller.release()
+
+        val field = VoiceInputController::class.java.getDeclaredField("idleReleaseJob")
+        field.isAccessible = true
+        assertNull("release must not be followed by a new idle timer", field.get(controller))
     }
 
     // --- helpers -----------------------------------------------------------

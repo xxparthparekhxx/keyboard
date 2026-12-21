@@ -31,7 +31,6 @@ keyboard/
 │       │   ├── AndroidManifest.xml                  # Service declaration & permissions
 │       │   ├── assets/
 │       │   │   ├── swipe_words.txt                  # 146,846-word lexicon with log-frequency scores
-│       │   │   ├── swipe_encoder.bin                # Trained encoder weights (2.5 MB, fp32)
 │       │   │   ├── next_words.txt                   # Shipped next-word table (C4-derived, ODC-BY); see ml/tools/build_next_words.py
 │       │   │   └── emoji-test.txt                   # Unicode emoji data for the catalog
 │       │   ├── java/io/github/xxparthparekhxx/composekeyboard/
@@ -285,7 +284,7 @@ python -m swipe.preprocess
 python -m swipe.train --epochs 120 --batch 1024 --lr 1e-3
 ./run_after_training.sh --procs "$(nproc)"   # tune + eval (pass --pid to wait)
 python tools/export_weights.py --ckpt runs/encoder/best.pt \
-  --out ../app/src/main/assets/swipe_encoder.bin
+  --out fixtures/swipe_encoder.bin
 # ^ also refreshes app/src/test/resources/swipe_reference.bin — commit it too
 ```
 
@@ -319,5 +318,5 @@ python tools/export_weights.py --ckpt runs/encoder/best.pt \
 
 ### 5. Neural Parity Discipline
 - `SwipeNet.kt` is a line-by-line transcription of `ml/swipe/model.py` (BatchNorm folded at export). Any change to either side must keep `SwipeNetParityTest` green — it asserts `forward()` against torch reference vectors within tolerance.
-- Re-exporting weights (`ml/tools/export_weights.py`) refreshes both `swipe_encoder.bin` and the checked-in `swipe_reference.bin` fixture. Commit both together.
+- Re-exporting weights (`ml/tools/export_weights.py`) refreshes `ml/fixtures/swipe_encoder.bin` and the checked-in `app/src/test/resources/swipe_reference.bin` fixture. Commit both together.
 - `SwipeNet.load` validates every tensor's presence and shape so a bad file fails at load (geometric fallback) instead of mid-gesture.

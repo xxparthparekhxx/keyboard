@@ -98,6 +98,39 @@ class KeyboardKeyTest {
     }
 
     @Test
+    fun cancellingPointerInput_stopsBackspaceRepeatJob() {
+        val keyType = mutableStateOf<KeyType>(KeyType.Backspace)
+        composeRule.setContent {
+            ComposeKeyboardTheme {
+                KeyboardKey(
+                    key = KeyModel(keyType.value),
+                    mode = mode.value,
+                    imeAction = imeAction.value,
+                    hapticEnabled = false,
+                    onKeyPress = { presses += it },
+                    onPopupSelected = { alternates += it }
+                )
+            }
+        }
+        composeRule.mainClock.autoAdvance = false
+
+        composeRule.onNodeWithContentDescription("Backspace").performTouchInput { down(center) }
+        composeRule.mainClock.advanceTimeBy(450)
+        val repeatsBeforeCancellation = presses.count { it == KeyType.Backspace }
+        assertTrue("Backspace should have started repeating", repeatsBeforeCancellation > 0)
+
+        // Changing the pointerInput key simulates a layout/mode change under a
+        // held finger. Cancellation must run the onPress finally block.
+        keyType.value = KeyType.Character("x")
+        composeRule.waitForIdle()
+        composeRule.mainClock.advanceTimeBy(250)
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+
+        assertEquals(repeatsBeforeCancellation, presses.count { it == KeyType.Backspace })
+    }
+
+    @Test
     fun holdWithOneAlternate_commitsTheAlternateInsteadOfTheKey() {
         showKey(KeyModel(KeyType.Character("r", listOf("4"))))
         composeRule.mainClock.autoAdvance = false

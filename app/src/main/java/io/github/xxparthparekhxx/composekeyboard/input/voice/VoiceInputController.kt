@@ -9,6 +9,7 @@ import androidx.core.content.ContextCompat
 import io.github.xxparthparekhxx.composekeyboard.R
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.coroutineContext
 import java.io.File
 
 sealed class VoiceUiState {
@@ -95,6 +97,9 @@ class VoiceInputController internal constructor(
     private var tickJob: Job? = null
     private var transcribeJob: Job? = null
     private var idleReleaseJob: Job? = null
+    private var downloadJob: Job? = null
+    private var downloadPending = false
+    private var releaseGeneration = 0L
 
     /**
      * Cached result of the native-library probe: null until the first probe runs
@@ -167,6 +172,10 @@ class VoiceInputController internal constructor(
                     pendingOnText = null
                     if (s) startRecordingNow(onText) else _state.value = VoiceUiState.UnsupportedDevice
                 }
+                if (downloadPending) {
+                    downloadPending = false
+                    if (s) downloadModel() else _state.value = VoiceUiState.UnsupportedDevice
+                }
             }
         }
     }
@@ -180,12 +189,25 @@ class VoiceInputController internal constructor(
         }
 
     fun downloadModel() {
-        if (!deps.isSupported()) {
-            _state.value = VoiceUiState.UnsupportedDevice
-            return
+        if (downloadJob?.isActive == true || _state.value is VoiceUiState.Downloading) return
+        when (supported) {
+            false -> {
+                _state.value = VoiceUiState.UnsupportedDevice
+                return
+            }
+            null -> {
+                // Never probe/load the native library from the UI thread.
+                // Remember the tap while the single background probe is running.
+                downloadPending = true
+                startProbe()
+                return
+            }
+            true -> Unit
         }
-        scope.launch {
-            _state.value = VoiceUiState.Downloading(0f)
+
+        _state.value = VoiceUiState.Downloading(0f)
+        lateinit var job: Job
+        job = scope.launch(start = CoroutineStart.LAZY) {
             val collectJob = launch {
                 deps.store.state.collect { modelState ->
                     if (modelState is WhisperModelState.Downloading) {
@@ -202,16 +224,17 @@ class VoiceInputController internal constructor(
                     VoiceUiState.Failed(failed?.messageRes ?: R.string.voice_download_failed)
                 }
             } catch (e: CancellationException) {
-                // User cancelled: back to the pre-download prompt, whatever
-                // stateFromSupported says for the current supported/mic/model
-                // situation — never a bare Idle record button while the model
-                // is still missing (R2-L6).
-                _state.value = stateFromSupported(deps.isSupported())
+                // supported is cached by startProbe(); do not call isSupported()
+                // here because WhisperAbi.isSupported() may load JNI libraries.
+                _state.value = stateFromSupported(supported == true)
                 throw e
             } finally {
                 collectJob.cancel()
+                if (downloadJob === job) downloadJob = null
             }
         }
+        downloadJob = job
+        job.start()
     }
 
     /** Cancels an in-flight model download; a no-op otherwise. */
@@ -295,10 +318,12 @@ class VoiceInputController internal constructor(
         recorder = null
         stopRequested = true
         val commit = onText
+        onText = null
         tickJob?.cancel()
         tickJob = null
         rec.stop()
         deps.audioFocus.abandon()
+        val generation = releaseGeneration
         transcribeJob = scope.launch {
             try {
                 recordJob?.join()
@@ -356,8 +381,11 @@ class VoiceInputController internal constructor(
                     }
                 }
             } finally {
-                // Success or failure, the model is idle from here on.
-                scheduleIdleRelease()
+                // A cancelled transcription can finish unwinding after onDestroy.
+                // Never re-arm the singleton's idle timer after release().
+                if (generation == releaseGeneration && coroutineContext[Job]?.isActive == true) {
+                    scheduleIdleRelease()
+                }
             }
         }
     }
@@ -389,8 +417,12 @@ class VoiceInputController internal constructor(
      * for it.
      */
     fun release() {
+        releaseGeneration++
         cancelRecording()
         cancelIdleRelease()
+        downloadJob?.cancel()
+        downloadJob = null
+        downloadPending = false
         scope.launch { releaseModel() }
     }
 

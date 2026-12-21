@@ -66,6 +66,12 @@ class BackupRulesTest {
         (field.get(null) as String) + ".xml"
     }
 
+    private val clipboardHistoryPrefsFile: String by lazy {
+        val field = ClipboardHistoryManager::class.java.getDeclaredField("PREFS_FILE")
+        field.isAccessible = true
+        (field.get(null) as String) + ".xml"
+    }
+
     /**
      * Paths the code persists, as the XMLs must exclude them: the two
      * persisted files plus their [ClipboardHistoryManager.writeAtomically]
@@ -143,6 +149,10 @@ class BackupRulesTest {
                 "mic-permission prefs missing from <$section>",
                 excludes.contains("sharedpref" to micPermissionPrefsFile)
             )
+            assertTrue(
+                "clipboard history prefs missing from <$section>",
+                excludes.contains("sharedpref" to clipboardHistoryPrefsFile)
+            )
         }
     }
 
@@ -167,8 +177,8 @@ class BackupRulesTest {
             rules[section] ?: throw AssertionError("$section section not found in the backup XML")
         val prefs = excludes.filter { it.first == "sharedpref" }.map { it.second }.toSet()
         assertTrue(
-            "<$section> may only exclude the mic-permission prefs, not $prefs",
-            prefs == setOf(micPermissionPrefsFile)
+            "<$section> may only exclude known install-specific prefs, not $prefs",
+            prefs == setOf(micPermissionPrefsFile, clipboardHistoryPrefsFile)
         )
         assertTrue(
             "all other rules in <$section> must use domain=\"file\" (the app's files dir)",

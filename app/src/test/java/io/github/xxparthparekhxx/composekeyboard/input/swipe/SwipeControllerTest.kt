@@ -8,6 +8,7 @@ import io.github.xxparthparekhxx.composekeyboard.input.swipe.nn.SwipeNeuralDecod
 import io.github.xxparthparekhxx.composekeyboard.input.swipe.nn.SwipeNet
 import java.io.File
 import java.io.FileInputStream
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
@@ -18,6 +19,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -512,6 +514,38 @@ class SwipeControllerTest {
         assertFalse(controller.hasPendingDecode)
         controller.runAfterPendingDecodes { capture.addAction() }
         assertEquals(listOf("action"), capture.deliveryOrder)
+    }
+
+    @Test
+    fun pump_claimsOwnerBeforeRunningAnUnconfinedSynchronousChain() {
+        val geometry = buildQwertyGeometry()
+        val (controller, capture) = newController(geometry, testDictionary("hello"))
+
+        val queueField = SwipeController::class.java.getDeclaredField("pendingSteps").apply {
+            isAccessible = true
+        }
+        @Suppress("UNCHECKED_CAST")
+        val pending = queueField.get(controller) as ConcurrentLinkedQueue<suspend () -> Unit>
+        pending.add {
+            capture.addAction()
+            pending.add { capture.addAction() }
+        }
+
+        val pump = SwipeController::class.java.getDeclaredMethod("pump").apply {
+            isAccessible = true
+        }
+        pump.invoke(controller)
+
+        val ownerField = SwipeController::class.java.getDeclaredField("chainOwner").apply {
+            isAccessible = true
+        }
+        val owner = ownerField.get(controller) as java.util.concurrent.atomic.AtomicReference<*>
+        val deadline = System.currentTimeMillis() + 5_000
+        while (capture.deliveryOrder.size < 2 && System.currentTimeMillis() < deadline) {
+            Thread.sleep(5)
+        }
+        assertNull("the completed chain must release its ownership slot", owner.get())
+        assertEquals(listOf("action", "action"), capture.deliveryOrder)
     }
 
     /** Reset drops the running, queued decodes *and* the actions queued with them. */

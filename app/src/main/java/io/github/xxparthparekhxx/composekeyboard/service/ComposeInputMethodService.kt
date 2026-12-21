@@ -872,6 +872,8 @@ class ComposeInputMethodService : InputMethodService(),
             undoForgetWord = null
             undoSnapshot = null
             undoPrevious = null
+            undoPredictorSnapshot = null
+            undoExpiryJob = null
         }
     }
 
@@ -1511,6 +1513,8 @@ class ComposeInputMethodService : InputMethodService(),
      * new sentence when it is typed mid-sentence (D4).
      */
     internal fun commitDictation(text: String) {
+        if (!inputViewVisible) return
+        dismissUndo()
         if (text.isEmpty()) return
         val ic = currentInputConnection ?: return
         lastSwipeCommit = null

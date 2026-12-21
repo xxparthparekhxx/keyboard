@@ -93,6 +93,11 @@ class VoiceRecorderTest {
         assertTrue(recorder.hasSpeech())
     }
 
+    @Test
+    fun readChunk_isAtMost50Milliseconds() {
+        assertEquals(WavPcm.SAMPLE_RATE / 20, VoiceRecorder.READ_CHUNK_SAMPLES)
+    }
+
     // --- V1: every recording gets its own file ------------------------------
 
     @Test

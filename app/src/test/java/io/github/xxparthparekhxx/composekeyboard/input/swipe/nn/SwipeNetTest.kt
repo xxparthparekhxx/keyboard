@@ -8,16 +8,16 @@ import java.io.FileInputStream
 class SwipeNetTest {
 
     @Test
-    fun basisFor_computesExpectedDimensionsAndBounds() {
+    fun keyCentresFor_packsNormalizedCoordinatesWithoutCosineExpansion() {
         val keyX = FloatArray(26) { it / 25f }
         val keyY = FloatArray(26) { (it % 3) / 2f }
 
-        val basis = SwipeNet.basisFor(keyX, keyY)
+        val centres = SwipeNet.keyCentresFor(keyX, keyY)
 
-        assertEquals(26 * SwipeNet.N_COEFF, basis.size)
-        for (v in basis) {
-            assertTrue("Basis value out of cosine range: $v", v in -1.0001f..1.0001f)
-            assertFalse(v.isNaN())
+        assertEquals(2 * SwipeNet.ALPHABET, centres.size)
+        for (i in 0 until SwipeNet.ALPHABET) {
+            assertEquals(keyX[i], centres[i * 2], 0f)
+            assertEquals(keyY[i], centres[i * 2 + 1], 0f)
         }
     }
 
@@ -41,9 +41,9 @@ class SwipeNetTest {
         }
         val keyX = FloatArray(26) { 0.5f }
         val keyY = FloatArray(26) { 0.5f }
-        val basis = SwipeNet.basisFor(keyX, keyY)
+        val centres = SwipeNet.keyCentresFor(keyX, keyY)
 
-        net.forward(xy, basis)
+        net.forward(xy, centres)
 
         assertEquals(SwipeNet.T_OUT * (SwipeNet.ALPHABET + 1), net.emissions.size)
         for (e in net.emissions) {
