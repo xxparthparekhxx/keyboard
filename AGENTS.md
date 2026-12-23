@@ -11,10 +11,10 @@ This document provides AI coding agents and developers with essential context, a
 ### Technical Specifications
 - **Application ID / Namespace**: `io.github.xxparthparekhxx.composekeyboard`
 - **Minimum SDK**: 24 (Android 7.0 Nougat)
-- **Target SDK**: 36 (Android 16) · **Compile SDK**: 37 (required by current AndroidX)
-- **Kotlin Version**: 2.4.20 (AGP built-in Kotlin + Kotlin Compose Compiler Plugin; there is no `kotlin-android` plugin)
-- **Android Gradle Plugin (AGP)**: 9.4.1
-- **Gradle Version**: 9.8.0
+- **Target SDK**: 36 (Android 16) · **Compile SDK**: 37.2 (required by current AndroidX)
+- **Kotlin Version**: 2.5.0 (AGP built-in Kotlin + Kotlin Compose Compiler Plugin; there is no `kotlin-android` plugin)
+- **Android Gradle Plugin (AGP)**: 9.5.3
+- **Gradle Version**: 9.9.3
 - **JVM Target / Compatibility**: Java 17
 
 ---

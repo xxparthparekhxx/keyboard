@@ -1,5 +1,6 @@
 package io.github.xxparthparekhxx.composekeyboard.data
 
+import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
@@ -656,6 +657,8 @@ class ClipboardHistoryManager(private val context: Context) {
             }
         }
 
+        // getInstance always passes context.applicationContext.
+        @SuppressLint("StaticFieldLeak")
         @Volatile
         private var INSTANCE: ClipboardHistoryManager? = null
 

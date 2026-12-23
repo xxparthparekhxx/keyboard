@@ -84,7 +84,7 @@
     <string name="qs_glide">Glide Typing</string>
     <string name="qs_glide_desc">Swipe across letters with neural decoder</string>
     <string name="qs_number_row">Number Row</string>
-    <string name="qs_number_row_desc">Show dedicated 1-0 numbers above letters</string>
+    <string name="qs_number_row_desc">Show dedicated 1–0 numbers above letters</string>
     <string name="qs_haptic">Haptic Vibration</string>
     <string name="qs_haptic_desc">Vibrate lightly on keypress &amp; swipe completion</string>
     <string name="qs_sounds">Key Sounds</string>
