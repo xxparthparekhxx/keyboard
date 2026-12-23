@@ -328,6 +328,8 @@ class WhisperModelStore internal constructor(
                 fraction - lastFraction >= PROGRESS_FRACTION_STEP ||
                 nowMs - lastAtMs >= PROGRESS_INTERVAL_MS
 
+        // getInstance always passes context.applicationContext.
+        @SuppressLint("StaticFieldLeak")
         @Volatile
         private var INSTANCE: WhisperModelStore? = null
 
