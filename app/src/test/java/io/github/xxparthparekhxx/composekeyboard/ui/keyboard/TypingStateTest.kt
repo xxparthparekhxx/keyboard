@@ -380,11 +380,41 @@ class TypingStateTest {
 
         s.onSuggestionTapped(1, s.swipeAlternatives)
         assertEquals("replace:Jello", actions.log.last())
-        assertEquals(1, s.selectedSuggestion)
-
-        // Tapping the word already in the text dismisses the alternatives.
-        s.onSuggestionTapped(1, s.swipeAlternatives)
+        // The choice is made: the strip moves on to the words that follow it
+        // instead of showing the same alternatives again.
         assertTrue(s.swipeAlternatives.isEmpty())
+        assertEquals(-1, s.selectedSuggestion)
+    }
+
+    @Test
+    fun tappingTheWordAlreadyInTheText_dismissesTheAlternativesWithoutSwapping() {
+        val s = state()
+        s.onSwipeResult(listOf("hello", "jello"))
+        val logged = actions.log.size
+
+        s.onSuggestionTapped(0, s.swipeAlternatives)
+
+        assertTrue(s.swipeAlternatives.isEmpty())
+        assertEquals(logged, actions.log.size)
+    }
+
+    // After a swiped word is swapped for an alternative, the strip offers the
+    // words that follow the new word, as it does after any other pick.
+    @Test
+    fun pickingASwipeAlternative_showsTheNextWordsOfThePickedWord() {
+        val s = state()
+        s.onSwipeResult(listOf("hello", "jello"))
+        s.onSuggestionTapped(1, s.swipeAlternatives)
+
+        val shown = s.suggestions(
+            currentWord = "",
+            previousWord = "jello",
+            allowsSuggestions = true,
+            completions = { emptyList() },
+            predictions = { previous -> if (previous == "jello") listOf("shot", "salad") else emptyList() }
+        )
+
+        assertEquals(listOf("shot", "salad"), shown)
     }
 
     @Test

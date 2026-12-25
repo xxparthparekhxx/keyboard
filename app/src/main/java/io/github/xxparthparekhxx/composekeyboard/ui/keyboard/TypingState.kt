@@ -249,12 +249,13 @@ class TypingState(
         // A pick ends the Shift double tap, whichever kind of word it is (T5).
         lastShiftTapTime = 0L
         if (swipeAlternatives.isNotEmpty()) {
-            if (index == selectedSuggestion) {
-                clearSwipeAlternatives()
-            } else {
-                selectedSuggestion = index
+            if (index != selectedSuggestion) {
                 actions.replaceSwipeWord(word)
             }
+            // Either way the choice is made, so the strip moves on to the words
+            // that follow it. Keeping the alternatives up would leave the strip
+            // showing the same choice again, with no next-word predictions.
+            clearSwipeAlternatives()
             return
         }
         actions.pickSuggestion(word)
