@@ -7,9 +7,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -18,15 +20,19 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -191,25 +197,76 @@ fun SuggestionBar(
             if (suggestions.isEmpty()) return@Row
         }
 
-        suggestions.forEachIndexed { index, word ->
-            if (index > 0) {
-                Box(
-                    modifier = Modifier
-                        .width(1.dp)
-                        .height(22.dp)
-                        .background(colors.keyTextColor.copy(alpha = 0.15f))
-                )
+        // What fits is decided from the measured text, not from an even split of
+        // the strip: with six equal cells a long word was cut to "…", and a
+        // suggestion that cannot be read is no suggestion (the tail is dropped
+        // instead, so the first words keep their place and their index).
+        BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxHeight()) {
+            val density = LocalDensity.current
+            val measurer = rememberTextMeasurer()
+            val widths = remember(suggestions, fontScale, density) {
+                val style = TextStyle(fontSize = (18 * fontScale).sp, fontWeight = FontWeight.Bold)
+                suggestions.map { word ->
+                    with(density) {
+                        measurer.measure(word, style, maxLines = 1).size.width.toDp().value +
+                            SuggestionFit.CELL_PADDING_DP
+                    }
+                }
             }
-            SuggestionCell(
-                word = word,
-                isSelected = index == selectedIndex,
-                hapticEnabled = hapticEnabled,
-                fontScale = fontScale,
-                onClick = { onSuggestionSelected(index) },
-                onLongClick = { onSuggestionLongPressed(word) },
-                modifier = Modifier.weight(1f)
-            )
+            val shown = SuggestionFit.count(widths, maxWidth.value)
+            Row(modifier = Modifier.fillMaxSize()) {
+                for (index in 0 until shown) {
+                    if (index > 0) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterVertically)
+                                .width(SuggestionFit.DIVIDER_DP.dp)
+                                .height(22.dp)
+                                .background(colors.keyTextColor.copy(alpha = 0.15f))
+                        )
+                    }
+                    SuggestionCell(
+                        word = suggestions[index],
+                        isSelected = index == selectedIndex,
+                        hapticEnabled = hapticEnabled,
+                        fontScale = fontScale,
+                        onClick = { onSuggestionSelected(index) },
+                        onLongClick = { onSuggestionLongPressed(suggestions[index]) },
+                        // Room left over is shared in proportion to the words.
+                        modifier = Modifier.weight(widths[index].coerceAtLeast(1f))
+                    )
+                }
+            }
         }
+    }
+}
+
+/**
+ * How many of the strip's suggestions fit without being cut. Pure arithmetic
+ * over measured widths, so it can be tested without a screen.
+ */
+internal object SuggestionFit {
+    /** A cell's horizontal padding (4 dp each side), added to its text. */
+    const val CELL_PADDING_DP = 8f
+
+    /** The divider drawn between two cells. */
+    const val DIVIDER_DP = 1f
+
+    /**
+     * The longest prefix of [cellWidths] (text plus padding, in dp) that fits
+     * in [availableDp] with its dividers. The first suggestion always shows, cut
+     * if it must be: a strip with one cut word beats an empty one.
+     */
+    fun count(cellWidths: List<Float>, availableDp: Float): Int {
+        var used = 0f
+        var count = 0
+        for ((index, width) in cellWidths.withIndex()) {
+            val needed = width + if (index > 0) DIVIDER_DP else 0f
+            if (index > 0 && used + needed > availableDp) break
+            used += needed
+            count++
+        }
+        return count
     }
 }
 
