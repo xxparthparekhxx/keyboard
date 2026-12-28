@@ -373,20 +373,22 @@ fun ComposeKeyboardTheme(
     val isLight = themeType == KeyboardThemeType.MATERIAL_LIGHT ||
             themeType == KeyboardThemeType.DYNAMIC_LIGHT
 
-    val colorScheme = if (isLight) {
-        lightColorScheme(
-            primary = keyboardColors.actionKeyBackground,
-            onPrimary = keyboardColors.actionKeyTextColor,
-            surface = keyboardColors.background,
-            onSurface = keyboardColors.keyTextColor
-        )
-    } else {
-        darkColorScheme(
-            primary = keyboardColors.actionKeyBackground,
-            onPrimary = keyboardColors.actionKeyTextColor,
-            surface = keyboardColors.background,
-            onSurface = keyboardColors.keyTextColor
-        )
+    val colorScheme = remember(keyboardColors, isLight) {
+        if (isLight) {
+            lightColorScheme(
+                primary = keyboardColors.actionKeyBackground,
+                onPrimary = keyboardColors.actionKeyTextColor,
+                surface = keyboardColors.background,
+                onSurface = keyboardColors.keyTextColor
+            )
+        } else {
+            darkColorScheme(
+                primary = keyboardColors.actionKeyBackground,
+                onPrimary = keyboardColors.actionKeyTextColor,
+                surface = keyboardColors.background,
+                onSurface = keyboardColors.keyTextColor
+            )
+        }
     }
 
     CompositionLocalProvider(LocalKeyboardColors provides keyboardColors) {

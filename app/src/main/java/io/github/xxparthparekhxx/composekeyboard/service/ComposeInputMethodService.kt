@@ -372,8 +372,8 @@ class ComposeInputMethodService : InputMethodService(),
                 onSwipeWordReplaced = { word ->
                     replaceSwipeWord(word)
                 },
-                currentWord = currentWord,
-                previousWord = previousWord,
+                currentWordProvider = { currentWord },
+                previousWordProvider = { previousWord },
                 predictNextWords = { previous ->
                     nextWordSuggestions(previous)
                 },
@@ -461,7 +461,8 @@ class ComposeInputMethodService : InputMethodService(),
                 EditorInfo.IME_ACTION_UNSPECIFIED
             }
             isOtpField = OtpCodes.isOtpField(it)
-            isIncognito = it.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0
+            isIncognito = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                it.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING != 0
             fieldAllowsCaps = Capitalization.fieldAllowsAutoCaps(it)
             fieldCapsCharacters = fieldAllowsCaps &&
                 it.inputType and InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS != 0

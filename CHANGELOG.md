@@ -5,6 +5,22 @@ All notable changes to this project are documented here. Format follows
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-23
+
+### Improved
+
+- Typing performance: `KeyboardScreen` now isolates `currentWord` and `previousWord` reads inside `KeyboardTopStrip`, remembers `ColorScheme` in `ComposeKeyboardTheme`, caches QWERTY row lists, and stabilizes letter-key geometry modifiers so each keystroke recomposes only the suggestion strip instead of the entire keyboard (#38).
+- Completion performance: `SwipeDictionary` now indexes words into 2-character prefix buckets for `getCompletions()` and skips unnecessary full-bucket copies in `reinsertByScore()` when a score boost does not change rank (#41).
+- Voice recording & WAV export: `VoiceRecorder` reads in 50 ms chunks and interrupts blocking `AudioRecord.read()` on `stop()`, while `WavPcm.writeMono16` streams through an 8 KB buffer instead of allocating a clip-sized `ByteBuffer`.
+- Release packaging: removed the unused legacy `swipe_encoder.bin` from app assets (kept under `ml/fixtures/`) and narrowed ProGuard rules to drop the broad `data.**` keep.
+
+### Fixed
+
+- Clipboard security & lifecycle: `ClipboardHistoryManager` reads a single `ClipData` snapshot to close the `primaryClipDescription` TOCTOU window, skips `content://` URI clips before `coerceToText()`, bounds future-timestamp TTL retention, and excludes `clipboard_history.xml` from backups.
+- Gesture & UI race conditions: `SwipeController` uses `CoroutineStart.LAZY` on its CAS chain so losing coroutines never consume queued steps; `KeyboardKey` cancels long-press/repeat jobs and resets pressed state in `finally` on pointer cancellation; `SuggestionBar` guards async `InlineSuggestion.inflate()` callbacks against stale tags; `SwipeKeyGeometry.letterAt` prefers exact hits over slop hits and nearest key center.
+- Voice & dictation lifecycle: `VoiceInputController` guards post-`release()` idle timers with a release generation counter and avoids probing JNI on the main thread; `ComposeInputMethodService.commitDictation` ignores results after the input view hides and clears undo state cleanly.
+- Minor lint and code hygiene: narrowed `ImeStatus` catch from `Throwable` to `Exception`, switched `CustomThemeEditor` color state to `mutableLongStateOf`, guarded `IME_FLAG_NO_PERSONALIZED_LEARNING` with API 26+, annotated application-context singletons, and updated `AGENTS.md` toolchain versions.
+
 ## [1.4.0] - 2026-12-21
 
 ### Improved
@@ -186,7 +202,8 @@ All notable changes to this project are documented here. Format follows
 - Voice input via on-device Whisper Tiny.
 - Companion app, theming, clipboard history, emoji picker.
 
-[Unreleased]: https://github.com/xxparthparekhxx/keyboard/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/xxparthparekhxx/keyboard/compare/v1.4.1...HEAD
+[1.4.1]: https://github.com/xxparthparekhxx/keyboard/compare/v1.4.0...v1.4.1
 [1.4.0]: https://github.com/xxparthparekhxx/keyboard/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/xxparthparekhxx/keyboard/compare/62bcbf0...v1.3.0
 [1.2.1]: https://github.com/xxparthparekhxx/keyboard/compare/v1.2.0...62bcbf0

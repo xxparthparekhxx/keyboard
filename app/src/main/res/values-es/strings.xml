@@ -72,7 +72,7 @@
     <string name="qs_glide">Escritura por deslizamiento</string>
     <string name="qs_glide_desc">Desliza entre letras con decodificador neuronal</string>
     <string name="qs_number_row">Fila de números</string>
-    <string name="qs_number_row_desc">Muestra 1-0 fijos sobre las letras</string>
+    <string name="qs_number_row_desc">Muestra 1–0 fijos sobre las letras</string>
     <string name="qs_haptic">Vibración háptica</string>
     <string name="qs_haptic_desc">Vibra levemente al pulsar y al completar gestos</string>
     <string name="qs_sounds">Sonidos de teclas</string>

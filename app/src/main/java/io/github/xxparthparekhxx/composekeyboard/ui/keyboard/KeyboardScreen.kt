@@ -107,6 +107,8 @@ fun KeyboardScreen(
     showLanguageSwitch: Boolean = false,
     currentWord: String = "",
     previousWord: String? = null,
+    currentWordProvider: () -> String = { currentWord },
+    previousWordProvider: () -> String? = { previousWord },
     predictNextWords: (previous: String) -> List<String> = { emptyList() },
     suggestionRevision: Int = 0,
     undoForgetWord: String? = null,
@@ -254,27 +256,6 @@ fun KeyboardScreen(
             if (externalCaretMoves != 0) typing.onExternalCaretMove()
         }
 
-        val swipeAlternatives = typing.swipeAlternatives
-        val suggestions = remember(
-            currentWord, previousWord, mode, swipeAlternatives, fieldAllowsSuggestions,
-            // A forgotten word leaves the dictionary, but the prefix is the
-            // same, so the memo has to be told to look again (B3).
-            suggestionRevision
-        ) {
-            typing.suggestions(
-                currentWord = currentWord,
-                previousWord = previousWord,
-                allowsSuggestions = fieldAllowsSuggestions,
-                completions = { prefix ->
-                    swipeDictionary.getCompletions(prefix, maxCount = 4) +
-                        EmojiSuggestions.emojisFor(prefix, maxCount = 2)
-                },
-                predictions = { previous ->
-                    predictNextWords(previous) + EmojiSuggestions.emojisFor(previous, maxCount = 2)
-                }
-            )
-        }
-
         // Every tap goes through the dispatcher so it cannot overtake a swipe
         // decode that is still running (A7).
         val dispatcher = remember(typing, swipeController) {
@@ -289,60 +270,30 @@ fun KeyboardScreen(
                 .fillMaxWidth()
                 .background(colors.background)
         ) {
-            // The suggestion strip stands in for the toolbar rather than adding a
-            // row, so suggestions never shift the keys under the finger.
-            if (swipeController.isSwiping || suggestions.isNotEmpty() ||
-                !otpCode.isNullOrEmpty() || inlineSuggestions.isNotEmpty() ||
-                undoForgetWord != null
-            ) {
-                SuggestionBar(
-                    suggestions = suggestions,
-                    selectedIndex = typing.selectedSuggestion,
-                    // Lambda, not value: keeps the ~18 Hz preview updates from
-                    // recomposing the whole keyboard (see SuggestionBar doc).
-                    previewWord = { swipeController.preview },
-                    isSwiping = swipeController.isSwiping,
-                    hapticEnabled = settings.hapticFeedback,
-                    fontScale = settings.fontScale,
-                    otpCode = otpCode,
-                    inlineSuggestions = inlineSuggestions,
-                    undoWord = undoForgetWord,
-                    onUndo = onUndoForget,
-                    onOtpSelected = { code ->
-                        // Gate the OTP paste behind any pending swipe decode so the
-                        // code can't land before a word the user swiped earlier (L-8).
-                        swipeController.runAfterPendingDecodes {
-                            onOtpSelected(code)
-                            typing.clearSwipeAlternatives()
-                        }
-                    },
-                    onSuggestionSelected = { index ->
-                        dispatcher.onSuggestionSelected(index, suggestions)
-                    },
-                    onSuggestionLongPressed = { word ->
-                        // Only a word the user taught can be taken back; a slow
-                        // tap on any other suggestion still picks it (R2-M2).
-                        // The service gives the haptic once something went.
-                        if (swipeDictionary.isForgettable(word)) {
-                            onSuggestionForgotten(word)
-                        } else {
-                            val index = suggestions.indexOf(word)
-                            if (index >= 0) dispatcher.onSuggestionSelected(index, suggestions)
-                        }
-                    }
-                )
-            } else {
-                KeyboardHeader(
-                    currentMode = mode,
-                    isIncognito = isIncognito,
-                    onNumpadClick = { typing.togglePanel(KeyboardMode.NUMPAD) },
-                    onEmojiClick = { typing.togglePanel(KeyboardMode.EMOJI) },
-                    onClipboardClick = { typing.togglePanel(KeyboardMode.CLIPBOARD) },
-                    onVoiceClick = { typing.togglePanel(KeyboardMode.VOICE) },
-                    onThemeClick = { typing.togglePanel(KeyboardMode.THEMES) },
-                    onSettingsClick = { typing.togglePanel(KeyboardMode.SETTINGS) }
-                )
-            }
+            // Isolated top strip: reads currentWordProvider / previousWordProvider
+            // inside its own recomposition scope so typing a letter only recomposes
+            // the suggestion strip instead of the entire keyboard and all ~35 keys.
+            KeyboardTopStrip(
+                typing = typing,
+                mode = mode,
+                isIncognito = isIncognito,
+                fieldAllowsSuggestions = fieldAllowsSuggestions,
+                currentWordProvider = currentWordProvider,
+                previousWordProvider = previousWordProvider,
+                predictNextWords = predictNextWords,
+                suggestionRevision = suggestionRevision,
+                swipeDictionary = swipeDictionary,
+                swipeController = swipeController,
+                dispatcher = dispatcher,
+                hapticEnabled = settings.hapticFeedback,
+                fontScale = settings.fontScale,
+                otpCode = otpCode,
+                inlineSuggestions = inlineSuggestions,
+                undoForgetWord = undoForgetWord,
+                onUndoForget = onUndoForget,
+                onOtpSelected = onOtpSelected,
+                onSuggestionForgotten = onSuggestionForgotten
+            )
 
             when (mode) {
                 KeyboardMode.EMOJI -> {
@@ -558,6 +509,13 @@ fun KeyboardScreen(
                             }
 
                             // Main keyboard rows based on current mode
+                            val showNumbers = settings.showNumberRow || isOtpField
+                            val qwertyRow1 = remember(showNumbers) {
+                                KeyboardLayouts.getQwertyRow1(showNumbers)
+                            }
+                            val qwertyBottomRow = remember(fieldInputKind, showLanguageSwitch) {
+                                KeyboardLayouts.qwertyBottomRowFor(fieldInputKind, showLanguageSwitch)
+                            }
                             val (row1, row2, row3, bottomRow) = when (mode) {
                                 KeyboardMode.NUMPAD -> KeyboardLayouts.numpadRowsFor(fieldInputKind)
                                 KeyboardMode.SYMBOLS -> listOf(
@@ -573,10 +531,10 @@ fun KeyboardScreen(
                                     KeyboardLayouts.moreSymbolsBottomRow
                                 )
                                 else -> listOf(
-                                    KeyboardLayouts.getQwertyRow1(settings.showNumberRow || isOtpField),
+                                    qwertyRow1,
                                     KeyboardLayouts.qwertyRow2,
                                     KeyboardLayouts.qwertyRow3,
-                                    KeyboardLayouts.qwertyBottomRowFor(fieldInputKind, showLanguageSwitch)
+                                    qwertyBottomRow
                                 )
                             }
 
@@ -643,6 +601,107 @@ fun KeyboardScreen(
                 Spacer(modifier = Modifier.height(bottomPadding))
             }
         }
+    }
+}
+
+@Composable
+private fun KeyboardTopStrip(
+    typing: TypingState,
+    mode: KeyboardMode,
+    isIncognito: Boolean,
+    fieldAllowsSuggestions: Boolean,
+    currentWordProvider: () -> String,
+    previousWordProvider: () -> String?,
+    predictNextWords: (previous: String) -> List<String>,
+    suggestionRevision: Int,
+    swipeDictionary: SwipeDictionary,
+    swipeController: SwipeController,
+    dispatcher: TypingDispatcher,
+    hapticEnabled: Boolean,
+    fontScale: Float,
+    otpCode: String?,
+    inlineSuggestions: List<android.view.inputmethod.InlineSuggestion>,
+    undoForgetWord: String?,
+    onUndoForget: () -> Unit,
+    onOtpSelected: (String) -> Unit,
+    onSuggestionForgotten: (String) -> Unit
+) {
+    val currentWord = currentWordProvider()
+    val previousWord = previousWordProvider()
+    val swipeAlternatives = typing.swipeAlternatives
+    val suggestions = remember(
+        currentWord, previousWord, mode, swipeAlternatives, fieldAllowsSuggestions,
+        // A forgotten word leaves the dictionary, but the prefix is the
+        // same, so the memo has to be told to look again (B3).
+        suggestionRevision
+    ) {
+        typing.suggestions(
+            currentWord = currentWord,
+            previousWord = previousWord,
+            allowsSuggestions = fieldAllowsSuggestions,
+            completions = { prefix ->
+                swipeDictionary.getCompletions(prefix, maxCount = 4) +
+                    EmojiSuggestions.emojisFor(prefix, maxCount = 2)
+            },
+            predictions = { previous ->
+                predictNextWords(previous) + EmojiSuggestions.emojisFor(previous, maxCount = 2)
+            }
+        )
+    }
+
+    // The suggestion strip stands in for the toolbar rather than adding a
+    // row, so suggestions never shift the keys under the finger.
+    if (swipeController.isSwiping || suggestions.isNotEmpty() ||
+        !otpCode.isNullOrEmpty() || inlineSuggestions.isNotEmpty() ||
+        undoForgetWord != null
+    ) {
+        SuggestionBar(
+            suggestions = suggestions,
+            selectedIndex = typing.selectedSuggestion,
+            // Lambda, not value: keeps the ~18 Hz preview updates from
+            // recomposing the whole keyboard (see SuggestionBar doc).
+            previewWord = { swipeController.preview },
+            isSwiping = swipeController.isSwiping,
+            hapticEnabled = hapticEnabled,
+            fontScale = fontScale,
+            otpCode = otpCode,
+            inlineSuggestions = inlineSuggestions,
+            undoWord = undoForgetWord,
+            onUndo = onUndoForget,
+            onOtpSelected = { code ->
+                // Gate the OTP paste behind any pending swipe decode so the
+                // code can't land before a word the user swiped earlier (L-8).
+                swipeController.runAfterPendingDecodes {
+                    onOtpSelected(code)
+                    typing.clearSwipeAlternatives()
+                }
+            },
+            onSuggestionSelected = { index ->
+                dispatcher.onSuggestionSelected(index, suggestions)
+            },
+            onSuggestionLongPressed = { word ->
+                // Only a word the user taught can be taken back; a slow
+                // tap on any other suggestion still picks it (R2-M2).
+                // The service gives the haptic once something went.
+                if (swipeDictionary.isForgettable(word)) {
+                    onSuggestionForgotten(word)
+                } else {
+                    val index = suggestions.indexOf(word)
+                    if (index >= 0) dispatcher.onSuggestionSelected(index, suggestions)
+                }
+            }
+        )
+    } else {
+        KeyboardHeader(
+            currentMode = mode,
+            isIncognito = isIncognito,
+            onNumpadClick = { typing.togglePanel(KeyboardMode.NUMPAD) },
+            onEmojiClick = { typing.togglePanel(KeyboardMode.EMOJI) },
+            onClipboardClick = { typing.togglePanel(KeyboardMode.CLIPBOARD) },
+            onVoiceClick = { typing.togglePanel(KeyboardMode.VOICE) },
+            onThemeClick = { typing.togglePanel(KeyboardMode.THEMES) },
+            onSettingsClick = { typing.togglePanel(KeyboardMode.SETTINGS) }
+        )
     }
 }
 
@@ -717,6 +776,9 @@ private fun KeyRow(
             if (key.type is KeyType.Space && spaceKey != null) {
                 spaceKey(key)
             } else {
+                val trackModifier = remember(key, geometry) {
+                    if (geometry != null) Modifier.trackLetterKey(key, geometry) else Modifier
+                }
                 KeyboardKey(
                     key = key,
                     mode = mode,
@@ -729,7 +791,7 @@ private fun KeyRow(
                     onPopupSelected = onPopupSelected,
                     modifier = Modifier
                         .weight(key.weight)
-                        .let { if (geometry != null) it.trackLetterKey(key, geometry) else it }
+                        .then(trackModifier)
                 )
             }
         }

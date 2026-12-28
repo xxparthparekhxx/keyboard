@@ -39,6 +39,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -75,11 +76,11 @@ fun CustomThemeEditorCard(
     modifier: Modifier = Modifier
 ) {
     // Colours are saved as ARGB longs so they survive rotation (G3).
-    var bgArgb by rememberSaveable { mutableStateOf(initialColors.background) }
-    var keyBgArgb by rememberSaveable { mutableStateOf(initialColors.keyBackground) }
-    var keyTextArgb by rememberSaveable { mutableStateOf(initialColors.keyTextColor) }
-    var accentBgArgb by rememberSaveable { mutableStateOf(initialColors.accentKeyBackground) }
-    var actionBgArgb by rememberSaveable { mutableStateOf(initialColors.actionKeyBackground) }
+    var bgArgb by rememberSaveable { mutableLongStateOf(initialColors.background) }
+    var keyBgArgb by rememberSaveable { mutableLongStateOf(initialColors.keyBackground) }
+    var keyTextArgb by rememberSaveable { mutableLongStateOf(initialColors.keyTextColor) }
+    var accentBgArgb by rememberSaveable { mutableLongStateOf(initialColors.accentKeyBackground) }
+    var actionBgArgb by rememberSaveable { mutableLongStateOf(initialColors.actionKeyBackground) }
 
     val bg = Color(bgArgb)
     val keyBg = Color(keyBgArgb)

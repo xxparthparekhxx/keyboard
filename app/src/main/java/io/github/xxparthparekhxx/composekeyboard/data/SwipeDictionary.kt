@@ -44,6 +44,14 @@ class SwipeDictionary internal constructor(
     @Volatile
     private var buckets: Array<List<Entry>> = Array(ALPHABET) { emptyList() }
 
+    /**
+     * Two-character prefix buckets (first letter `a..z` × second char `a..z` or
+     * non-letter slot) used by [getCompletions] so 2+ character prefixes scan a
+     * small sub-bucket (~200–600 entries) instead of a 10k–16k first-letter list.
+     */
+    @Volatile
+    private var prefixBuckets: Array<List<Entry>> = Array(PREFIX_BUCKET_COUNT) { emptyList() }
+
     // 150k shipped words / 0.75 load factor, rounded up by HashMap's
     // table sizing, avoids repeated cold-start rehashes during load().
     private val byWord = HashMap<String, Entry>(210_000)
@@ -103,6 +111,7 @@ class SwipeDictionary internal constructor(
     fun load() {
         if (isLoaded) return
         val staging = Array(ALPHABET) { ArrayList<Entry>(2048) }
+        val stagingPrefix = Array(PREFIX_BUCKET_COUNT) { ArrayList<Entry>() }
         val stagingByWord = HashMap<String, Entry>(210_000)
         val blocked = readBlockedWords()
         var loadFailed = false
@@ -118,7 +127,7 @@ class SwipeDictionary internal constructor(
                     // below adds it back below.
                     if (word in blocked) continue
                     val score = line.substring(tab + 1).trim().toIntOrNull() ?: continue
-                    addStaging(staging, stagingByWord, word, score)
+                    addStaging(staging, stagingPrefix, stagingByWord, word, score)
                 }
             }
         } catch (e: Exception) {
@@ -142,7 +151,7 @@ class SwipeDictionary internal constructor(
             if (existing != null) {
                 existing.score = (existing.score + boost).coerceAtMost(MAX_SCORE)
             } else if (boost >= NEW_WORD_THRESHOLD) {
-                addStaging(staging, stagingByWord, word, (USER_BASE_SCORE + boost).coerceAtMost(MAX_SCORE))
+                addStaging(staging, stagingPrefix, stagingByWord, word, (USER_BASE_SCORE + boost).coerceAtMost(MAX_SCORE))
                 loadedPromoted.add(word)
             }
         }
@@ -151,6 +160,11 @@ class SwipeDictionary internal constructor(
 
         for (i in staging.indices) {
             staging[i].sortByDescending { it.score }
+        }
+        for (i in stagingPrefix.indices) {
+            if (stagingPrefix[i].size > 1) {
+                stagingPrefix[i].sortByDescending { it.score }
+            }
         }
 
         synchronized(lock) {
@@ -163,6 +177,7 @@ class SwipeDictionary internal constructor(
             promotedWords.addAll(loadedPromoted)
             displayForms.putAll(loadedDisplayForms)
             buckets = Array(ALPHABET) { staging[it] }
+            prefixBuckets = Array(PREFIX_BUCKET_COUNT) { stagingPrefix[it] }
             isLoaded = true
             Log.i(TAG, "Loaded ${byWord.size} words (${userBoosts.size} learned)")
         }
@@ -217,9 +232,21 @@ class SwipeDictionary internal constructor(
                 existing.score = (existing.score + delta).coerceAtMost(MAX_SCORE)
                 val first = keySequenceOf(word)?.get(0)?.toInt()
                 if (first != null && first in buckets.indices) {
-                    val next = buckets.copyOf()
-                    next[first] = reinsertByScore(buckets[first], existing)
-                    buckets = next
+                    val updated = reinsertByScore(buckets[first], existing)
+                    if (updated !== buckets[first]) {
+                        val next = buckets.copyOf()
+                        next[first] = updated
+                        buckets = next
+                    }
+                }
+                val pairIdx = prefixBucketIndex(word)
+                if (pairIdx >= 0) {
+                    val updatedPrefix = reinsertByScore(prefixBuckets[pairIdx], existing)
+                    if (updatedPrefix !== prefixBuckets[pairIdx]) {
+                        val nextPrefix = prefixBuckets.copyOf()
+                        nextPrefix[pairIdx] = updatedPrefix
+                        prefixBuckets = nextPrefix
+                    }
                 }
                 return existing.score
             }
@@ -242,6 +269,12 @@ class SwipeDictionary internal constructor(
             val next = buckets.copyOf()
             next[first] = reinsertByScore(buckets[first], entry)
             buckets = next
+            val pairIdx = prefixBucketIndex(word)
+            if (pairIdx >= 0) {
+                val nextPrefix = prefixBuckets.copyOf()
+                nextPrefix[pairIdx] = reinsertByScore(prefixBuckets[pairIdx], entry)
+                prefixBuckets = nextPrefix
+            }
             return null
         }
     }
@@ -306,6 +339,12 @@ class SwipeDictionary internal constructor(
                     val next = buckets.copyOf()
                     next[first] = reinsertByScore(buckets[first], existing)
                     buckets = next
+                    val pairIdx = prefixBucketIndex(word)
+                    if (pairIdx >= 0) {
+                        val nextPrefix = prefixBuckets.copyOf()
+                        nextPrefix[pairIdx] = reinsertByScore(prefixBuckets[pairIdx], existing)
+                        prefixBuckets = nextPrefix
+                    }
                 }
             }
 
@@ -352,6 +391,12 @@ class SwipeDictionary internal constructor(
                 val next = buckets.copyOf()
                 next[first] = reinsertByScore(buckets[first], entry)
                 buckets = next
+                val pairIdx = prefixBucketIndex(word)
+                if (pairIdx >= 0) {
+                    val nextPrefix = prefixBuckets.copyOf()
+                    nextPrefix[pairIdx] = reinsertByScore(prefixBuckets[pairIdx], entry)
+                    prefixBuckets = nextPrefix
+                }
             }
             forgotten.displayForm?.let {
                 displayForms[word] = it
@@ -371,7 +416,13 @@ class SwipeDictionary internal constructor(
         val firstChar = prefix[0]
         if (firstChar !in 'a'..'z') return emptyList()
         val firstLetter = firstChar - 'a'
-        val bucket = bucket(firstLetter)
+        val bucket = if (prefix.length >= 2) {
+            val pairIdx = prefixBucketIndex(prefix)
+            val pb = prefixBuckets
+            if (pairIdx in pb.indices) pb[pairIdx] else emptyList()
+        } else {
+            bucket(firstLetter)
+        }
 
         // byWord is mutated under the lock; take a consistent snapshot rather
         // than risking an unsynchronized read during a rehash.
@@ -535,6 +586,16 @@ class SwipeDictionary internal constructor(
             next[first] = buckets[first].filter { it !in gone }
         }
         buckets = next
+        val touchedPrefix = gone.mapNotNullTo(HashSet()) { entry ->
+            prefixBucketIndex(entry.word).takeIf { it >= 0 }
+        }
+        if (touchedPrefix.isNotEmpty()) {
+            val nextPrefix = prefixBuckets.copyOf()
+            for (pairIdx in touchedPrefix) {
+                nextPrefix[pairIdx] = prefixBuckets[pairIdx].filter { it !in gone }
+            }
+            prefixBuckets = nextPrefix
+        }
         lexiconRevision++
     }
 
@@ -614,11 +675,18 @@ class SwipeDictionary internal constructor(
 
     /**
      * Puts [entry] into [current] in descending-score order without sorting the
-     * whole bucket. Called from [learn] on the main thread; a full sort of a
-     * several-thousand-word letter bucket would jank the IME.
+     * whole bucket. Returns [current] unchanged if [entry] is already present
+     * and still satisfies descending order relative to its neighbors, avoiding
+     * a full-bucket copy when a small score boost does not change rank.
      */
     private fun reinsertByScore(current: List<Entry>, entry: Entry): List<Entry> {
-        val out = ArrayList<Entry>(current.size + 1)
+        val currentIdx = current.indexOfFirst { it === entry }
+        if (currentIdx >= 0) {
+            val okBefore = currentIdx == 0 || current[currentIdx - 1].score >= entry.score
+            val okAfter = currentIdx == current.lastIndex || current[currentIdx + 1].score <= entry.score
+            if (okBefore && okAfter) return current
+        }
+        val out = ArrayList<Entry>(current.size + if (currentIdx >= 0) 0 else 1)
         var inserted = false
         for (existing in current) {
             if (existing === entry) continue
@@ -634,6 +702,7 @@ class SwipeDictionary internal constructor(
 
     private fun addStaging(
         staging: Array<ArrayList<Entry>>,
+        stagingPrefix: Array<ArrayList<Entry>>,
         stagingByWord: HashMap<String, Entry>,
         word: String,
         score: Int
@@ -643,6 +712,10 @@ class SwipeDictionary internal constructor(
         val entry = Entry(word, keys, score.coerceIn(1, MAX_SCORE))
         stagingByWord[word] = entry
         staging[keys[0].toInt()].add(entry)
+        val pairIdx = prefixBucketIndex(word)
+        if (pairIdx >= 0) {
+            stagingPrefix[pairIdx].add(entry)
+        }
     }
 
     companion object {
@@ -653,6 +726,18 @@ class SwipeDictionary internal constructor(
         private const val CASING_FILE = "swipe_user_casing.txt"
 
         const val ALPHABET = 26
+        private const val PREFIX_SECOND_SLOTS = ALPHABET + 1
+        private const val PREFIX_OTHER_SLOT = ALPHABET
+        private const val PREFIX_BUCKET_COUNT = ALPHABET * PREFIX_SECOND_SLOTS
+
+        private fun prefixBucketIndex(word: String): Int {
+            if (word.length < 2) return -1
+            val first = word[0] - 'a'
+            if (first !in 0 until ALPHABET) return -1
+            val secondChar = word[1]
+            val second = if (secondChar in 'a'..'z') secondChar - 'a' else PREFIX_OTHER_SLOT
+            return first * PREFIX_SECOND_SLOTS + second
+        }
 
         /** Longest word the decoder will consider; guards pathological input. */
         const val MAX_WORD_LENGTH = 22

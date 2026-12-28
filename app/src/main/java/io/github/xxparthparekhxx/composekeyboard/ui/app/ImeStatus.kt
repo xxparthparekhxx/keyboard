@@ -30,7 +30,7 @@ fun checkIsImeSelected(context: Context): Boolean {
         } else {
             false
         }
-    } catch (e: Throwable) {
+    } catch (e: Exception) {
         false
     }
 }

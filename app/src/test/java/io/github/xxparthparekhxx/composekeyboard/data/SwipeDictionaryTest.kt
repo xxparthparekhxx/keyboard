@@ -212,6 +212,36 @@ class SwipeDictionaryTest {
         assertTrue(dict.getCompletions("123").isEmpty())
     }
 
+    @Test
+    fun getCompletions_prefixBucketsTrackBoostsApostrophesAndForget() {
+        val dict = createTestDictionary()
+        repeat(3) {
+            dict.learn("i'm")
+            dict.learn("i'll")
+            dict.learn("heron")
+            dict.learn("hero")
+        }
+        // Boost "hero" above "heron" and verify 2-letter prefix bucket reorders.
+        repeat(4) { dict.learn("hero") }
+        val heCompletions = dict.getCompletions("he")
+        assertTrue(heCompletions.indexOf("hero") < heCompletions.indexOf("heron"))
+
+        // Non-letter second character ('\'') routes into the dedicated non-letter prefix slot.
+        val apostropheCompletions = dict.getCompletions("i'")
+        assertTrue(apostropheCompletions.contains("I'm"))
+        assertTrue(apostropheCompletions.contains("I'll"))
+
+        // Single-letter prefix still returns completions from the first-letter bucket.
+        assertTrue(dict.getCompletions("h").isNotEmpty())
+
+        // Forgetting and restoring stays synchronized with the 2-letter prefix bucket.
+        val forgotten = dict.forget("heron")
+        assertNotNull(forgotten)
+        assertFalse(dict.getCompletions("her").contains("heron"))
+        dict.restore(forgotten!!)
+        assertTrue(dict.getCompletions("her").contains("heron"))
+    }
+
     // --- L-6: display forms live in a separate file, main file stays two-column ---
 
     @Test
